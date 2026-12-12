@@ -13,6 +13,9 @@ struct ImmersiveMapMetrics: Equatable {
 
     static let minimumHeight: CGFloat = 220
 
+    /// Room kept between a fitted track (and its markers) and the edge of the part of the map the bars leave free.
+    static let fitMargin: CGFloat = 32
+
     /// Bottom strip of the map that fades into the backdrop. The map keeps it as its safe area, so the Maps logo,
     /// the legal link and a fitted track stay above it.
     var fadeHeight: CGFloat { min(max(mapHeight * 0.2, 44), 80) }

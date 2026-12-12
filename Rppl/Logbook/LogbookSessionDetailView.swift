@@ -394,6 +394,7 @@ struct LogbookSessionDetailView: View {
                     cableOverlays: cableOverlays,
                     fallMarkers: fallMarkers
                 )
+                .safeAreaFitMargin(ImmersiveMapMetrics.fitMargin)
                 .allowsHitTesting(false)
                 .overlay {
                     if tracksLoading, !sessionMapTrackData.hasRenderableTrack {
