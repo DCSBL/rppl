@@ -22882,62 +22882,6 @@
         }
       }
     },
-    "Immersive map" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Immersive map"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Immersieve kaart"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Immersive Karte"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Carte immersive"
-          }
-        }
-      }
-    },
-    "Full-screen map behind the title of a session in the logbook." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Full-screen map behind the title of a session in the logbook."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kaart over het hele scherm achter de titel van een sessie in het logboek."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vollbildkarte hinter dem Titel einer Session im Logbuch."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Carte plein écran derrière le titre d'une session dans le carnet."
-          }
-        }
-      }
-    },
     "Shows park totals on the Statistics tab, and a badge per cable and a distance icon on the Parks list." : {
       "localizations" : {
         "en" : {

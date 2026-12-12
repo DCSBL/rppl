@@ -61,6 +61,25 @@ final class RpplUITests: XCTestCase {
         XCTAssertTrue(zwolle.waitForExistence(timeout: 15))
     }
 
+    /// The immersive map header: the title block starts below the navigation bar and clear of its buttons,
+    /// and stays inside the window. Also runs at the largest text size (`ui-tests-text`).
+    @MainActor
+    func testSessionDetailTitleClearOfBarButtons() {
+        let project7 = card("Wakeboard, Project 7 Cablepark")
+        XCTAssertTrue(app.scrollToElement(project7))
+        project7.tap()
+        let title = app.staticTexts["session-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 20))
+        let bar = app.navigationBars.firstMatch
+        XCTAssertTrue(bar.exists)
+        XCTAssertGreaterThanOrEqual(title.frame.minY, bar.frame.maxY - 1, "title under the navigation bar")
+        for button in bar.buttons.allElementsBoundByIndex {
+            XCTAssertFalse(button.frame.intersects(title.frame), "\(button.label) overlaps the title")
+        }
+        XCTAssertLessThanOrEqual(title.frame.maxX, app.windows.firstMatch.frame.maxX + 1)
+        XCTAssertGreaterThanOrEqual(title.frame.minX, -1)
+    }
+
     @MainActor
     func testDeleteSessionBySwipe() {
         let groningen = card("Wakeboard, Lakeside Zwolle")

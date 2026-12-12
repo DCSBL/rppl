@@ -61,7 +61,6 @@ struct LogbookSessionDetailView: View {
     @AppStorage(AppSettingsKey.didUnderstandExport) private var didUnderstandExport = false
     @AppStorage(AppSettingsKey.debugSetCharts) private var setChartsEnabled = false
     @AppStorage(AppSettingsKey.debugSetFlags) private var flagsEnabled = false
-    @AppStorage(AppSettingsKey.debugImmersiveMap) private var immersiveMapEnabled = false
     /// Peak g around each set end, by set index (needs the motion stream).
     @State private var setImpacts: [Int: Double] = [:]
     /// Walking and swimming: built from GPS when the sidecar predates the swum distance.
@@ -114,12 +113,106 @@ struct LogbookSessionDetailView: View {
         return false
     }
 
-    /// Debug toggle on, and a session with a map of its own (a manual one has none).
-    private var showsImmersiveMap: Bool { immersiveMapEnabled && !isManual }
+    /// A session with a map of its own: a manual one has none and keeps the card layout.
+    private var showsImmersiveMap: Bool { !isManual }
 
     var body: some View {
         detailContainer
             .background(RpplBackdrop())
+            .confirmationDialog("Discard changes?", isPresented: $showsDiscardDialog, titleVisibility: .visible) {
+                Button("Discard changes", role: .destructive) { endFlagEditing() }
+                Button("Keep editing", role: .cancel) {}
+            }
+            .alert("Could not save flags", isPresented: Binding(get: { flagSaveError != nil }, set: { if !$0 { flagSaveError = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(flagSaveError ?? "")
+            }
+            .task { await loadParks() }
+            .task(id: waterEstimateKey) {
+                guard waterEstimateKey != nil, let store, let manifest, let sessionStats else { return }
+                if let estimate = await SessionWaterEstimate.fetchIfNeeded(
+                    store: store, manifest: manifest, stats: sessionStats, park: matchedPark
+                ) {
+                    self.manifest?.waterTemperatureEstimate = estimate
+                }
+            }
+            .onDisappear { cancelExport() }
+            .toolbar {
+                if isEditingFlags {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Discard", systemImage: "xmark") {
+                            if flagDraft.isDirty { showsDiscardDialog = true } else { endFlagEditing() }
+                        }
+                        .labelStyle(.iconOnly)
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") { if saveFlags() { isEditingFlags = false } }
+                    }
+                } else {
+                    if isManual, case .store = source, loadPhase == .ready {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Edit session details", systemImage: "pencil") { showEditor = true }
+                                .labelStyle(.iconOnly)
+                        }
+                    }
+                    if canEditFlags {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Edit flags", systemImage: isManual ? "flag" : "pencil") { beginFlagEditing() }
+                                .labelStyle(.iconOnly)
+                        }
+                    }
+                    if showsShare {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            // Stays the same button while the file is written: swapping in a spinner made the
+                            // bar re-layout (a flicker) on the first share, the only one that writes the file.
+                            Button("Share", systemImage: "square.and.arrow.up", action: shareTapped)
+                                .labelStyle(.iconOnly)
+                                .disabled(isExporting)
+                        }
+                    }
+                }
+            }
+            .navigationBarBackButtonHidden(isEditingFlags)
+            .alert("Share with Rppl?", isPresented: $showShareWithRppl) {
+                Button("Share with Rppl") { requestExport(.mail) }
+                Button("Other app or file") { requestExport(.share) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Rppl can send this session to the developers. Otherwise pick any app.")
+            }
+            .alert(
+                "Export session?",
+                isPresented: $showExportExplainer
+            ) {
+                Button("Understood") {
+                    didUnderstandExport = true
+                    startExport(exportPurpose)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Exports the full session file: raw sensor data, nothing filtered or anonymized.")
+            }
+            .sheet(isPresented: $showEditor) {
+                if case .store(let sessionId) = source {
+                    ManualSessionEditorView(editing: sessionId, onSaved: { _ in reload() })
+                }
+            }
+            .onChange(of: connectivity.sessionsRevision) { _, _ in
+                if isManual { reload() }
+            }
+            .sheet(item: $pendingMail) { mail in
+                SessionMailComposer(mail: mail) { pendingMail = nil }
+            }
+            .alert(
+                "Could not export",
+                isPresented: $showExportError,
+                presenting: exportErrorText
+            ) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { message in
+                Text(message)
+            }
     }
 
     @ViewBuilder
@@ -183,100 +276,6 @@ struct LogbookSessionDetailView: View {
         .onChange(of: connectivity.sessionsRevision) { _, _ in retryAfterStoreChange() }
         .onChange(of: store?.rootURL) { _, _ in retryAfterStoreChange() }
         .onChange(of: customFlags) { _, flags in UserDefaults.standard.set(flags, forKey: AppSettingsKey.customSetFlags) }
-        .confirmationDialog("Discard changes?", isPresented: $showsDiscardDialog, titleVisibility: .visible) {
-            Button("Discard changes", role: .destructive) { endFlagEditing() }
-            Button("Keep editing", role: .cancel) {}
-        }
-        .alert("Could not save flags", isPresented: Binding(get: { flagSaveError != nil }, set: { if !$0 { flagSaveError = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(flagSaveError ?? "")
-        }
-        .task { await loadParks() }
-        .task(id: waterEstimateKey) {
-            guard waterEstimateKey != nil, let store, let manifest, let sessionStats else { return }
-            if let estimate = await SessionWaterEstimate.fetchIfNeeded(
-                store: store, manifest: manifest, stats: sessionStats, park: matchedPark
-            ) {
-                self.manifest?.waterTemperatureEstimate = estimate
-            }
-        }
-        .onDisappear { cancelExport() }
-        .toolbar {
-            if isEditingFlags {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Discard", systemImage: "xmark") {
-                        if flagDraft.isDirty { showsDiscardDialog = true } else { endFlagEditing() }
-                    }
-                    .labelStyle(.iconOnly)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { if saveFlags() { isEditingFlags = false } }
-                }
-            } else {
-                if isManual, case .store = source, loadPhase == .ready {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Edit session details", systemImage: "pencil") { showEditor = true }
-                            .labelStyle(.iconOnly)
-                    }
-                }
-                if canEditFlags {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Edit flags", systemImage: isManual ? "flag" : "pencil") { beginFlagEditing() }
-                            .labelStyle(.iconOnly)
-                    }
-                }
-                if showsShare {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        // Stays the same button while the file is written: swapping in a spinner made the
-                        // bar re-layout (a flicker) on the first share, the only one that writes the file.
-                        Button("Share", systemImage: "square.and.arrow.up", action: shareTapped)
-                            .labelStyle(.iconOnly)
-                            .disabled(isExporting)
-                    }
-                }
-            }
-        }
-        .navigationBarBackButtonHidden(isEditingFlags)
-        .alert("Share with Rppl?", isPresented: $showShareWithRppl) {
-            Button("Share with Rppl") { requestExport(.mail) }
-            Button("Other app or file") { requestExport(.share) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Rppl can send this session to the developers. Otherwise pick any app.")
-        }
-        .alert(
-            "Export session?",
-            isPresented: $showExportExplainer
-        ) {
-            Button("Understood") {
-                didUnderstandExport = true
-                startExport(exportPurpose)
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Exports the full session file: raw sensor data, nothing filtered or anonymized.")
-        }
-        .sheet(isPresented: $showEditor) {
-            if case .store(let sessionId) = source {
-                ManualSessionEditorView(editing: sessionId, onSaved: { _ in reload() })
-            }
-        }
-        .onChange(of: connectivity.sessionsRevision) { _, _ in
-            if isManual { reload() }
-        }
-        .sheet(item: $pendingMail) { mail in
-            SessionMailComposer(mail: mail) { pendingMail = nil }
-        }
-        .alert(
-            "Could not export",
-            isPresented: $showExportError,
-            presenting: exportErrorText
-        ) { _ in
-            Button("OK", role: .cancel) {}
-        } message: { message in
-            Text(message)
-        }
     }
 
     private var navigationTitle: String {
@@ -458,6 +457,7 @@ struct LogbookSessionDetailView: View {
                 Text(ActivityCodes.localizedTitle(for: manifest.activityCode))
                     .font(.largeTitle.bold())
                     .foregroundStyle(Color.rpplText)
+                    .accessibilityIdentifier("session-title")
                 AdaptiveStack(rowAlignment: .firstTextBaseline, spacing: dynamicTypeSize.isAccessibilitySize ? 8 : 20) {
                     MetricValue(LogbookFormatting.countValue(stats.knownSetCount), caption: "Sets")
                     StatChip(metric: .laps, value: LogbookFormatting.countValue(stats.knownLapCount), caption: "Laps")
