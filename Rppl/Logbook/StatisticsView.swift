@@ -8,7 +8,6 @@ struct StatisticsView: View {
 
     @Environment(\.showAppSettings) private var showAppSettings
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @AppStorage(AppSettingsKey.debugParkStats) private var parkStatsEnabled = false
     @State private var windowWidth: CGFloat = 0
 
     private var layout: WindowLayout {
@@ -22,7 +21,6 @@ struct StatisticsView: View {
                 // One row, so everything exists at once (a List builds rows lazily, offscreen ones included).
                 VStack(spacing: RpplDesign.tileSpacing) {
                     SeasonTotalsCard(season: catalog.season, isLoading: catalog.isLoading)
-                        .fixedSize(horizontal: false, vertical: true)
                     if catalog.season.showsCharts {
                         SeasonCharts(season: catalog.season)
                     } else if !catalog.isLoading {
@@ -33,10 +31,6 @@ struct StatisticsView: View {
                         }
                         .foregroundStyle(Color.rpplMuted)
                         .accessibilityIdentifier("statistics-empty")
-                    }
-                    if parkStatsEnabled {
-                        ParkStatsSection(sessions: catalog.entries)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .readableWidth()

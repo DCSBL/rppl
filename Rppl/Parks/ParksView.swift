@@ -938,7 +938,6 @@ private struct ParkCard: View {
     let isFavorite: Bool
     let entry: ParkEntry?
     let filterDate: Date?
-    @AppStorage(AppSettingsKey.debugParkStats) private var parkStatsEnabled = false
     /// Two-pane: the park open beside the list. Tapping the card selects its list row, which opens it.
     var isSelected = false
 
@@ -955,7 +954,7 @@ private struct ParkCard: View {
             )
         }
         if let distanceMeters {
-            ParkChip(text: DistanceFormat.kilometers(distanceMeters), systemImage: parkStatsEnabled ? "location" : nil)
+            ParkChip(text: DistanceFormat.kilometers(distanceMeters), systemImage: "location")
         }
     }
 
@@ -972,7 +971,7 @@ private struct ParkCard: View {
     /// (a wrapping Layout inside a List row does not grow the row, see the chips below).
     @ViewBuilder private var cableBadges: some View {
         let cables = (park.cables ?? []).filter(ParkCableBadge.shows)
-        if parkStatsEnabled, !cables.isEmpty {
+        if !cables.isEmpty {
             ViewThatFits(in: .horizontal) {
                 badgeRows(cables, perRow: cables.count)
                 badgeRows(cables, perRow: 3)
