@@ -314,4 +314,3 @@ Every listed park can be found from the iPhone search (swipe down on the Home Sc
 ## Cable badges
 
 The Parks list shows an icon on the distance chip and one badge per cable (direction symbol and length from `ParkCable.effectiveLengthM`; untraced cables show no length). Direction badges are tinted like the 2.0 hint.
-
