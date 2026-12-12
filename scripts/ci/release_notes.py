@@ -228,6 +228,46 @@ def generate_notes(tag: str, changes: Sequence[Tuple[str, str]], api_key: str, m
     raise RuntimeError("the model returned no release notes")
 
 
+CHANGELOG_PROMPT = """You write the changelog of a GitHub release of Rppl, a free cable park tracker for wakeboard \
+and waterski riders (Apple Watch records, iPhone shows). You get the pull requests merged since the previous release.
+
+- Write in English, as markdown, for the maintainer and TestFlight testers ("What to Test").
+- Start with a one or two sentence summary of the release, then bullet lists under "## New", "## Fixed" and \
+"## Under the hood" (leave out empty sections). Rider-facing changes first.
+- One short, matter-of-fact line per change, in plain words, no hype, no emoji. Merge related PRs and drop PRs that \
+cancel each other. Dependency bumps and bot PRs go on one line under "Under the hood" at most.
+- Keep wakeboard slang (session, set, lap, riding, cable, dock, rider, Water Lock). Say "tower", never "mast".
+- Add the PR numbers in brackets at the end of each line, like (#12) or (#12, #15).
+- Answer only by calling the save_changelog tool, once."""
+
+
+def changelog_tool() -> dict:
+    return {
+        "name": "save_changelog",
+        "description": "Save the markdown changelog of this release.",
+        "input_schema": {"type": "object", "properties": {"markdown": {"type": "string"}}, "required": ["markdown"]},
+    }
+
+
+def generate_changelog(tag: str, changes: Sequence[Tuple[str, str]], api_key: str, model: str) -> str:
+    """AI-written markdown changelog for a GitHub release draft. Raises RuntimeError when the model returns none."""
+    payload = {
+        "model": model,
+        "max_tokens": 3000,
+        "system": CHANGELOG_PROMPT,
+        "tools": [changelog_tool()],
+        "tool_choice": {"type": "auto"},
+        "messages": [{"role": "user", "content": build_user_prompt(tag, changes)}],
+    }
+    headers = {"x-api-key": api_key, "anthropic-version": "2023-06-01"}
+    for block in http_json("POST", ANTHROPIC_URL, headers, payload).get("content", []):
+        if block.get("type") == "tool_use":
+            text = (block["input"].get("markdown") or "").replace("\r\n", "\n").strip()
+            if text:
+                return text
+    raise RuntimeError("the model returned no changelog")
+
+
 # --- App Store Connect -------------------------------------------------------------------------------------------
 
 
