@@ -23,6 +23,8 @@ enum AppSettingsKey {
     static let debugSetCharts = "rppl.debugSetCharts"
     /// Debug: show and edit set flags/labels in the logbook (default off; stored flags are kept either way).
     static let debugSetFlags = "rppl.debugSetFlags"
+    /// Debug: session detail with a full-bleed map under the title block (default off).
+    static let debugImmersiveMap = "rppl.debugImmersiveMap"
     /// Debug: add a "No cable geo" filter pill to the Parks list and map (default off).
     static let debugParkNoCableGeoFilter = "rppl.debugParkNoCableGeoFilter"
     /// Debug: "Fill in from a source" (website or screenshot, on-device model) in the park editor (default off).

@@ -61,6 +61,7 @@ struct LogbookSessionDetailView: View {
     @AppStorage(AppSettingsKey.didUnderstandExport) private var didUnderstandExport = false
     @AppStorage(AppSettingsKey.debugSetCharts) private var setChartsEnabled = false
     @AppStorage(AppSettingsKey.debugSetFlags) private var flagsEnabled = false
+    @AppStorage(AppSettingsKey.debugImmersiveMap) private var immersiveMapEnabled = false
     /// Peak g around each set end, by set index (needs the motion stream).
     @State private var setImpacts: [Int: Double] = [:]
     /// Walking and swimming: built from GPS when the sidecar predates the swum distance.
@@ -113,7 +114,28 @@ struct LogbookSessionDetailView: View {
         return false
     }
 
+    /// Debug toggle on, and a session with a map of its own (a manual one has none).
+    private var showsImmersiveMap: Bool { immersiveMapEnabled && !isManual }
+
     var body: some View {
+        detailContainer
+            .background(RpplBackdrop())
+    }
+
+    @ViewBuilder
+    private var detailContainer: some View {
+        if showsImmersiveMap {
+            ImmersiveMapScaffold {
+                immersiveMapContent
+            } content: { metrics in
+                detailScroll(metrics: metrics)
+            }
+        } else {
+            detailScroll(metrics: nil)
+        }
+    }
+
+    private func detailScroll(metrics: ImmersiveMapMetrics?) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 switch loadPhase {
@@ -128,7 +150,10 @@ struct LogbookSessionDetailView: View {
                     )
                     .frame(minHeight: 240)
                 case .ready:
-                    if isManual {
+                    if let metrics {
+                        immersiveMapSpacer(metrics)
+                        immersiveTitleBlock
+                    } else if isManual {
                         ManualBadge().frame(maxWidth: .infinity, alignment: .leading)
                         parkFallbackMap
                     } else {
@@ -146,8 +171,8 @@ struct LogbookSessionDetailView: View {
         .detailMargins(isEmbeddedInSplit ? LogbookLayout.wideInset : 20)
         // UI tests find the open session by its park (RpplSplitNavigationTests).
         .accessibilityIdentifier("session-detail-\(manifest?.parkId ?? "loading")")
-        .background(RpplBackdrop())
-        .navigationTitle(navigationTitle)
+        // The date is in the title block under the map; a bar title over the map would sit on it.
+        .navigationTitle(showsImmersiveMap && loadPhase == .ready ? "" : navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .tint(Color.rpplAccent)
         .onAppear { startLoadIfNeeded() }
@@ -346,6 +371,116 @@ struct LogbookSessionDetailView: View {
             }
         } else {
             mapPlaceholder("No GPS track")
+        }
+    }
+
+    // MARK: Immersive map (debug)
+
+    private var mapPlaceholderKey: LocalizedStringKey {
+        tracksLoading
+            ? "Loading GPS…"
+            : (sessionStats?.sets.isEmpty == false ? "No set GPS" : "No GPS track")
+    }
+
+    /// The map behind the scroll view (`ImmersiveMapScaffold`): the same maps as `sessionMap`, without card chrome.
+    @ViewBuilder
+    private var immersiveMapContent: some View {
+        if loadPhase == .ready, !isManual {
+            if let sessionMapTrackData {
+                SessionMapView(
+                    sessionMapData: sessionMapTrackData,
+                    rendering: sessionRendering,
+                    allowsInteraction: false,
+                    preferredFrame: mapFrame,
+                    cableOverlays: cableOverlays,
+                    fallMarkers: fallMarkers
+                )
+                .allowsHitTesting(false)
+                .overlay {
+                    if tracksLoading, !sessionMapTrackData.hasRenderableTrack {
+                        ProgressView()
+                            .padding(12)
+                            .background(.ultraThinMaterial, in: Capsule())
+                    }
+                }
+            } else if mapFrame == nil, !tracksLoading, let matchedPark {
+                SessionParkMapView(park: matchedPark, cableOverlays: cableOverlays)
+                    .allowsHitTesting(false)
+            } else {
+                Text(mapPlaceholderKey)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.rpplMuted)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.rpplFill)
+            }
+        } else {
+            Color.clear
+        }
+    }
+
+    /// Empty room for the map at the top of the scroll content; tapping it opens the full-screen map.
+    @ViewBuilder
+    private func immersiveMapSpacer(_ metrics: ImmersiveMapMetrics) -> some View {
+        if loadPhase == .ready, let sessionMapTrackData {
+            NavigationLink {
+                SessionMapFullscreenView(
+                    sessionMapData: sessionMapTrackData,
+                    rendering: sessionRendering,
+                    title: navigationTitle,
+                    preferredFrame: mapFrame,
+                    cableOverlays: cableOverlays,
+                    fallMarkers: fallMarkers
+                )
+            } label: {
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: metrics.spacerHeight)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(String(localized: "Session map"))
+            .accessibilityHint(String(localized: "Shows full-screen map"))
+        } else {
+            Color.clear.frame(height: metrics.spacerHeight)
+        }
+    }
+
+    /// Location, activity, sets and laps, time and weather, in normal flow right under the map.
+    @ViewBuilder
+    private var immersiveTitleBlock: some View {
+        if let manifest, let stats = sessionStats {
+            VStack(alignment: .leading, spacing: 8) {
+                if let place = cityName ?? matchedPark?.compactName {
+                    Label(place, systemImage: "location.circle")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(RpplDesign.secondaryText)
+                }
+                Text(ActivityCodes.localizedTitle(for: manifest.activityCode))
+                    .font(.largeTitle.bold())
+                    .foregroundStyle(Color.rpplText)
+                AdaptiveStack(rowAlignment: .firstTextBaseline, spacing: dynamicTypeSize.isAccessibilitySize ? 8 : 20) {
+                    MetricValue(LogbookFormatting.countValue(stats.knownSetCount), caption: "Sets")
+                    StatChip(metric: .laps, value: LogbookFormatting.countValue(stats.knownLapCount), caption: "Laps")
+                }
+                Text(verbatim: "\(manifest.startedAt.formatted(date: .long, time: .omitted)), \(LogbookFormatting.sessionTimeRange(start: manifest.startedAt, end: manifest.endedAt ?? stats.endedAt))")
+                    .font(.subheadline)
+                    .foregroundStyle(RpplDesign.secondaryText)
+                if let weather = manifest.weather {
+                    FlowLayout(spacing: 16) {
+                        StatChip(metric: .air, value: TemperatureFormat.celsius(weather.temperatureCelsius), caption: "Air temperature")
+                        StatChip(metric: .humidity, value: LogbookFormatting.humidityPercent(weather.humidityPercent), caption: "Humidity")
+                        if let windSpeedKmh = weather.windSpeedKmh, let windDirectionDegrees = weather.windDirectionDegrees {
+                            StatChip(
+                                metric: .wind,
+                                value: LogbookFormatting.windSummary(kmh: windSpeedKmh, directionDegrees: windDirectionDegrees),
+                                caption: "Wind"
+                            )
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .contain)
         }
     }
 
