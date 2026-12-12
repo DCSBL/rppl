@@ -268,7 +268,8 @@ struct SessionMapView: View {
             }
         }
         .overlay(alignment: .bottomLeading) {
-            if focusedTrack == nil, !fallMarkers.isEmpty {
+            // Not on an embedded preview: the shapes stay, the legend is for the full-screen map.
+            if allowsInteraction, focusedTrack == nil, !fallMarkers.isEmpty {
                 // Clear of the Maps logo in the corner.
                 SessionFallLegend(markers: fallMarkers)
                     .padding(.leading, 10)

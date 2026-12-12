@@ -13,6 +13,10 @@ struct ImmersiveMapMetrics: Equatable {
 
     static let minimumHeight: CGFloat = 220
 
+    /// Bottom strip of the map that fades into the backdrop. The map keeps it as its safe area, so the Maps logo,
+    /// the legal link and a fitted track stay above it.
+    var fadeHeight: CGFloat { min(max(mapHeight * 0.2, 44), 80) }
+
     static func resolve(windowHeight: CGFloat, topInset: CGFloat, largeText: Bool) -> Self {
         let height = largeText
             ? min(max(windowHeight * 0.35, minimumHeight), 300)
@@ -40,10 +44,12 @@ struct ImmersiveMapScaffold<MapContent: View, Content: View>: View {
             )
             ZStack(alignment: .top) {
                 VStack(spacing: 0) {
-                    mapLayer(metrics)
+                    mapLayer(metrics, safeArea: proxy.safeAreaInsets)
                     Spacer(minLength: 0)
                 }
-                .ignoresSafeArea(edges: .top)
+                // The map draws to every edge (on iPhone Duo under the bar column too); what the bars cover
+                // stays its safe area (`mapLayer`), so MapKit keeps the track and its labels clear of them.
+                .ignoresSafeArea(edges: [.top, .horizontal])
                 content(metrics)
                     .onScrollGeometryChange(for: CGFloat.self) { geometry in
                         geometry.contentOffset.y + geometry.contentInsets.top
@@ -54,24 +60,38 @@ struct ImmersiveMapScaffold<MapContent: View, Content: View>: View {
         }
     }
 
-    private func mapLayer(_ metrics: ImmersiveMapMetrics) -> some View {
-        map()
+    /// 0 at rest, 1 once content covers most of the map.
+    private func coverage(_ metrics: ImmersiveMapMetrics) -> Double {
+        min(1, max(0, scrolled / max(metrics.spacerHeight * 0.6, 1)))
+    }
+
+    /// Scrolling blurs the map and fades it out completely: a half-visible map behind the tiles looks worse
+    /// than none.
+    private func mapLayer(_ metrics: ImmersiveMapMetrics, safeArea: EdgeInsets) -> some View {
+        let progress = coverage(metrics)
+        return map()
+            .safeAreaPadding(EdgeInsets(
+                top: safeArea.top,
+                leading: safeArea.leading,
+                bottom: metrics.fadeHeight,
+                trailing: safeArea.trailing
+            ))
             .frame(height: metrics.mapHeight)
-            .overlay {
-                Color.rpplBackdropBottom
-                    .opacity(0.8 * min(1, max(0, scrolled / max(metrics.spacerHeight, 1))))
-                    .allowsHitTesting(false)
-            }
             .mask {
                 if dynamicTypeSize.hidesDecoration {
                     Rectangle()
                 } else {
                     LinearGradient(
-                        stops: [.init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
+                        stops: [
+                            .init(color: .black, location: 1 - metrics.fadeHeight / metrics.mapHeight),
+                            .init(color: .clear, location: 1)
+                        ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 }
             }
+            .blur(radius: 20 * progress)
+            .opacity(1 - progress)
     }
 }

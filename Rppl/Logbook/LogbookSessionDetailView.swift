@@ -478,6 +478,10 @@ struct LogbookSessionDetailView: View {
                         }
                     }
                 }
+                if manifest.weather != nil {
+                    AppleWeatherAttribution(info: weatherAttribution.info)
+                        .task { await weatherAttribution.loadIfNeeded() }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
