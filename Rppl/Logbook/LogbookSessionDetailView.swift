@@ -113,7 +113,122 @@ struct LogbookSessionDetailView: View {
         return false
     }
 
+    /// A session with a map of its own: a manual one has none and keeps the card layout.
+    private var showsImmersiveMap: Bool { !isManual }
+
     var body: some View {
+        detailContainer
+            .background(RpplBackdrop())
+            .confirmationDialog("Discard changes?", isPresented: $showsDiscardDialog, titleVisibility: .visible) {
+                Button("Discard changes", role: .destructive) { endFlagEditing() }
+                Button("Keep editing", role: .cancel) {}
+            }
+            .alert("Could not save flags", isPresented: Binding(get: { flagSaveError != nil }, set: { if !$0 { flagSaveError = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(flagSaveError ?? "")
+            }
+            .task { await loadParks() }
+            .task(id: waterEstimateKey) {
+                guard waterEstimateKey != nil, let store, let manifest, let sessionStats else { return }
+                if let estimate = await SessionWaterEstimate.fetchIfNeeded(
+                    store: store, manifest: manifest, stats: sessionStats, park: matchedPark
+                ) {
+                    self.manifest?.waterTemperatureEstimate = estimate
+                }
+            }
+            .onDisappear { cancelExport() }
+            .toolbar {
+                if isEditingFlags {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Discard", systemImage: "xmark") {
+                            if flagDraft.isDirty { showsDiscardDialog = true } else { endFlagEditing() }
+                        }
+                        .labelStyle(.iconOnly)
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") { if saveFlags() { isEditingFlags = false } }
+                    }
+                } else {
+                    if isManual, case .store = source, loadPhase == .ready {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Edit session details", systemImage: "pencil") { showEditor = true }
+                                .labelStyle(.iconOnly)
+                        }
+                    }
+                    if canEditFlags {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Edit flags", systemImage: isManual ? "flag" : "pencil") { beginFlagEditing() }
+                                .labelStyle(.iconOnly)
+                        }
+                    }
+                    if showsShare {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            // Stays the same button while the file is written: swapping in a spinner made the
+                            // bar re-layout (a flicker) on the first share, the only one that writes the file.
+                            Button("Share", systemImage: "square.and.arrow.up", action: shareTapped)
+                                .labelStyle(.iconOnly)
+                                .disabled(isExporting)
+                        }
+                    }
+                }
+            }
+            .navigationBarBackButtonHidden(isEditingFlags)
+            .alert("Share with Rppl?", isPresented: $showShareWithRppl) {
+                Button("Share with Rppl") { requestExport(.mail) }
+                Button("Other app or file") { requestExport(.share) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Rppl can send this session to the developers. Otherwise pick any app.")
+            }
+            .alert(
+                "Export session?",
+                isPresented: $showExportExplainer
+            ) {
+                Button("Understood") {
+                    didUnderstandExport = true
+                    startExport(exportPurpose)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Exports the full session file: raw sensor data, nothing filtered or anonymized.")
+            }
+            .sheet(isPresented: $showEditor) {
+                if case .store(let sessionId) = source {
+                    ManualSessionEditorView(editing: sessionId, onSaved: { _ in reload() })
+                }
+            }
+            .onChange(of: connectivity.sessionsRevision) { _, _ in
+                if isManual { reload() }
+            }
+            .sheet(item: $pendingMail) { mail in
+                SessionMailComposer(mail: mail) { pendingMail = nil }
+            }
+            .alert(
+                "Could not export",
+                isPresented: $showExportError,
+                presenting: exportErrorText
+            ) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { message in
+                Text(message)
+            }
+    }
+
+    @ViewBuilder
+    private var detailContainer: some View {
+        if showsImmersiveMap {
+            ImmersiveMapScaffold {
+                immersiveMapContent
+            } content: { metrics in
+                detailScroll(metrics: metrics)
+            }
+        } else {
+            detailScroll(metrics: nil)
+        }
+    }
+
+    private func detailScroll(metrics: ImmersiveMapMetrics?) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 switch loadPhase {
@@ -128,7 +243,10 @@ struct LogbookSessionDetailView: View {
                     )
                     .frame(minHeight: 240)
                 case .ready:
-                    if isManual {
+                    if let metrics {
+                        immersiveMapSpacer(metrics)
+                        immersiveTitleBlock
+                    } else if isManual {
                         ManualBadge().frame(maxWidth: .infinity, alignment: .leading)
                         parkFallbackMap
                     } else {
@@ -146,8 +264,8 @@ struct LogbookSessionDetailView: View {
         .detailMargins(isEmbeddedInSplit ? LogbookLayout.wideInset : 20)
         // UI tests find the open session by its park (RpplSplitNavigationTests).
         .accessibilityIdentifier("session-detail-\(manifest?.parkId ?? "loading")")
-        .background(RpplBackdrop())
-        .navigationTitle(navigationTitle)
+        // The date is in the title block under the map; a bar title over the map would sit on it.
+        .navigationTitle(showsImmersiveMap && loadPhase == .ready ? "" : navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .tint(Color.rpplAccent)
         .onAppear { startLoadIfNeeded() }
@@ -158,100 +276,6 @@ struct LogbookSessionDetailView: View {
         .onChange(of: connectivity.sessionsRevision) { _, _ in retryAfterStoreChange() }
         .onChange(of: store?.rootURL) { _, _ in retryAfterStoreChange() }
         .onChange(of: customFlags) { _, flags in UserDefaults.standard.set(flags, forKey: AppSettingsKey.customSetFlags) }
-        .confirmationDialog("Discard changes?", isPresented: $showsDiscardDialog, titleVisibility: .visible) {
-            Button("Discard changes", role: .destructive) { endFlagEditing() }
-            Button("Keep editing", role: .cancel) {}
-        }
-        .alert("Could not save flags", isPresented: Binding(get: { flagSaveError != nil }, set: { if !$0 { flagSaveError = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(flagSaveError ?? "")
-        }
-        .task { await loadParks() }
-        .task(id: waterEstimateKey) {
-            guard waterEstimateKey != nil, let store, let manifest, let sessionStats else { return }
-            if let estimate = await SessionWaterEstimate.fetchIfNeeded(
-                store: store, manifest: manifest, stats: sessionStats, park: matchedPark
-            ) {
-                self.manifest?.waterTemperatureEstimate = estimate
-            }
-        }
-        .onDisappear { cancelExport() }
-        .toolbar {
-            if isEditingFlags {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Discard", systemImage: "xmark") {
-                        if flagDraft.isDirty { showsDiscardDialog = true } else { endFlagEditing() }
-                    }
-                    .labelStyle(.iconOnly)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { if saveFlags() { isEditingFlags = false } }
-                }
-            } else {
-                if isManual, case .store = source, loadPhase == .ready {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Edit session details", systemImage: "pencil") { showEditor = true }
-                            .labelStyle(.iconOnly)
-                    }
-                }
-                if canEditFlags {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Edit flags", systemImage: isManual ? "flag" : "pencil") { beginFlagEditing() }
-                            .labelStyle(.iconOnly)
-                    }
-                }
-                if showsShare {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        // Stays the same button while the file is written: swapping in a spinner made the
-                        // bar re-layout (a flicker) on the first share, the only one that writes the file.
-                        Button("Share", systemImage: "square.and.arrow.up", action: shareTapped)
-                            .labelStyle(.iconOnly)
-                            .disabled(isExporting)
-                    }
-                }
-            }
-        }
-        .navigationBarBackButtonHidden(isEditingFlags)
-        .alert("Share with Rppl?", isPresented: $showShareWithRppl) {
-            Button("Share with Rppl") { requestExport(.mail) }
-            Button("Other app or file") { requestExport(.share) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Rppl can send this session to the developers. Otherwise pick any app.")
-        }
-        .alert(
-            "Export session?",
-            isPresented: $showExportExplainer
-        ) {
-            Button("Understood") {
-                didUnderstandExport = true
-                startExport(exportPurpose)
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Exports the full session file: raw sensor data, nothing filtered or anonymized.")
-        }
-        .sheet(isPresented: $showEditor) {
-            if case .store(let sessionId) = source {
-                ManualSessionEditorView(editing: sessionId, onSaved: { _ in reload() })
-            }
-        }
-        .onChange(of: connectivity.sessionsRevision) { _, _ in
-            if isManual { reload() }
-        }
-        .sheet(item: $pendingMail) { mail in
-            SessionMailComposer(mail: mail) { pendingMail = nil }
-        }
-        .alert(
-            "Could not export",
-            isPresented: $showExportError,
-            presenting: exportErrorText
-        ) { _ in
-            Button("OK", role: .cancel) {}
-        } message: { message in
-            Text(message)
-        }
     }
 
     private var navigationTitle: String {
@@ -346,6 +370,116 @@ struct LogbookSessionDetailView: View {
             }
         } else {
             mapPlaceholder("No GPS track")
+        }
+    }
+
+    // MARK: Immersive map (debug)
+
+    private var mapPlaceholderKey: LocalizedStringKey {
+        tracksLoading
+            ? "Loading GPS…"
+            : (sessionStats?.sets.isEmpty == false ? "No set GPS" : "No GPS track")
+    }
+
+    /// The map behind the scroll view (`ImmersiveMapScaffold`): the same maps as `sessionMap`, without card chrome.
+    @ViewBuilder
+    private var immersiveMapContent: some View {
+        if loadPhase == .ready, !isManual {
+            if let sessionMapTrackData {
+                SessionMapView(
+                    sessionMapData: sessionMapTrackData,
+                    rendering: sessionRendering,
+                    allowsInteraction: false,
+                    preferredFrame: mapFrame,
+                    cableOverlays: cableOverlays,
+                    fallMarkers: fallMarkers
+                )
+                .allowsHitTesting(false)
+                .overlay {
+                    if tracksLoading, !sessionMapTrackData.hasRenderableTrack {
+                        ProgressView()
+                            .padding(12)
+                            .background(.ultraThinMaterial, in: Capsule())
+                    }
+                }
+            } else if mapFrame == nil, !tracksLoading, let matchedPark {
+                SessionParkMapView(park: matchedPark, cableOverlays: cableOverlays)
+                    .allowsHitTesting(false)
+            } else {
+                Text(mapPlaceholderKey)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.rpplMuted)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.rpplFill)
+            }
+        } else {
+            Color.clear
+        }
+    }
+
+    /// Empty room for the map at the top of the scroll content; tapping it opens the full-screen map.
+    @ViewBuilder
+    private func immersiveMapSpacer(_ metrics: ImmersiveMapMetrics) -> some View {
+        if loadPhase == .ready, let sessionMapTrackData {
+            NavigationLink {
+                SessionMapFullscreenView(
+                    sessionMapData: sessionMapTrackData,
+                    rendering: sessionRendering,
+                    title: navigationTitle,
+                    preferredFrame: mapFrame,
+                    cableOverlays: cableOverlays,
+                    fallMarkers: fallMarkers
+                )
+            } label: {
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: metrics.spacerHeight)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(String(localized: "Session map"))
+            .accessibilityHint(String(localized: "Shows full-screen map"))
+        } else {
+            Color.clear.frame(height: metrics.spacerHeight)
+        }
+    }
+
+    /// Location, activity, sets and laps, time and weather, in normal flow right under the map.
+    @ViewBuilder
+    private var immersiveTitleBlock: some View {
+        if let manifest, let stats = sessionStats {
+            VStack(alignment: .leading, spacing: 8) {
+                if let place = cityName ?? matchedPark?.compactName {
+                    Label(place, systemImage: "location.circle")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(RpplDesign.secondaryText)
+                }
+                Text(ActivityCodes.localizedTitle(for: manifest.activityCode))
+                    .font(.largeTitle.bold())
+                    .foregroundStyle(Color.rpplText)
+                    .accessibilityIdentifier("session-title")
+                AdaptiveStack(rowAlignment: .firstTextBaseline, spacing: dynamicTypeSize.isAccessibilitySize ? 8 : 20) {
+                    MetricValue(LogbookFormatting.countValue(stats.knownSetCount), caption: "Sets")
+                    StatChip(metric: .laps, value: LogbookFormatting.countValue(stats.knownLapCount), caption: "Laps")
+                }
+                Text(verbatim: "\(manifest.startedAt.formatted(date: .long, time: .omitted)), \(LogbookFormatting.sessionTimeRange(start: manifest.startedAt, end: manifest.endedAt ?? stats.endedAt))")
+                    .font(.subheadline)
+                    .foregroundStyle(RpplDesign.secondaryText)
+                if let weather = manifest.weather {
+                    FlowLayout(spacing: 16) {
+                        StatChip(metric: .air, value: TemperatureFormat.celsius(weather.temperatureCelsius), caption: "Air temperature")
+                        StatChip(metric: .humidity, value: LogbookFormatting.humidityPercent(weather.humidityPercent), caption: "Humidity")
+                        if let windSpeedKmh = weather.windSpeedKmh, let windDirectionDegrees = weather.windDirectionDegrees {
+                            StatChip(
+                                metric: .wind,
+                                value: LogbookFormatting.windSummary(kmh: windSpeedKmh, directionDegrees: windDirectionDegrees),
+                                caption: "Wind"
+                            )
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
