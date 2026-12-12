@@ -169,6 +169,7 @@ def markdown_to_plain(markdown: str) -> str:
     """Flatten GitHub markdown to plain text. TestFlight shows What to Test literally."""
     text = markdown.replace("\r\n", "\n").replace("\r", "\n")
     text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
+    text = re.sub(r"<details>.*?</details>", "", text, flags=re.DOTALL)  # the folded PR list of the AI changelog
     text = re.sub(r"^[ \t]*```.*$", "", text, flags=re.MULTILINE)
     text = re.sub(r"^[ \t]*(-{3,}|\*{3,}|_{3,})[ \t]*$", "", text, flags=re.MULTILINE)
     text = re.sub(r"^#{1,6}[ \t]+", "", text, flags=re.MULTILINE)
