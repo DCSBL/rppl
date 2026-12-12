@@ -156,6 +156,9 @@ struct SessionMapView: View {
     var showsStyleToggle: Bool = false
     var preferredFrame: MapTrackFrame? = nil
     var layout: SessionMapLayout = .embedded
+    /// Set on a map that draws under bars (the immersive session header): the track and its markers are framed
+    /// inside the map's safe area plus this margin, so none of it ends up under a button or cut off at an edge.
+    var safeAreaFitMargin: CGFloat?
     /// Park cable outlines drawn as a thin line beneath the tracks.
     var cableOverlays: [[CLLocationCoordinate2D]] = []
     /// Debug: how each set ended (fall, clean exit), with a legend.
@@ -288,7 +291,7 @@ struct SessionMapView: View {
                 // Embedded in a card the safe area is not the map's business: only full screen frames around it.
                 let measured = MapViewport(
                     size: geo.size,
-                    safeArea: layout == .fullscreen ? geo.safeAreaInsets : EdgeInsets(),
+                    safeArea: fitSafeArea(geo.safeAreaInsets),
                     layoutDirection: layoutDirection
                 )
                 Color.clear
@@ -530,6 +533,20 @@ struct SessionMapView: View {
 
     private func heatmapLineOpacity(setCount: Int) -> Double {
         min(0.35, 0.85 / Double(max(setCount, 1)))
+    }
+
+    /// What the fit keeps clear: bars and sidebars full screen; the safe area plus a margin for the markers on an
+    /// immersive map; nothing in a card.
+    private func fitSafeArea(_ insets: EdgeInsets) -> EdgeInsets {
+        if let margin = safeAreaFitMargin {
+            return EdgeInsets(
+                top: insets.top + margin,
+                leading: insets.leading + margin,
+                bottom: insets.bottom + margin,
+                trailing: insets.trailing + margin
+            )
+        }
+        return layout == .fullscreen ? insets : EdgeInsets()
     }
 
     private func updateFit(for measured: MapViewport, forceApply: Bool) {
@@ -831,5 +848,14 @@ private struct DisableNavigationSwipeBack: UIViewControllerRepresentable {
             nav.interactivePopGestureRecognizer?.isEnabled = enabled
             nav.interactiveContentPopGestureRecognizer?.isEnabled = enabled
         }
+    }
+}
+
+extension SessionMapView {
+    /// See `safeAreaFitMargin`.
+    func safeAreaFitMargin(_ margin: CGFloat) -> SessionMapView {
+        var copy = self
+        copy.safeAreaFitMargin = margin
+        return copy
     }
 }
