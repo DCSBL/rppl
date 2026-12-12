@@ -480,7 +480,6 @@ struct LogbookSessionDetailView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .contain)
         }
     }
 

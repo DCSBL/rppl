@@ -67,8 +67,9 @@ final class RpplUITests: XCTestCase {
     func testSessionDetailTitleClearOfBarButtons() {
         let project7 = card("Wakeboard, Project 7 Cablepark")
         XCTAssertTrue(app.scrollToElement(project7))
-        project7.tap()
-        let title = app.staticTexts["session-title"]
+        // Low on the card's right: the middle may hold a link (as in RpplSplitNavigationTests).
+        project7.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.8)).tap()
+        let title = app.descendants(matching: .any)["session-title"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 20))
         let bar = app.navigationBars.firstMatch
         XCTAssertTrue(bar.exists)
