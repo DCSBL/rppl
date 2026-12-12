@@ -83,5 +83,28 @@ class NotesTests(unittest.TestCase):
         self.assertIn("3 older changes not listed.", notes)
 
 
+class AiBodyTests(unittest.TestCase):
+    def setUp(self):
+        self.saved = os.environ.pop("ANTHROPIC_API_KEY", None)
+
+    def tearDown(self):
+        if self.saved is not None:
+            os.environ["ANTHROPIC_API_KEY"] = self.saved
+
+    def test_without_key_the_plain_list_is_kept(self):
+        self.assertEqual(dr.ai_body("2026.11.3", ["phone(feat): x (#1)"], None, "PLAIN", ""), "PLAIN")
+
+    def test_without_changes_the_plain_text_is_kept(self):
+        os.environ["ANTHROPIC_API_KEY"] = "key"
+        self.assertEqual(dr.ai_body("2026.11.3", [], "2026.11.2", "No changes", ""), "No changes")
+
+    def test_same_prs_reuse_the_existing_body(self):
+        os.environ["ANTHROPIC_API_KEY"] = "key"
+        subjects = ["phone(feat): x (#1)"]
+        digest = __import__("hashlib").sha256(subjects[0].encode()).hexdigest()[:12]
+        existing = "AI text\n<!-- ai-changelog:%s -->" % digest
+        self.assertEqual(dr.ai_body("2026.11.3", subjects, None, "PLAIN", existing), existing)
+
+
 if __name__ == "__main__":
     unittest.main()

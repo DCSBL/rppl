@@ -23,6 +23,7 @@ Python 3.9 compatible on purpose, like the other scripts in scripts/ci.
 
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -113,6 +114,39 @@ def render_notes(subjects: Sequence[str], base: Optional[str]) -> str:
     return "\n\n".join(blocks)
 
 
+AI_MARK_RE = re.compile(r"<!-- ai-changelog:(?P<digest>[0-9a-f]{12}) -->")
+
+
+def ai_body(tag: str, subjects: Sequence[str], base: Optional[str], plain: str, existing: str) -> str:
+    """Release notes written by Claude, with the plain PR list folded underneath.
+
+    Falls back to the plain list without ANTHROPIC_API_KEY, without changes, or when the call fails. A digest of
+    the PR subjects sits in the body, so the model is only called again when the merged PRs change.
+    """
+    api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    if not api_key or not subjects:
+        return plain
+    digest = hashlib.sha256("\n".join(subjects).encode()).hexdigest()[:12]
+    cached = AI_MARK_RE.search(existing or "")
+    if cached and cached.group("digest") == digest:
+        return existing
+    try:
+        import release_notes  # imports this module, so only here
+        repo = os.environ.get("GITHUB_REPOSITORY", "DCSBL/rppl")
+        changes = [(s, release_notes.pr_body(repo, s)) for s in subjects[:MAX_ENTRIES]]
+        text = release_notes.generate_changelog(
+            tag, changes, api_key, os.environ.get("RELEASE_NOTES_MODEL", release_notes.DEFAULT_MODEL))
+    except Exception as error:  # a failed AI call must never block the drafts
+        print("AI changelog failed, using the plain list: %s" % error, file=sys.stderr)
+        return plain
+    return "%s\n\n<details>\n<summary>All merged PRs since %s</summary>\n\n%s\n\n</details>\n\n<!-- ai-changelog:%s -->" % (
+        text, base or "the start", plain, digest)
+
+
+def existing_body(releases: Sequence[dict], tag: str) -> str:
+    return next((r.get("body") or "" for r in releases if r.get("draft") and r["tag_name"] == tag), "")
+
+
 def run(*args: str) -> str:
     result = subprocess.run(args, check=True, capture_output=True, text=True, timeout=120)
     return result.stdout
@@ -186,12 +220,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     tags = sorted(set(git_tags()) | set(published))
     drafts = plan(tags, datetime.datetime.now(datetime.timezone.utc))
 
-    summary = [
-        sync_draft(repo, releases, drafts["beta"], True,
-                   render_notes(main_subjects(drafts["beta_base"]), drafts["beta_base"]), args.dry_run),
-        sync_draft(repo, releases, drafts["final"], False,
-                   render_notes(main_subjects(drafts["final_base"]), drafts["final_base"]), args.dry_run),
-    ]
+    summary = []
+    for kind, prerelease in (("beta", True), ("final", False)):
+        tag, base = drafts[kind], drafts[kind + "_base"]
+        subjects = main_subjects(base)
+        body = ai_body(tag, subjects, base, render_notes(subjects, base), existing_body(releases, tag))
+        summary.append(sync_draft(repo, releases, tag, prerelease, body, args.dry_run))
     text = "### Draft releases\n\n" + "\n".join("- " + line for line in summary) + "\n"
     print(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):

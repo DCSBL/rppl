@@ -7,6 +7,9 @@
 # release published: the next drafts appear right away (a new beta number, or the next version once the
 #   final is out), with "No changes" notes when nothing was merged, so a build can be released early.
 #
+# With ANTHROPIC_API_KEY the notes are an AI-written changelog (the plain PR list folded underneath), regenerated
+# only when the merged PRs change.
+#
 # Drafts create no tag and start no build; only publishing one does. Runs a few seconds on Linux.
 # No Release Drafter: it keeps one draft per config and would let two configs overwrite each other.
 
@@ -40,4 +43,6 @@ jobs:
       - name: Update drafts
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Optional: without it the drafts keep the plain PR list.
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: python3 scripts/ci/draft_releases.py
