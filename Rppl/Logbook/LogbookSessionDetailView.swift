@@ -218,8 +218,8 @@ struct LogbookSessionDetailView: View {
     @ViewBuilder
     private var detailContainer: some View {
         if showsImmersiveMap {
-            ImmersiveMapScaffold {
-                immersiveMapContent
+            ImmersiveMapScaffold { metrics in
+                immersiveMapContent(metrics)
             } content: { metrics in
                 detailScroll(metrics: metrics)
             }
@@ -383,7 +383,7 @@ struct LogbookSessionDetailView: View {
 
     /// The map behind the scroll view (`ImmersiveMapScaffold`): the same maps as `sessionMap`, without card chrome.
     @ViewBuilder
-    private var immersiveMapContent: some View {
+    private func immersiveMapContent(_ metrics: ImmersiveMapMetrics) -> some View {
         if loadPhase == .ready, !isManual {
             if let sessionMapTrackData {
                 SessionMapView(
@@ -394,7 +394,7 @@ struct LogbookSessionDetailView: View {
                     cableOverlays: cableOverlays,
                     fallMarkers: fallMarkers
                 )
-                .safeAreaFitMargin(ImmersiveMapMetrics.fitMargin)
+                .fixedViewport(metrics.fitViewport)
                 .allowsHitTesting(false)
                 .overlay {
                     if tracksLoading, !sessionMapTrackData.hasRenderableTrack {
