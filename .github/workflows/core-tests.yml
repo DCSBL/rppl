@@ -69,7 +69,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container:
-      image: swift:6.2-noble
+      # Docker's official image from AWS's public mirror: Docker Hub rate-limits the shared GitHub runner IPs (toomanyrequests).
+      image: public.ecr.aws/docker/library/swift:6.2-noble
       # Non-root (the runner user): the store tests inject failures with chmod 000, which root ignores.
       options: --user 1001
     steps:
