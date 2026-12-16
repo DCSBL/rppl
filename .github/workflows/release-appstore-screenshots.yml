@@ -1,0 +1,69 @@
+# Puts the App Store screenshots of a release (the iPhone slides in rppl-appstore-assets-<tag>.zip, made by
+# "Release: screenshots and marketing assets") in App Store Connect, in place of the ones there, on every language of
+# version X.Y.Z. Manual only: pick the tag, dry run is on by default and lists the files without touching App Store
+# Connect. Nothing is submitted for review. The Duo slides and the product page header stay manual (no display type
+# in the API). Secrets: ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY (Docs/Release.md).
+#
+# The tag and version are user input: they reach the shell only through env, never interpolated.
+
+name: "Release: App Store screenshots"
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag whose marketing zip to upload, such as 2026.12.1 or 2026.12.1-beta.3
+        required: true
+      version:
+        description: App Store version to put them on, X.Y.Z. Empty means the tag without its beta suffix.
+        required: false
+      dry_run:
+        description: List the files only, leave App Store Connect alone
+        type: boolean
+        default: true
+
+concurrency:
+  group: release-appstore-screenshots
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    name: Screenshots to App Store Connect
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install JWT support
+        run: python3 -m pip install --quiet pyjwt cryptography
+
+      - name: Download the marketing zip of the release
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern 'rppl-appstore-assets-*.zip' --dir "$RUNNER_TEMP/zip"
+          mkdir "$RUNNER_TEMP/assets"
+          unzip -q "$RUNNER_TEMP"/zip/rppl-appstore-assets-*.zip -d "$RUNNER_TEMP/assets"
+          python3 scripts/ci/check_marketing_assets.py "$RUNNER_TEMP/assets"
+
+      - name: Upload
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          tag="${RELEASE_TAG#v}"
+          version="${VERSION:-${tag%%-*}}"
+          args=(--version "$version" --dir "$RUNNER_TEMP/assets")
+          if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
+          python3 scripts/ci/upload_screenshots.py "${args[@]}"

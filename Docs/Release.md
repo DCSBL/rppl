@@ -27,7 +27,7 @@ The newest Xcode does not run on the maintainer's Mac, so releases are built in 
    - GitHub Actions → **Release branch** must be green. Red means no build started: a bad tag or a tag that is not on `main`. Green but no Xcode Cloud run within a minute or two: see [Pitfalls](#pitfalls).
    - App Store Connect → Xcode Cloud → the run, listed under the group `release/X.Y.Z`. The log of the *Post-Clone* step prints the tag it found for the commit, the version and the notes it used.
 7. Internal testers get the build as soon as processing finishes.
-8. For every release, **Release screenshots** also attaches `rppl-appstore-assets-<tag>.zip` with the App Store screenshots and product page header ([Marketing.md](Marketing.md)). Upload them in App Store Connect by hand.
+8. For every release, **Release screenshots** also attaches `rppl-appstore-assets-<tag>.zip` with the App Store screenshots and product page header ([Marketing.md](Marketing.md)). To put the iPhone slides in App Store Connect, run Actions → **Release: App Store screenshots** (see [Screenshots to App Store Connect](#screenshots-to-app-store-connect)); the Duo slides and the product page header stay manual.
 
 Tag rules (the **Release branch** workflow fails on anything else and no build starts):
 
@@ -121,7 +121,7 @@ Xcode Cloud never submits anything beyond internal TestFlight. Do it by hand, fr
 **App Store**
 
 1. App Store Connect → Rppl → iOS App → **+** → version `X.Y.Z` (same as the tag, without `v`).
-2. **What's New**, **Description**, **Promotional Text** and **Keywords** are already filled in for every language when the final release was published and the App Store Connect secrets exist (see below). Review them per language; otherwise paste them from the **Release: notes** job summary. Screenshots stay manual.
+2. **What's New**, **Description**, **Promotional Text** and **Keywords** are already filled in for every language when the final release was published and the App Store Connect secrets exist (see below). Review them per language; otherwise paste them from the **Release: notes** job summary. Screenshots: run **Release: App Store screenshots** first (below).
 3. **Build** → pick the build.
 4. Fill review information and privacy answers, choose *Manually release this version* if you want to press the final button yourself, then **Add for Review** → **Submit**.
 5. After it is released, that version is closed for new builds.
@@ -143,6 +143,16 @@ Secrets (GitHub → repo **Settings** → **Secrets and variables** → **Action
 | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY` | Optional. App Store Connect → Users and Access → Integrations → App Store Connect API → create a key with role **App Manager**. Key ID and Issuer ID are on that page; `ASC_PRIVATE_KEY` is the full text of the downloaded `.p8` file. Without them the texts only land in the job summary. |
 
 Run it by hand with Actions → **Release: notes** → **Run workflow** (tag `X.Y.Z`; dry run is on by default and leaves App Store Connect alone). Add a new app language to `LOCALES` in `release_notes.py` and a folder in `appstore/metadata/`; the unit test fails until you do. `--no-metadata` on the script sends only What's New.
+
+## Screenshots to App Store Connect
+
+Screenshots are not part of **Release: notes** and nothing uploads them on its own: the new slides land in App Store Connect only when you run **Release: App Store screenshots** (`.github/workflows/release-appstore-screenshots.yml`, `scripts/ci/upload_screenshots.py`).
+
+1. Publish the release and wait for **Release screenshots** to attach `rppl-appstore-assets-<tag>.zip`. Publish the final first, or run **Release: notes** for the version, so the App Store version `X.Y.Z` exists.
+2. Actions → **Release: App Store screenshots** → **Run workflow**: tag, optional version (default: the tag without its beta suffix). Dry run is on by default and only lists the files; untick it to upload.
+3. Per language of the version, the iPhone 6.3-inch slides (`screenshots/iphone-6.3`) replace the ones there, in file order. It stops when the version is not editable (for example in review). Nothing is submitted.
+
+Uses the same `ASC_*` secrets as the notes. The Duo slides and the product page header have no display type in the API: upload those by hand.
 
 ## What the build does
 
