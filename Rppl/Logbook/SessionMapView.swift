@@ -156,9 +156,9 @@ struct SessionMapView: View {
     var showsStyleToggle: Bool = false
     var preferredFrame: MapTrackFrame? = nil
     var layout: SessionMapLayout = .embedded
-    /// Set on a map that draws under bars (the immersive session header): the track and its markers are framed
-    /// inside the map's safe area plus this margin, so none of it ends up under a button or cut off at an edge.
-    var safeAreaFitMargin: CGFloat?
+    /// Set on a map that draws under bars (the immersive session header): the whole map and the part the track and
+    /// its markers must stay out of (bars, fade strip, margins), given by the header instead of measured here.
+    var fixedViewport: MapViewport?
     /// Park cable outlines drawn as a thin line beneath the tracks.
     var cableOverlays: [[CLLocationCoordinate2D]] = []
     /// Debug: how each set ended (fall, clean exit), with a legend.
@@ -289,13 +289,17 @@ struct SessionMapView: View {
         .background {
             GeometryReader { geo in
                 // Embedded in a card the safe area is not the map's business: only full screen frames around it.
-                let measured = MapViewport(
+                let measured = fixedViewport ?? MapViewport(
                     size: geo.size,
-                    safeArea: fitSafeArea(geo.safeAreaInsets),
+                    safeArea: layout == .fullscreen ? geo.safeAreaInsets : EdgeInsets(),
                     layoutDirection: layoutDirection
                 )
                 Color.clear
                     .onAppear {
+                        if fixedViewport != nil {
+                            // For bug reports: the size the fit uses against the one this layout reports.
+                            WakeLog.debug(.ui, "immersive map fit viewport=\(Int(measured.size.width))x\(Int(measured.size.height)) top=\(Int(measured.insets.top)) bottom=\(Int(measured.insets.bottom)) layout=\(Int(geo.size.width))x\(Int(geo.size.height))")
+                        }
                         updateFit(for: measured, forceApply: true)
                     }
                     .onChange(of: measured) { _, next in
@@ -533,20 +537,6 @@ struct SessionMapView: View {
 
     private func heatmapLineOpacity(setCount: Int) -> Double {
         min(0.35, 0.85 / Double(max(setCount, 1)))
-    }
-
-    /// What the fit keeps clear: bars and sidebars full screen; the safe area plus a margin for the markers on an
-    /// immersive map; nothing in a card.
-    private func fitSafeArea(_ insets: EdgeInsets) -> EdgeInsets {
-        if let margin = safeAreaFitMargin {
-            return EdgeInsets(
-                top: insets.top + margin,
-                leading: insets.leading + margin,
-                bottom: insets.bottom + margin,
-                trailing: insets.trailing + margin
-            )
-        }
-        return layout == .fullscreen ? insets : EdgeInsets()
     }
 
     private func updateFit(for measured: MapViewport, forceApply: Bool) {
@@ -852,10 +842,10 @@ private struct DisableNavigationSwipeBack: UIViewControllerRepresentable {
 }
 
 extension SessionMapView {
-    /// See `safeAreaFitMargin`.
-    func safeAreaFitMargin(_ margin: CGFloat) -> SessionMapView {
+    /// See `fixedViewport`.
+    func fixedViewport(_ viewport: MapViewport) -> SessionMapView {
         var copy = self
-        copy.safeAreaFitMargin = margin
+        copy.fixedViewport = viewport
         return copy
     }
 }
