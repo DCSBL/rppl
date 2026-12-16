@@ -159,6 +159,19 @@ def pr_body(repo: str, subject: str) -> str:
     return body[:BODY_LIMIT]
 
 
+TWO_PARTS_PROMPT = """
+
+This release follows releases that never shipped, so the text has two parts, each a label line followed by its \
+"- " lines (the 6 line limit applies to each part). Use exactly these labels, translated like this:
+- en-US: "In this version" and "Earlier"
+- nl-NL: "In deze versie" and "Hiervoor"
+- de-DE: "In dieser Version" and "Zuvor"
+- fr-FR: "Dans cette version" and "Auparavant"
+First part: the changes that are new in this release. Second part: the changes from earlier releases that never \
+shipped. A blank line between the parts. Leave a part out only when it has nothing rider-facing, and then drop its \
+label too (with one part left, use no label at all)."""
+
+
 def build_user_prompt(tag: str, changes: Sequence[Tuple[str, str]], earlier: Sequence[str] = ()) -> str:
     """The pull requests for the model. `earlier` lists subjects of releases that never shipped: they are shown
     apart, after the changes that are new in this release."""
@@ -176,7 +189,7 @@ def build_user_prompt(tag: str, changes: Sequence[Tuple[str, str]], earlier: Seq
         return "\n".join(["Release %s. Merged pull requests:" % tag] + block(new))
     return "\n".join(["Release %s. Changes that are new in this release:" % tag] + block(new)
                      + ["\nChanges from earlier releases that were never shipped to the App Store, so riders see "
-                        "them for the first time now (write them as part of the same list, after the new ones):"]
+                        "them for the first time now:"]
                      + block(old))
 
 
@@ -227,7 +240,7 @@ def generate_notes(tag: str, changes: Sequence[Tuple[str, str]], api_key: str, m
     payload = {
         "model": model,
         "max_tokens": 4000,
-        "system": SYSTEM_PROMPT,
+        "system": SYSTEM_PROMPT + (TWO_PARTS_PROMPT if earlier else ""),
         "tools": [notes_tool()],
         # Newer models reject a forced tool_choice ("tool" or "any"), so leave it on auto and say so in the prompt.
         "tool_choice": {"type": "auto"},

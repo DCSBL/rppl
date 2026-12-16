@@ -117,6 +117,7 @@ class EarlierTests(unittest.TestCase):
         changes = [("phone(feat): New (#2)", ""), ("phone(feat): Old (#1)", "")]
         prompt = rn.build_user_prompt("2026.12.2", changes, ["phone(feat): Old (#1)"])
         self.assertLess(prompt.index("New"), prompt.index("never shipped"))
+        self.assertIn("Hiervoor", rn.TWO_PARTS_PROMPT)
         self.assertLess(prompt.index("never shipped"), prompt.index("Old"))
 
     def test_without_earlier_nothing_changes(self):
