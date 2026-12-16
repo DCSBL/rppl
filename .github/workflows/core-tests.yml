@@ -95,7 +95,7 @@ jobs:
           name: swift-test-log
           path: RpplCore/swift-test.log
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 3
 
   report:
     name: Core test summary

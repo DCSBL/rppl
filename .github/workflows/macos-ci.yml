@@ -17,6 +17,9 @@
 # verification. A merged PR cancels its own runs (cancel-on-merge.yml) unless it is "scary"
 # (label `full-ci`, release/CI/project paths).
 #
+# On push to main only build + smoke + tests run: the same code already passed the full UI matrix on its PR,
+# and the matrix was about 120 of the ~155 macOS minutes of every merge (Dec 2026 usage report).
+#
 # No `paths:` filter: the jobs always report a status, so they can be required checks. The UI jobs
 # are the slow ones (about 16 minutes of iPhone test run, 5 of Watch), so they skip when a PR touches
 # nothing they exercise. A job skipped by `if` still reports success.
@@ -155,7 +158,7 @@ jobs:
           name: build-log
           path: build.log
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 3
 
   smoke:
     name: Smoke (app unit tests)
@@ -200,7 +203,7 @@ jobs:
             app-tests.log
             RpplTests.xcresult
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 3
 
   tests:
     name: Core and release script tests (macOS)
@@ -232,12 +235,12 @@ jobs:
           name: tests-log
           path: core-tests.log
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 3
 
   ui-tests:
     name: UI tests (iPhone Simulator)
     needs: [build, changes]
-    if: needs.changes.outputs.phone == 'true'
+    if: github.event_name != 'push' && needs.changes.outputs.phone == 'true'
     runs-on: macos-26
     timeout-minutes: 45
     permissions:
@@ -308,7 +311,7 @@ jobs:
           retention-days: 1
 
       - name: Upload result
-        if: ${{ !cancelled() }}
+        if: ${{ failure() }}
         uses: actions/upload-artifact@v7
         with:
           name: ui-tests-result
@@ -317,12 +320,12 @@ jobs:
             warm-up.log
             RpplUITests.xcresult
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
 
   watch-ui-tests:
     name: UI tests (Apple Watch Simulator)
     needs: [build, changes]
-    if: needs.changes.outputs.watch == 'true'
+    if: github.event_name != 'push' && needs.changes.outputs.watch == 'true'
     runs-on: macos-26
     timeout-minutes: 45
     permissions:
@@ -368,7 +371,7 @@ jobs:
           XCTESTRUN="$xctestrun" bash scripts/ci/run_watch_ui_tests.sh "$udid" RpplWatchUITests.xcresult watch-ui-tests.log
 
       - name: Upload result
-        if: ${{ !cancelled() }}
+        if: ${{ failure() }}
         uses: actions/upload-artifact@v7
         with:
           name: watch-ui-tests-result
@@ -378,14 +381,14 @@ jobs:
             warm-up.log
             RpplWatchUITests.xcresult
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
 
   # Watch screenshots on the newest regular Watch and the newest Ultra. Only the screenshot class runs here
   # (the whole suite already runs in `watch-ui-tests`); products come from the one build.
   watch-devices:
     name: Watch screenshots ${{ matrix.variant }}
     needs: [build, changes]
-    if: needs.changes.outputs.watch == 'true'
+    if: github.event_name != 'push' && needs.changes.outputs.watch == 'true'
     runs-on: macos-26
     timeout-minutes: 40
     strategy:
@@ -442,7 +445,7 @@ jobs:
           retention-days: 1
 
       - name: Upload result
-        if: ${{ !cancelled() }}
+        if: ${{ failure() }}
         uses: actions/upload-artifact@v7
         with:
           name: result-watch-${{ matrix.variant }}
@@ -452,7 +455,7 @@ jobs:
             warm-up.log
             Watch.xcresult
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
 
   # Layout screenshots for wide and rotated windows, the stand-in for iPhone Duo until a real device or
   # the Duo simulator is on the runners: iPad (regular width, live window resizing) and iPhone landscape,
@@ -466,7 +469,7 @@ jobs:
   ui-tests-text:
     name: UI tests ${{ matrix.variant }}
     needs: [build, changes]
-    if: needs.changes.outputs.phone == 'true'
+    if: github.event_name != 'push' && needs.changes.outputs.phone == 'true'
     runs-on: macos-26
     timeout-minutes: 45
     strategy:
@@ -520,7 +523,7 @@ jobs:
             2>&1 | tee ui-tests.log
 
       - name: Upload result
-        if: ${{ !cancelled() }}
+        if: ${{ failure() }}
         uses: actions/upload-artifact@v7
         with:
           name: result-ui-${{ matrix.variant }}
@@ -529,12 +532,12 @@ jobs:
             warm-up.log
             RpplUITests.xcresult
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
 
   layouts:
     name: Layout screenshots ${{ matrix.variant }}
     needs: [build, changes]
-    if: needs.changes.outputs.phone == 'true'
+    if: github.event_name != 'push' && needs.changes.outputs.phone == 'true'
     runs-on: macos-26
     timeout-minutes: 40
     strategy:
@@ -618,7 +621,7 @@ jobs:
           retention-days: 1
 
       - name: Upload result
-        if: ${{ !cancelled() }}
+        if: ${{ failure() }}
         uses: actions/upload-artifact@v7
         with:
           name: result-layout-${{ matrix.variant }}
@@ -627,14 +630,14 @@ jobs:
             warm-up.log
             Layouts.xcresult
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
 
   # One screenshot bundle per run instead of one artifact per job: screenshots.zip ->
   # iphone/, watch/<device>/, layouts/<variant>/ and duo/. The job name is pinned by the ruleset.
   layouts-merge:
     name: Merge layout screenshots
     needs: [changes, ui-tests, watch-devices, layouts]
-    if: ${{ !cancelled() && (needs.changes.outputs.phone == 'true' || needs.changes.outputs.watch == 'true') }}
+    if: ${{ !cancelled() && github.event_name != 'push' && (needs.changes.outputs.phone == 'true' || needs.changes.outputs.watch == 'true') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -654,7 +657,7 @@ jobs:
           name: screenshots
           path: merged
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 3
 
       # Fork PRs get a read-only token, so they only get the artifact.
       - name: Comment screenshot link

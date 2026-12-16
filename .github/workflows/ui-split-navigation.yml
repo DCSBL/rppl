@@ -86,7 +86,7 @@ jobs:
             2>&1 | tee split-navigation.log
 
       - name: Upload result
-        if: ${{ !cancelled() }}
+        if: ${{ failure() }}
         uses: actions/upload-artifact@v7
         with:
           name: result-split-navigation
@@ -94,7 +94,7 @@ jobs:
             split-navigation.log
             SplitNavigation.xcresult
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
 
       # The tests print the accessibility tree when a check fails; show those, short, at the end of the log.
       - name: Failure summary
