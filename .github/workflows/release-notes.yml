@@ -18,6 +18,10 @@ on:
       tag:
         description: Final release tag, X.Y.Z
         required: true
+      since:
+        description: Optional. Take the PRs after this release tag, e.g. 2026.11.3, instead of the previous final (when that one never shipped)
+        required: false
+        default: ""
       dry_run:
         description: Write the texts to the summary only, leave App Store Connect alone
         type: boolean
@@ -49,6 +53,7 @@ jobs:
       - name: Write and upload the notes
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          SINCE: ${{ github.event_name == 'workflow_dispatch' && inputs.since || '' }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -58,6 +63,7 @@ jobs:
         run: |
           set -euo pipefail
           args=(--tag "$RELEASE_TAG" --output "$RUNNER_TEMP/whats-new.json")
+          if [ -n "$SINCE" ]; then args+=(--since "$SINCE"); fi
           if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
           python3 scripts/ci/release_notes.py "${args[@]}"
 

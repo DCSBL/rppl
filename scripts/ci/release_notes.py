@@ -366,6 +366,8 @@ def render_summary(tag: str, notes: Dict[str, str], upload: Sequence[str],
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--tag", required=True, help="final release tag, X.Y.Z")
+    parser.add_argument("--since", help="take the PRs after this release tag instead of the previous final release "
+                                        "(for a release that follows one that was never shipped)")
     parser.add_argument("--dry-run", action="store_true", help="write the texts, never touch App Store Connect")
     parser.add_argument("--no-metadata", action="store_true",
                         help="only What's New, leave description, promotional text and keywords alone")
@@ -381,6 +383,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     finals = [t for t in dr.git_tags() if dr.parse_tag(t) is not None and dr.parse_tag(t)[1] is None  # type: ignore[index]
               and dr.order_key(t) < dr.order_key(args.tag)]
     base = max(finals, key=dr.order_key) if finals else None
+    if args.since:
+        if dr.parse_tag(args.since) is None or args.since not in dr.git_tags():
+            print("--since %s is not an existing release tag." % args.since, file=sys.stderr)
+            return 1
+        base = args.since
     subjects = [s for s in tag_subjects(base, args.tag) if is_candidate(s)]
     print("%d candidate PRs since %s" % (len(subjects), base or "the start"), flush=True)
 
