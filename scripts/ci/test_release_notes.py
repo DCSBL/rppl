@@ -112,6 +112,18 @@ class LocaleTests(unittest.TestCase):
         self.assertEqual(languages - covered, set(), "add the missing language to LOCALES in release_notes.py")
 
 
+class EarlierTests(unittest.TestCase):
+    def test_earlier_changes_come_after_the_new_ones(self):
+        changes = [("phone(feat): New (#2)", ""), ("phone(feat): Old (#1)", "")]
+        prompt = rn.build_user_prompt("2026.12.2", changes, ["phone(feat): Old (#1)"])
+        self.assertLess(prompt.index("New"), prompt.index("never shipped"))
+        self.assertLess(prompt.index("never shipped"), prompt.index("Old"))
+
+    def test_without_earlier_nothing_changes(self):
+        prompt = rn.build_user_prompt("2026.12.2", [("phone(feat): New (#2)", "")])
+        self.assertNotIn("never shipped", prompt)
+
+
 class SinceTests(unittest.TestCase):
     def test_since_must_be_a_release_tag(self):
         self.assertEqual(rn.main(["--tag", "2026.12.2", "--since", "not-a-tag", "--dry-run"]), 1)
