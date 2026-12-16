@@ -14,4 +14,4 @@ When a final release is published, **Release: notes** copies these files into th
 
 `en-US` is the source. `nl-NL` was written first; `de-DE` and `fr-FR` were translated with Claude (informal *du* / *tu*, wakeboard slang kept in English, Apple's own term for Health and the Action button) and have not been read by a native speaker yet. A new app language needs a folder here and an entry in `LOCALES` in `scripts/ci/release_notes.py`; the unit test fails until both exist.
 
-Name, subtitle and screenshots are not managed here.
+Name and subtitle are not managed here. Screenshots go up with the separate **Release: App Store screenshots** workflow ([Docs/Release.md](../../Docs/Release.md#screenshots-to-app-store-connect)).
