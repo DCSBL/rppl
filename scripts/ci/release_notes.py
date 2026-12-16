@@ -380,7 +380,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print("%s is not a final release tag (X.Y.Z): nothing to do." % args.tag)
         return 0
 
-    finals = [t for t in dr.git_tags() if dr.parse_tag(t) is not None and dr.parse_tag(t)[1] is None  # type: ignore[index]
+    skipped = [] if args.since else dr.unshipped_tags(dr.list_releases(repo))
+    finals = [t for t in dr.git_tags() if t not in skipped and dr.parse_tag(t) is not None
+              and dr.parse_tag(t)[1] is None  # type: ignore[index]
               and dr.order_key(t) < dr.order_key(args.tag)]
     base = max(finals, key=dr.order_key) if finals else None
     if args.since:
