@@ -159,13 +159,38 @@ def pr_body(repo: str, subject: str) -> str:
     return body[:BODY_LIMIT]
 
 
-def build_user_prompt(tag: str, changes: Sequence[Tuple[str, str]]) -> str:
-    parts = ["Release %s. Merged pull requests:" % tag]
-    for subject, body in changes:
-        parts.append("\n### %s" % PR_RE.sub("", subject).strip())
-        if body:
-            parts.append(body)
-    return "\n".join(parts)
+TWO_PARTS_PROMPT = """
+
+This release follows releases that never shipped, so the text has two parts, each a label line followed by its \
+"- " lines (the 6 line limit applies to each part). Use exactly these labels, translated like this:
+- en-US: "In this version" and "Earlier"
+- nl-NL: "In deze versie" and "Hiervoor"
+- de-DE: "In dieser Version" and "Zuvor"
+- fr-FR: "Dans cette version" and "Auparavant"
+First part: the changes that are new in this release. Second part: the changes from earlier releases that never \
+shipped. A blank line between the parts. Leave a part out only when it has nothing rider-facing, and then drop its \
+label too (with one part left, use no label at all)."""
+
+
+def build_user_prompt(tag: str, changes: Sequence[Tuple[str, str]], earlier: Sequence[str] = ()) -> str:
+    """The pull requests for the model. `earlier` lists subjects of releases that never shipped: they are shown
+    apart, after the changes that are new in this release."""
+    def block(items):
+        parts = []
+        for subject, body in items:
+            parts.append("\n### %s" % PR_RE.sub("", subject).strip())
+            if body:
+                parts.append(body)
+        return parts
+
+    old = [c for c in changes if c[0] in earlier]
+    new = [c for c in changes if c[0] not in earlier]
+    if not old:
+        return "\n".join(["Release %s. Merged pull requests:" % tag] + block(new))
+    return "\n".join(["Release %s. Changes that are new in this release:" % tag] + block(new)
+                     + ["\nChanges from earlier releases that were never shipped to the App Store, so riders see "
+                        "them for the first time now:"]
+                     + block(old))
 
 
 def notes_tool() -> dict:
@@ -210,15 +235,16 @@ def http_json(method: str, url: str, headers: Dict[str, str], payload: Optional[
     return json.loads(raw) if raw else {}
 
 
-def generate_notes(tag: str, changes: Sequence[Tuple[str, str]], api_key: str, model: str) -> Dict[str, str]:
+def generate_notes(tag: str, changes: Sequence[Tuple[str, str]], api_key: str, model: str,
+                   earlier: Sequence[str] = ()) -> Dict[str, str]:
     payload = {
         "model": model,
         "max_tokens": 4000,
-        "system": SYSTEM_PROMPT,
+        "system": SYSTEM_PROMPT + (TWO_PARTS_PROMPT if earlier else ""),
         "tools": [notes_tool()],
         # Newer models reject a forced tool_choice ("tool" or "any"), so leave it on auto and say so in the prompt.
         "tool_choice": {"type": "auto"},
-        "messages": [{"role": "user", "content": build_user_prompt(tag, changes)}],
+        "messages": [{"role": "user", "content": build_user_prompt(tag, changes, earlier)}],
     }
     headers = {"x-api-key": api_key, "anthropic-version": "2023-06-01"}
     response = http_json("POST", ANTHROPIC_URL, headers, payload)
@@ -366,8 +392,8 @@ def render_summary(tag: str, notes: Dict[str, str], upload: Sequence[str],
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--tag", required=True, help="final release tag, X.Y.Z")
-    parser.add_argument("--since", help="take the PRs after this release tag instead of the previous final release "
-                                        "(for a release that follows one that was never shipped)")
+    parser.add_argument("--since", help="also include the changes of this release tag and everything after it, instead of "
+                                        "only the PRs after the previous final (for releases that never shipped)")
     parser.add_argument("--dry-run", action="store_true", help="write the texts, never touch App Store Connect")
     parser.add_argument("--no-metadata", action="store_true",
                         help="only What's New, leave description, promotional text and keywords alone")
@@ -381,16 +407,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 0
 
     skipped = [] if args.since else dr.unshipped_tags(dr.list_releases(repo))
-    finals = [t for t in dr.git_tags() if t not in skipped and dr.parse_tag(t) is not None
+    finals = [t for t in dr.git_tags() if dr.parse_tag(t) is not None
               and dr.parse_tag(t)[1] is None  # type: ignore[index]
               and dr.order_key(t) < dr.order_key(args.tag)]
-    base = max(finals, key=dr.order_key) if finals else None
+    previous = max(finals, key=dr.order_key) if finals else None  # the release before this one, shipped or not
+    shipped = [t for t in finals if t not in skipped]
+    base = max(shipped, key=dr.order_key) if shipped else None
     if args.since:
         if dr.parse_tag(args.since) is None or args.since not in dr.git_tags():
             print("--since %s is not an existing release tag." % args.since, file=sys.stderr)
             return 1
-        base = args.since
+        # since is included: its own changes come along, so start at the final release before it.
+        before = [t for t in dr.git_tags() if dr.parse_tag(t) is not None and dr.parse_tag(t)[1] is None  # type: ignore[index]
+                  and dr.order_key(t) < dr.order_key(args.since)]
+        base = max(before, key=dr.order_key) if before else None
     subjects = [s for s in tag_subjects(base, args.tag) if is_candidate(s)]
+    earlier = [s for s in tag_subjects(base, previous) if is_candidate(s)] if previous and previous != base else []
     print("%d candidate PRs since %s" % (len(subjects), base or "the start"), flush=True)
 
     metadata = {} if args.no_metadata else load_metadata()  # fail early on a bad file
@@ -399,7 +431,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print("ANTHROPIC_API_KEY is not set.", file=sys.stderr)
         return 1
     changes = [(s, pr_body(repo, s)) for s in subjects]
-    notes = generate_notes(args.tag, changes, api_key, os.environ.get("RELEASE_NOTES_MODEL", DEFAULT_MODEL))
+    notes = generate_notes(args.tag, changes, api_key, os.environ.get("RELEASE_NOTES_MODEL", DEFAULT_MODEL), earlier)
     if args.output:
         with open(args.output, "w", encoding="utf-8") as handle:
             json.dump(notes, handle, ensure_ascii=False, indent=2)
