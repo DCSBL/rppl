@@ -83,6 +83,20 @@ class NotesTests(unittest.TestCase):
         self.assertIn("3 older changes not listed.", notes)
 
 
+class NotShippedTests(unittest.TestCase):
+    def test_marked_release_is_found(self):
+        releases = [{"tag_name": "2026.12.1", "draft": False, "body": "x <!-- not-shipped -->"},
+                    {"tag_name": "2026.12.0", "draft": False, "body": "x"}]
+        self.assertEqual(dr.unshipped_tags(releases), ["2026.12.1"])
+
+    def test_skipped_release_is_not_a_base_but_still_numbers_the_next(self):
+        dec = datetime.datetime(2026, 12, 16, tzinfo=datetime.timezone.utc)
+        plan = dr.plan(["2026.11.3", "2026.12.1"], dec, ["2026.12.1"])
+        self.assertEqual(plan["final"], "2026.12.2")
+        self.assertEqual(plan["final_base"], "2026.11.3")
+        self.assertEqual(plan["beta_base"], "2026.11.3")
+
+
 class AiBodyTests(unittest.TestCase):
     def setUp(self):
         self.saved = os.environ.pop("ANTHROPIC_API_KEY", None)

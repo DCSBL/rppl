@@ -112,5 +112,10 @@ class LocaleTests(unittest.TestCase):
         self.assertEqual(languages - covered, set(), "add the missing language to LOCALES in release_notes.py")
 
 
+class SinceTests(unittest.TestCase):
+    def test_since_must_be_a_release_tag(self):
+        self.assertEqual(rn.main(["--tag", "2026.12.2", "--since", "not-a-tag", "--dry-run"]), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

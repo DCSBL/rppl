@@ -70,10 +70,22 @@ def next_version(highest: Version, now: datetime.datetime) -> Version:
     return (now.year, now.month, 1)
 
 
-def plan(tags: Sequence[str], now: datetime.datetime) -> Dict[str, Optional[str]]:
-    """The drafts that should exist: final and beta tags, and the tag each one's notes start from."""
+NOT_SHIPPED_MARK = "<!-- not-shipped -->"
+
+
+def unshipped_tags(releases: Sequence[dict]) -> List[str]:
+    """Published releases whose body carries the not-shipped marker (tagged, but never built or released)."""
+    return [r["tag_name"] for r in releases if not r.get("draft") and NOT_SHIPPED_MARK in (r.get("body") or "")]
+
+
+def plan(tags: Sequence[str], now: datetime.datetime, skip: Sequence[str] = ()) -> Dict[str, Optional[str]]:
+    """The drafts that should exist: final and beta tags, and the tag each one's notes start from.
+
+    Tags in skip still count for the numbering, but are never the start of the notes: their changes are included
+    in the next release."""
     parsed = [(tag, parse_tag(tag)) for tag in tags]
     release_tags = [tag for tag, info in parsed if info is not None]
+    base_tags = [tag for tag in release_tags if tag not in skip]
     finals = {info[0] for _, info in parsed if info is not None and info[1] is None}
     betas = [info for _, info in parsed if info is not None and info[1] is not None]
     seen = {info[0] for _, info in parsed if info is not None}
@@ -87,12 +99,12 @@ def plan(tags: Sequence[str], now: datetime.datetime) -> Dict[str, Optional[str]
     final_tag = version_text(version)
     beta_tag = "%s-beta.%d" % (final_tag, beta_number)
 
-    final_bases = [tag for tag in release_tags if parse_tag(tag)[1] is None]  # type: ignore[index]
+    final_bases = [tag for tag in base_tags if parse_tag(tag)[1] is None]  # type: ignore[index]
     return {
         "final": final_tag,
         "beta": beta_tag,
         "final_base": max(final_bases, key=order_key) if final_bases else None,
-        "beta_base": max(release_tags, key=order_key) if release_tags else None,
+        "beta_base": max(base_tags, key=order_key) if base_tags else None,
     }
 
 
@@ -117,7 +129,8 @@ def render_notes(subjects: Sequence[str], base: Optional[str]) -> str:
 AI_MARK_RE = re.compile(r"<!-- ai-changelog:(?P<digest>[0-9a-f]{12}) -->")
 
 
-def ai_body(tag: str, subjects: Sequence[str], base: Optional[str], plain: str, existing: str) -> str:
+def ai_body(tag: str, subjects: Sequence[str], base: Optional[str], plain: str, existing: str,
+            skipped: Sequence[str] = ()) -> str:
     """Release notes written by Claude, with the plain PR list folded underneath.
 
     Falls back to the plain list without ANTHROPIC_API_KEY, without changes, or when the call fails. A digest of
@@ -126,7 +139,8 @@ def ai_body(tag: str, subjects: Sequence[str], base: Optional[str], plain: str, 
     api_key = os.environ.get("ANTHROPIC_API_KEY", "")
     if not api_key or not subjects:
         return plain
-    digest = hashlib.sha256("\n".join(subjects).encode()).hexdigest()[:12]
+    skipped = [t for t in skipped if base is None or order_key(t) > order_key(base)]
+    digest = hashlib.sha256("\n".join(list(subjects) + list(skipped)).encode()).hexdigest()[:12]
     cached = AI_MARK_RE.search(existing or "")
     if cached and cached.group("digest") == digest:
         return existing
@@ -139,6 +153,8 @@ def ai_body(tag: str, subjects: Sequence[str], base: Optional[str], plain: str, 
     except Exception as error:  # a failed AI call must never block the drafts
         print("AI changelog failed, using the plain list: %s" % error, file=sys.stderr)
         return plain
+    if skipped:
+        text += "\n\n_Includes the changes of %s, which was not shipped._" % ", ".join(skipped)
     return "%s\n\n<details>\n<summary>All merged PRs since %s</summary>\n\n%s\n\n</details>\n\n<!-- ai-changelog:%s -->" % (
         text, base or "the start", plain, digest)
 
@@ -218,13 +234,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     releases = list_releases(repo)
     published = [r["tag_name"] for r in releases if not r.get("draft")]
     tags = sorted(set(git_tags()) | set(published))
-    drafts = plan(tags, datetime.datetime.now(datetime.timezone.utc))
+    skipped = unshipped_tags(releases)
+    drafts = plan(tags, datetime.datetime.now(datetime.timezone.utc), skipped)
 
     summary = []
     for kind, prerelease in (("beta", True), ("final", False)):
         tag, base = drafts[kind], drafts[kind + "_base"]
         subjects = main_subjects(base)
-        body = ai_body(tag, subjects, base, render_notes(subjects, base), existing_body(releases, tag))
+        body = ai_body(tag, subjects, base, render_notes(subjects, base), existing_body(releases, tag), skipped)
         summary.append(sync_draft(repo, releases, tag, prerelease, body, args.dry_run))
     text = "### Draft releases\n\n" + "\n".join("- " + line for line in summary) + "\n"
     print(text)
