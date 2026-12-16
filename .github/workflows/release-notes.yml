@@ -74,3 +74,4 @@ jobs:
           name: whats-new
           path: ${{ runner.temp }}/whats-new.json
           if-no-files-found: ignore
+          retention-days: 3
