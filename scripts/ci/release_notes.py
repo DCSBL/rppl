@@ -32,10 +32,10 @@ import urllib.error
 import urllib.request
 from typing import Dict, List, Optional, Sequence, Tuple
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import draft_releases as dr  # noqa: E402
-
 DEFAULT_MODEL = "claude-sonnet-5-5"
+TAG_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$")
+NOT_SHIPPED_MARK = "<!-- not-shipped -->"
+Version = Tuple[int, int, int]
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 ASC_URL = "https://api.appstoreconnect.apple.com"
 METADATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
@@ -135,8 +135,37 @@ def load_metadata(directory: str = METADATA_DIR) -> Dict[str, Dict[str, str]]:
     return result
 
 
+def parse_tag(tag: str) -> Optional[Tuple[Version, Optional[int]]]:
+    """(version, beta number or None for a final), or None for any other tag (rc, v-prefix...)."""
+    match = TAG_RE.fullmatch(tag)
+    if not match:
+        return None
+    major, minor, patch, beta = match.groups()
+    return (int(major), int(minor), int(patch)), (int(beta) if beta is not None else None)
+
+
+def order_key(tag: str) -> Tuple[Version, int, int]:
+    """Release order: betas of a version in order, then its final."""
+    version, beta = parse_tag(tag)  # type: ignore[misc]
+    return (version, 0, beta) if beta is not None else (version, 1, 0)
+
+
+def unshipped_tags(releases: Sequence[dict]) -> List[str]:
+    """Published releases whose body carries the not-shipped marker (tagged, but never built or released)."""
+    return [r["tag_name"] for r in releases if not r.get("draft") and NOT_SHIPPED_MARK in (r.get("body") or "")]
+
+
 def run(*args: str) -> str:
     return subprocess.run(args, check=True, capture_output=True, text=True, timeout=120).stdout
+
+
+def git_tags() -> List[str]:
+    return [line for line in run("git", "tag", "--list").splitlines() if line]
+
+
+def list_releases(repo: str) -> List[dict]:
+    pages = run("gh", "api", "--paginate", "--slurp", "repos/%s/releases?per_page=100" % repo)
+    return [release for page in json.loads(pages) for release in page]
 
 
 def tag_subjects(base: Optional[str], tag: str) -> List[str]:
@@ -254,46 +283,6 @@ def generate_notes(tag: str, changes: Sequence[Tuple[str, str]], api_key: str, m
     raise RuntimeError("the model returned no release notes")
 
 
-CHANGELOG_PROMPT = """You write the changelog of a GitHub release of Rppl, a free cable park tracker for wakeboard \
-and waterski riders (Apple Watch records, iPhone shows). You get the pull requests merged since the previous release.
-
-- Write in English, as markdown, for the maintainer and TestFlight testers ("What to Test").
-- Start with a one or two sentence summary of the release, then bullet lists under "## New", "## Fixed" and \
-"## Under the hood" (leave out empty sections). Rider-facing changes first.
-- One short, matter-of-fact line per change, in plain words, no hype, no emoji. Merge related PRs and drop PRs that \
-cancel each other. Dependency bumps and bot PRs go on one line under "Under the hood" at most.
-- Keep wakeboard slang (session, set, lap, riding, cable, dock, rider, Water Lock). Say "tower", never "mast".
-- Add the PR numbers in brackets at the end of each line, like (#12) or (#12, #15).
-- Answer only by calling the save_changelog tool, once."""
-
-
-def changelog_tool() -> dict:
-    return {
-        "name": "save_changelog",
-        "description": "Save the markdown changelog of this release.",
-        "input_schema": {"type": "object", "properties": {"markdown": {"type": "string"}}, "required": ["markdown"]},
-    }
-
-
-def generate_changelog(tag: str, changes: Sequence[Tuple[str, str]], api_key: str, model: str) -> str:
-    """AI-written markdown changelog for a GitHub release draft. Raises RuntimeError when the model returns none."""
-    payload = {
-        "model": model,
-        "max_tokens": 3000,
-        "system": CHANGELOG_PROMPT,
-        "tools": [changelog_tool()],
-        "tool_choice": {"type": "auto"},
-        "messages": [{"role": "user", "content": build_user_prompt(tag, changes)}],
-    }
-    headers = {"x-api-key": api_key, "anthropic-version": "2023-06-01"}
-    for block in http_json("POST", ANTHROPIC_URL, headers, payload).get("content", []):
-        if block.get("type") == "tool_use":
-            text = (block["input"].get("markdown") or "").replace("\r\n", "\n").strip()
-            if text:
-                return text
-    raise RuntimeError("the model returned no changelog")
-
-
 # --- App Store Connect -------------------------------------------------------------------------------------------
 
 
@@ -401,26 +390,26 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parser.parse_args(argv)
     repo = os.environ.get("GITHUB_REPOSITORY", "DCSBL/rppl")
 
-    parsed = dr.parse_tag(args.tag)
+    parsed = parse_tag(args.tag)
     if parsed is None or parsed[1] is not None:
         print("%s is not a final release tag (X.Y.Z): nothing to do." % args.tag)
         return 0
 
-    skipped = [] if args.since else dr.unshipped_tags(dr.list_releases(repo))
-    finals = [t for t in dr.git_tags() if dr.parse_tag(t) is not None
-              and dr.parse_tag(t)[1] is None  # type: ignore[index]
-              and dr.order_key(t) < dr.order_key(args.tag)]
-    previous = max(finals, key=dr.order_key) if finals else None  # the release before this one, shipped or not
+    skipped = [] if args.since else unshipped_tags(list_releases(repo))
+    finals = [t for t in git_tags() if parse_tag(t) is not None
+              and parse_tag(t)[1] is None  # type: ignore[index]
+              and order_key(t) < order_key(args.tag)]
+    previous = max(finals, key=order_key) if finals else None  # the release before this one, shipped or not
     shipped = [t for t in finals if t not in skipped]
-    base = max(shipped, key=dr.order_key) if shipped else None
+    base = max(shipped, key=order_key) if shipped else None
     if args.since:
-        if dr.parse_tag(args.since) is None or args.since not in dr.git_tags():
+        if parse_tag(args.since) is None or args.since not in git_tags():
             print("--since %s is not an existing release tag." % args.since, file=sys.stderr)
             return 1
         # since is included: its own changes come along, so start at the final release before it.
-        before = [t for t in dr.git_tags() if dr.parse_tag(t) is not None and dr.parse_tag(t)[1] is None  # type: ignore[index]
-                  and dr.order_key(t) < dr.order_key(args.since)]
-        base = max(before, key=dr.order_key) if before else None
+        before = [t for t in git_tags() if parse_tag(t) is not None and parse_tag(t)[1] is None  # type: ignore[index]
+                  and order_key(t) < order_key(args.since)]
+        base = max(before, key=order_key) if before else None
     subjects = [s for s in tag_subjects(base, args.tag) if is_candidate(s)]
     earlier = [s for s in tag_subjects(base, previous) if is_candidate(s)] if previous and previous != base else []
     print("%d candidate PRs since %s" % (len(subjects), base or "the start"), flush=True)
