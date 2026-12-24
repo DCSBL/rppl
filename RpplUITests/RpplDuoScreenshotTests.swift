@@ -44,7 +44,7 @@ final class RpplDuoScreenshotTests: XCTestCase {
     @MainActor
     func testUnfoldedSessionDetail() {
         launch(.landscapeLeft, [])
-        let tracked = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Wakeboard, Project 7 Cablepark")).firstMatch
+        let tracked = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Project 7 Cablepark, Wakeboard")).firstMatch
         // Two panes: the middle of the window is the detail column, so drag the list itself.
         XCTAssertTrue(app.scrollToElement(tracked, in: app.collectionViews.firstMatch))
         // right edge: the card centre can land on a highlight chip

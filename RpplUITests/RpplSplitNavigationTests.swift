@@ -112,7 +112,7 @@ final class RpplSplitNavigationTests: XCTestCase {
     // MARK: Logbook
 
     private func openSession(_ park: String) {
-        let card = card("Wakeboard, \(park)")
+        let card = card("\(park), Wakeboard")
         revealList(app.collectionViews.firstMatch)
         check(app.scrollToElement(card, in: isTwoPane ? app.collectionViews.firstMatch : nil), "no card for \(park)")
         // Low on the card's right: the middle may hold a link, the trailing edge sits under the list's scroll

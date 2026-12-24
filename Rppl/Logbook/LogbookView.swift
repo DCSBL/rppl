@@ -592,23 +592,21 @@ private struct SessionCard: View {
                     activityIcon
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(ActivityCodes.localizedTitle(for: entry.manifest.activityCode))
+                        // Park name leads and wraps instead of truncating: it is how riders tell sessions apart.
+                        // Without a known place the activity is the title.
+                        let activity = ActivityCodes.localizedTitle(for: entry.manifest.activityCode)
+                        Text(entry.cityName ?? activity)
                             .foregroundStyle(Color.rpplText)
                             .font(.headline)
-                            .lineLimit(useAccessibilityLayout ? nil : 2)
+                            .lineLimit(useAccessibilityLayout ? nil : 3)
                             .minimumScaleFactor(useAccessibilityLayout ? 1 : 0.75)
+                            .fixedSize(horizontal: false, vertical: true)
 
-                        // Park name wraps instead of truncating: it is how riders tell sessions apart.
-                        Label {
-                            Text(entry.cityName ?? "-")
-                        } icon: {
-                            Image(systemName: MetricKind.park.systemImage)
-                                .foregroundStyle(MetricKind.park.tint)
+                        if entry.cityName != nil {
+                            Text(activity)
+                                .font(.subheadline)
+                                .foregroundStyle(RpplDesign.secondaryText)
                         }
-                        .font(.subheadline)
-                        .foregroundStyle(RpplDesign.secondaryText)
-                        .lineLimit(3)
-                        .fixedSize(horizontal: false, vertical: true)
 
                         if isManual { ManualBadge() }
                     }

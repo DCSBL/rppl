@@ -36,23 +36,23 @@ final class RpplUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Rppl"].waitForExistence(timeout: 15))
         app.navigationBars["Rppl"].buttons["Close"].tap()
         app.tabBars.buttons["Logbook"].tap()
-        XCTAssertTrue(app.scrollToElement(card("Wakeboard, Project 7 Cablepark")))
+        XCTAssertTrue(app.scrollToElement(card("Project 7 Cablepark, Wakeboard")))
     }
 
     @MainActor
     func testLogbookListsSeededSessions() {
-        XCTAssertTrue(app.scrollToElement(card("Wakeboard, Project 7 Cablepark")))
+        XCTAssertTrue(app.scrollToElement(card("Project 7 Cablepark, Wakeboard")))
         // Lazy list: on a small screen the lower cards are not built until scrolled into view.
-        let zwolle = card("Wakeboard, Lakeside Zwolle")
+        let zwolle = card("Lakeside Zwolle, Wakeboard")
         XCTAssertTrue(app.scrollToElement(zwolle))
-        let groningen = card("Wakeboard, Wakepark Groningen")
+        let groningen = card("Wakepark Groningen, Wakeboard")
         XCTAssertTrue(app.scrollToElement(groningen))
         XCTAssertTrue(app.staticTexts["4 total"].exists)
     }
 
     @MainActor
     func testOpenSessionDetailAndBack() {
-        let zwolle = card("Wakeboard, Lakeside Zwolle")
+        let zwolle = card("Lakeside Zwolle, Wakeboard")
         XCTAssertTrue(app.scrollToElement(zwolle))
         zwolle.tap()
         XCTAssertTrue(app.navigationBars.buttons.firstMatch.waitForExistence(timeout: 15))
@@ -65,7 +65,7 @@ final class RpplUITests: XCTestCase {
     /// and stays inside the window. Also runs at the largest text size (`ui-tests-text`).
     @MainActor
     func testSessionDetailTitleClearOfBarButtons() {
-        let project7 = card("Wakeboard, Project 7 Cablepark")
+        let project7 = card("Project 7 Cablepark, Wakeboard")
         XCTAssertTrue(app.scrollToElement(project7))
         // Low on the card's right: the middle may hold a link (as in RpplSplitNavigationTests).
         project7.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.8)).tap()
@@ -83,7 +83,7 @@ final class RpplUITests: XCTestCase {
 
     @MainActor
     func testDeleteSessionBySwipe() {
-        let groningen = card("Wakeboard, Lakeside Zwolle")
+        let groningen = card("Lakeside Zwolle, Wakeboard")
         XCTAssertTrue(app.scrollToElement(groningen))
         groningen.swipeLeft()
         app.buttons["Delete"].tap()
