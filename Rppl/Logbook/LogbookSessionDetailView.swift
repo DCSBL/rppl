@@ -450,15 +450,22 @@ struct LogbookSessionDetailView: View {
     private var immersiveTitleBlock: some View {
         if let manifest, let stats = sessionStats {
             VStack(alignment: .leading, spacing: 8) {
+                // The place leads: it is how riders tell sessions apart. Without a known place the activity is the title.
+                let activity = ActivityCodes.localizedTitle(for: manifest.activityCode)
                 if let place = cityName ?? matchedPark?.compactName {
-                    Label(place, systemImage: "location.circle")
+                    Text(activity)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(RpplDesign.secondaryText)
+                    Text(place)
+                        .font(.largeTitle.bold())
+                        .foregroundStyle(Color.rpplText)
+                        .accessibilityIdentifier("session-title")
+                } else {
+                    Text(activity)
+                        .font(.largeTitle.bold())
+                        .foregroundStyle(Color.rpplText)
+                        .accessibilityIdentifier("session-title")
                 }
-                Text(ActivityCodes.localizedTitle(for: manifest.activityCode))
-                    .font(.largeTitle.bold())
-                    .foregroundStyle(Color.rpplText)
-                    .accessibilityIdentifier("session-title")
                 AdaptiveStack(rowAlignment: .firstTextBaseline, spacing: dynamicTypeSize.isAccessibilitySize ? 8 : 20) {
                     MetricValue(LogbookFormatting.countValue(stats.knownSetCount), caption: "Sets")
                     StatChip(metric: .laps, value: LogbookFormatting.countValue(stats.knownLapCount), caption: "Laps")

@@ -83,7 +83,7 @@ final class RpplScreenshotTests: XCTestCase {
     @MainActor
     func testTrackedSessionDetail() {
         launch()
-        let tracked = card("Wakeboard, Project 7 Cablepark")
+        let tracked = card("Project 7 Cablepark, Wakeboard")
         XCTAssertTrue(app.scrollToElement(tracked))
         // right edge: the card centre can land on a highlight chip
         tracked.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
@@ -100,7 +100,7 @@ final class RpplScreenshotTests: XCTestCase {
     @MainActor
     func testManualSessionDetail() {
         launch()
-        let manual = card("Wakeboard, Lakeside Zwolle")
+        let manual = card("Lakeside Zwolle, Wakeboard")
         XCTAssertTrue(app.scrollToElement(manual))
         manual.tap()
         XCTAssertTrue(app.navigationBars.buttons.firstMatch.waitForExistence(timeout: 15))
