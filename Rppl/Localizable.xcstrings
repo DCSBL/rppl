@@ -291,30 +291,30 @@
         }
       }
     },
-    "Aerial photo: Apple Maps" : {
+    "Aerial photo, edited: %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Luftbild: Apple Karten"
+            "value" : "Luftbild, bearbeitet: %@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aerial photo: Apple Maps"
+            "value" : "Aerial photo, edited: %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Photo aérienne : Apple Plans"
+            "value" : "Photo aérienne, modifiée : %@"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Luchtfoto: Apple Kaarten"
+            "value" : "Luchtfoto, bewerkt: %@"
           }
         }
       }

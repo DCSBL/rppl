@@ -123,7 +123,7 @@ struct LogbookSessionDetailView: View {
 
     /// The weather of the park behind the whole screen (debug); nil without stored weather or a place.
     private var skyScene: SkyScene? {
-        guard parkSceneEnabled, loadPhase == .ready, let manifest else { return nil }
+        guard parkSceneEnabled, loadPhase == .ready, let manifest, ParkPhotoSource(park: matchedPark) != nil else { return nil }
         return SkyScene(manifest: manifest, endedAt: sessionStats?.endedAt, place: place)
     }
 
@@ -512,7 +512,7 @@ struct LogbookSessionDetailView: View {
         if !locations.isEmpty, let sessionStats {
             lap = await AverageLaps.shared.lap(sessionId: manifest.sessionId, sets: sessionStats.sets) { locations }
         }
-        parkScene = ParkScene(place: place, cables: cables, lap: lap)
+        parkScene = ParkScene(place: place, cables: cables, lap: lap, photo: ParkPhotoSource(park: matchedPark))
     }
 
     /// One line on the park scene; captions stay for VoiceOver.
@@ -575,8 +575,8 @@ struct LogbookSessionDetailView: View {
                     AppleWeatherAttribution(info: weatherAttribution.info)
                         .task { await weatherAttribution.loadIfNeeded() }
                 }
-                if skyScene != nil {
-                    Text("Aerial photo: Apple Maps")
+                if skyScene != nil, let photo = ParkPhotoSource(park: matchedPark), let license = photo.license {
+                    Link("Aerial photo, edited: \(photo.credit)", destination: license)
                         .font(.caption2)
                         .foregroundStyle(.white)
                 }

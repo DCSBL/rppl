@@ -594,7 +594,7 @@ private struct SessionCard: View {
     }
 
     var body: some View {
-        if parkSceneEnabled,
+        if parkSceneEnabled, ParkPhotoSource(park: entry.park) != nil,
            let sky = SkyScene(manifest: entry.manifest, endedAt: entry.stats?.endedAt, place: place) {
             parkCard(sky)
         } else {
@@ -710,7 +710,7 @@ private struct SessionCard: View {
                     try store.readLocationSamples(sessionId: sessionId)
                 }
             }
-            park = ParkScene(place: place, cables: entry.park?.cables ?? [], lap: lap)
+            park = ParkScene(place: place, cables: entry.park?.cables ?? [], lap: lap, photo: ParkPhotoSource(park: entry.park))
         }
     }
 

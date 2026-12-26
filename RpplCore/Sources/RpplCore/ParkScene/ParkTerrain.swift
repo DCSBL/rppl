@@ -56,7 +56,7 @@ public struct ParkTerrain: Equatable, Sendable {
         rgba = pixels
     }
 
-    /// Apple's map paints all water the same light blue.
+    /// The map paints all water light blue.
     private static func mapWater(_ map: [UInt8], side: Int) -> [Bool] {
         (0..<side * side).map { index in
             let red = Float(map[index * 4]), green = Float(map[index * 4 + 1]), blue = Float(map[index * 4 + 2])

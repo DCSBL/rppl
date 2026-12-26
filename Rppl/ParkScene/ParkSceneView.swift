@@ -86,7 +86,7 @@ struct ParkSceneView: View {
             withRpplAnimation(.easeOut(duration: 0.4)) { frame = still }
         }
         guard moves, !ProcessInfo.processInfo.isLowPowerModeEnabled, var current = frame, current.image != nil,
-              let ground = await ParkPhotos.shared.ground(at: request.park.center) else { return }
+              let ground = await ParkPhotos.shared.ground(for: request.park) else { return }
         let motion = TiltMeter()
         defer { motion.stop() }
         var last = ContinuousClock.now
@@ -158,7 +158,7 @@ final class ParkFrames {
 
     func still(_ request: ParkFrameRequest) async -> ParkFrame {
         if let cached = cached(request) { return cached }
-        guard let ground = await ParkPhotos.shared.ground(at: request.park.center) else { return ParkFrame(request: request) }
+        guard let ground = await ParkPhotos.shared.ground(for: request.park) else { return ParkFrame(request: request) }
         let frame = await Self.draw(request, on: ground)
         if let image = frame.image {
             cache.setObject(Entry(frame), forKey: request.hashValue as NSNumber, cost: image.bytesPerRow * image.height)
