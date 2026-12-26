@@ -13,6 +13,14 @@ struct ParkPhotoSourceTests {
         #expect(ParkPhotoSource(park: nil) == nil)
     }
 
+    /// Without a cable the middle is where the rider was, and that must not be sent anywhere.
+    @Test func needsATracedCable() {
+        let place = ParkCoordinate(lat: 52, lon: 5)
+        let cable = ParkCable(points: [ParkCablePoint(lat: 52, lon: 5), ParkCablePoint(lat: 52.001, lon: 5)])
+        #expect(ParkScene(place: place, photo: .netherlands).photo == nil)
+        #expect(ParkScene(place: place, cables: [cable], photo: .netherlands).photo == .netherlands)
+    }
+
     /// The photo and the water must show exactly the same square.
     @Test func asksForTheSameSquareTwice() throws {
         let center = ParkCoordinate(lat: 52, lon: 5)

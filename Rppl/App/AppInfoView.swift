@@ -15,6 +15,8 @@ struct AppInfoView: View {
     @AppStorage(AppSettingsKey.parkWaterTemperatureEnabled) private var waterTemperatureEnabled = false
     @AppStorage(AppSettingsKey.parkDataUpdatesEnabled) private var parkDataUpdatesEnabled = false
     @AppStorage(AppSettingsKey.didAskParkDataConsent) private var didAskParkDataConsent = false
+    @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
+    @AppStorage(AppSettingsKey.parkPhotosEnabled) private var parkPhotosEnabled = false
     @State private var parkDataUpdates = ParkDataUpdateController.shared
 
     private let versionInfo = AppVersionInfo(infoDictionary: Bundle.main.infoDictionary)
@@ -78,6 +80,19 @@ struct AppInfoView: View {
                     guard enabled else { return }
                     didAskParkDataConsent = true
                     Task { await parkDataUpdates.manualRefresh() }
+                }
+
+                if parkSceneEnabled {
+                    Section {
+                        Toggle("Aerial photos", isOn: $parkPhotosEnabled)
+                            .tint(Color.rpplAccent)
+                    } header: {
+                        Text("Park photos")
+                    } footer: {
+                        Text(
+                            "Fetches a photo of Dutch parks from PDOK, the map service of the Dutch government. PDOK can see your IP address and which park it is; your location and session are not sent."
+                        )
+                    }
                 }
 
                 if AppReleaseChannel.allowsDebugTools {

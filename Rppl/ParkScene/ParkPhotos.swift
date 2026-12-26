@@ -21,9 +21,9 @@ final class ParkPhotos {
 
     private init() {}
 
-    /// Nil without a photo source, without a connection the first time, or without a GPU.
+    /// Nil without the user's permission, without a photo source, without a connection the first time, or without a GPU.
     func ground(for park: ParkScene) async -> ParkGround? {
-        guard let source = park.photo else { return nil }
+        guard UserDefaults.standard.bool(forKey: AppSettingsKey.parkPhotosEnabled), let source = park.photo else { return nil }
         let center = park.center, name = String(format: "%@_%.6f_%.6f", source.rawValue, center.lat, center.lon)
         if let known = grounds.first(where: { $0.name == name }) { return await known.task.value }
         let task = Task { await Self.load(center, from: source, name: name) }

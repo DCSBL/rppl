@@ -62,6 +62,7 @@ struct LogbookSessionDetailView: View {
     @AppStorage(AppSettingsKey.debugSetCharts) private var setChartsEnabled = false
     @AppStorage(AppSettingsKey.debugSetFlags) private var flagsEnabled = false
     @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
+    @AppStorage(AppSettingsKey.parkPhotosEnabled) private var parkPhotosEnabled = false
     /// Height of the text above the park; 0 until it is laid out.
     @State private var skyHeaderHeight: CGFloat = 0
     @State private var isTitleScrolledAway = false
@@ -122,7 +123,10 @@ struct LogbookSessionDetailView: View {
     private var showsImmersiveMap: Bool { !isManual }
 
     /// The weather of the park behind the whole screen (debug); nil without stored weather or a place.
-    private var skyScene: SkyScene? {
+    private var skyScene: SkyScene? { parkPhotosEnabled ? possibleSkyScene : nil }
+
+    /// What `skyScene` is once the user allows aerial photos.
+    private var possibleSkyScene: SkyScene? {
         guard parkSceneEnabled, loadPhase == .ready, let manifest, ParkPhotoSource(park: matchedPark) != nil else { return nil }
         return SkyScene(manifest: manifest, endedAt: sessionStats?.endedAt, place: place)
     }
@@ -144,6 +148,7 @@ struct LogbookSessionDetailView: View {
 
     var body: some View {
         detailContainer
+            .modifier(ParkPhotosConsent(hasPhoto: possibleSkyScene != nil))
             .background(RpplBackdrop())
             .confirmationDialog("Discard changes?", isPresented: $showsDiscardDialog, titleVisibility: .visible) {
                 Button("Discard changes", role: .destructive) { endFlagEditing() }
@@ -245,7 +250,7 @@ struct LogbookSessionDetailView: View {
     private var detailContainer: some View {
         let skyScene = skyScene
         // Also while loading, so the scroll view is not rebuilt once the session is there.
-        if skyScene != nil || (parkSceneEnabled && loadPhase == .loading) {
+        if skyScene != nil || (parkSceneEnabled && parkPhotosEnabled && loadPhase == .loading) {
             ParkSceneScaffold(sky: skyScene, park: parkScene, headerHeight: skyHeaderHeight, parkHeight: parkHeight) {
                 detailScroll(metrics: nil, isOnPark: skyScene != nil)
                     .environment(\.isOnParkScene, skyScene != nil)

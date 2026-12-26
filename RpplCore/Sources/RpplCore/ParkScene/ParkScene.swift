@@ -9,14 +9,14 @@ public struct ParkScene: Hashable, Sendable {
     /// Where the cable bends; empty when nobody traced it.
     public let cable: [SIMD2<Double>]
     public let towers: [ParkTower]
-    /// Where the aerial photo comes from; nil shows the plain colour.
+    /// Where the aerial photo comes from; nil shows the plain colour. Always nil without a traced cable: `center` is then
+    /// close to where the rider was, and that never leaves the phone.
     public let photo: ParkPhotoSource?
 
     /// A cable further than this from the session belongs to another lake.
     private static let cableReachMeters = 400.0
 
     public init(place: ParkCoordinate, cables: [ParkCable] = [], lap: AverageLap? = nil, photo: ParkPhotoSource? = nil) {
-        self.photo = photo
         let anchor = lap.map { Self.middle($0.points.map { ParkCoordinate(lat: $0.latitude, lon: $0.longitude) }) } ?? place
         let traced = cables.compactMap { cable -> [ParkCoordinate]? in
             guard let points = cable.points, points.count >= 2 else { return nil }
@@ -31,6 +31,7 @@ public struct ParkScene: Hashable, Sendable {
         let center = line.map(Self.middle)
             ?? ParkCoordinate(lat: (place.lat * 1_000).rounded() / 1_000, lon: (place.lon * 1_000).rounded() / 1_000)
         self.center = center
+        self.photo = line == nil ? nil : photo
         self.lap = lap?.points.map { Self.meters(lat: $0.latitude, lon: $0.longitude, from: center) } ?? []
         cable = line?.map { Self.meters(lat: $0.lat, lon: $0.lon, from: center) } ?? []
         towers = ParkTower.towers(at: cable)

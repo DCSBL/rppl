@@ -1,6 +1,6 @@
 # Terms & Privacy Policy
 
-**Last updated:** 22 October 2026
+**Last updated:** 26 December 2026
 
 ## Your data stays with you
 
@@ -79,6 +79,7 @@ Some features request data from outside services. None of them receive your sess
 - **Rijkswaterstaat** (opt-in, off by default): for Dutch parks, the app asks the public Rijkswaterstaat water data service for the latest temperature at the measuring station nearest to the park. Only that station's code is sent, never your location. Turn it on or off in Rppl → Settings (Park water temperature).
 - **Vlaamse Waterweg and VMM (Flanders)** (opt-in, off by default, same setting): for Belgian parks, the app asks the public Flemish water data services (waterinfo.be, run by the Vlaamse Waterweg and the Vlaamse Milieumaatschappij) for the latest water temperature at the measuring station nearest to the park. Only that station's time-series ID is sent, never your location.
 - **GitHub** (opt-in, off by default): when you turn on "Update park data" in Rppl → Info, the app downloads the latest park files from the Rppl repository on GitHub (raw.githubusercontent.com). Only a plain file request is sent: no account, no identifiers and no location. GitHub, like any web host, can see technical request data such as your IP address. We do not receive it. Without this setting the app uses the parks that came with it.
+- **PDOK** (opt-in, off by default): for sessions at Dutch parks, the app downloads an aerial photo and a water map of the park from PDOK, the public map service of the Dutch government. Only the location of the park is sent, never your location or your session. PDOK, like any web host, can see technical request data such as your IP address. We do not receive it. Turn it on or off in Rppl → Info (Park photos).
 
 Before adding any new third-party service that handles your data, we will ask your permission.
 
