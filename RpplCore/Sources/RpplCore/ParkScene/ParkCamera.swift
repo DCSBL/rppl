@@ -67,7 +67,7 @@ public struct ParkCamera: Equatable, Sendable {
         return (SIMD2(middle.x + Self.dot(ray, right) * scale, middle.y - Self.dot(ray, up) * scale), scale)
     }
 
-    /// How far right the sun hangs, as a share of the width; nil when it is behind the camera, set, or behind clouds.
+    /// How far right the sunlight comes in, as a share of the width; nil when the sun is behind the camera, set, or behind clouds.
     /// It moves with the real direction but keeps to the trailing side, clear of the text.
     public func sunX(_ sky: SkyScene) -> Double? {
         let side = (sky.sunAzimuth - heading + 540).truncatingRemainder(dividingBy: 360) - 180

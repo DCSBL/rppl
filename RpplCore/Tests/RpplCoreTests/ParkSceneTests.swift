@@ -146,8 +146,7 @@ struct ParkSceneTests {
         }
         let day = values(sky())
         #expect(day.count == 14)
-        // Right of the text and below the header.
-        #expect(day[7].w > 0.7 * 370 && day[10].w > 90 + day[12].z)
+        #expect(day[7].w > 0.7 * 370 && day[12].z == 1)
         #expect(values(sky(cloud: 1))[7].w < 0)
         var storm = sky(cloud: 1)
         storm.hasThunder = true

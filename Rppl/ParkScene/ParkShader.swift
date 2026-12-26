@@ -1,5 +1,5 @@
 /// Draws the ground of a park from its aerial photo: relief for the trees, water with ripples, sun glitter, cloud
-/// shadow, snow, fog, and the sun in the haze above it. Text zones are held dark enough for white text (4.5:1).
+/// shadow, snow, fog, and the light and reflection of the sun. Text zones are held dark enough for white text (4.5:1).
 ///
 /// A string on purpose: compiled on the phone, so no build needs the separate Metal toolchain. `ParkUniforms`
 /// fills `u.v`; keep the two in the same order. In pictures y goes down, in the park it goes north.
@@ -42,7 +42,7 @@ nonisolated enum ParkShader {
         float focal = u.v[1].z, side = u.v[1].w;
         float3 eye = u.v[2].xyz, sun = u.v[6].xyz, glint = u.v[7].xyz, sunColor = u.v[8].xyz, zenith = u.v[9].xyz, low = u.v[10].xyz;
         float cloud = u.v[2].w, rain = u.v[3].w, snow = u.v[4].w, fog = u.v[5].w, seed = u.v[6].w, sunX = u.v[7].w, exposure = u.v[8].w;
-        float flash = u.v[9].w, sunY = u.v[10].w, headerBottom = u.v[12].x, footerTop = u.v[12].y;
+        float flash = u.v[9].w, clear = u.v[12].z, headerBottom = u.v[12].x, footerTop = u.v[12].y;
         float2 wind = u.v[11].xy;
         float2 screen = position.xy / ratio, s = screen - u.v[1].xy;
         float3 d = normalize(u.v[3].xyz + u.v[4].xyz * (s.x / focal) - u.v[5].xyz * (s.y / focal));
@@ -105,6 +105,11 @@ nonisolated enum ParkShader {
         float sparkle = smoothstep(0.55, 0.80, noise(q * float2(0.85, 0.36) - float2(time * 0.8, 0.0)) * 0.55
             + noise(q * float2(1.7, 0.8) + float2(time * 0.5, 4.0)) * 0.45 + lobe * 0.10);
         water += sunColor * (lobe * lobe * 0.22 + sparkle * lobe * 0.62) * (1.0 - over) * shade * (1.0 - rain) * (1.0 - snow * 0.6);
+        if (sunX > 0.0) {
+            // Its reflection, broken up by the waves.
+            float mirrored = exp(-pow((screen.x - sunX) / (width * (0.03 + 0.05 * down)), 2.0) - pow((down - 0.42) / 0.30, 2.0));
+            water += sunColor * mirrored * (0.18 + 1.5 * smoothstep(0.42, 0.72, noise(q * float2(1.1, 0.4) - float2(time * 0.9, 0.0)))) * clear * shade;
+        }
         water *= 1.0 - gust * 0.16 * min(1.0, force / 6.0);
         if (force > 6.5) {
             float cap = noise(q * float2(0.42, 0.17) - float2(time * 1.1, 0.0)) * noise(q * float2(0.11, 0.09) + 9.0);
@@ -142,20 +147,16 @@ nonisolated enum ParkShader {
         color = color * (1.0 + color / 9.0) / (1.0 + color * 0.42);
         color = max(mix(float3(dot(color, float3(0.3, 0.59, 0.11))), color, 1.18), float3(0.0));
         color = mix(color, color * color * (3.0 - 2.0 * min(color, float3(1.0))), 0.18);
-        float3 warm = u.v[13].xyz;
-        float disc = 0.0;
+        // The sun itself stands above the picture: looking down you only see its light come in.
         if (sunX > 0.0) {
-            float away = length(screen - float2(sunX, sunY)), radius = u.v[12].z, clear = u.v[12].w;
-            float glow = 0.75 * exp(-pow(away / (radius * 2.1), 2.0)) + 0.38 * exp(-away / (width * 0.15));
-            color = 1.0 - (1.0 - min(color, float3(1.0))) * (1.0 - warm * glow * clear);
-            disc = (1.0 - smoothstep(radius * 0.6, radius * 1.25, away)) * (0.12 + 0.88 * clear);
+            float away = length(screen - float2(sunX, headerBottom * 0.5)) / width;
+            color = 1.0 - (1.0 - min(color, float3(1.0))) * (1.0 - u.v[13].xyz * 0.5 * clear * exp(-pow(away / 0.42, 2.0)));
         }
 
         // White text needs 4.5:1 above and below the park: there luminance bends toward 0.17 and never reaches it.
         color = min(color, float3(1.0));
         float open = smoothstep(headerBottom, headerBottom + 56.0, screen.y) * (1.0 - smoothstep(footerTop - 50.0, footerTop, screen.y));
         color *= mix(1.0 / (1.0 + luminance(color) / 0.17), 1.0, open);
-        color = mix(color, mix(warm, float3(1.0), 0.45), disc);
         // sRGB, with a little noise against banding.
         float3 coded = mix(1.055 * pow(max(color, float3(0.0)), float3(1.0 / 2.4)) - 0.055, color * 12.92, step(color, float3(0.0031308)));
         return float4(coded + (hash(position.xy) - 0.5) / 200.0, 1.0);
