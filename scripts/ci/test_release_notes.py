@@ -130,5 +130,17 @@ class SinceTests(unittest.TestCase):
         self.assertEqual(rn.main(["--tag", "2026.12.2", "--since", "not-a-tag", "--dry-run"]), 1)
 
 
+
+class NotShippedTests(unittest.TestCase):
+    def test_marked_release_is_found(self):
+        releases = [{"tag_name": "2026.12.1", "draft": False, "body": "x <!-- not-shipped -->"},
+                    {"tag_name": "2026.12.0", "draft": False, "body": "x"}]
+        self.assertEqual(rn.unshipped_tags(releases), ["2026.12.1"])
+
+    def test_betas_come_before_their_final(self):
+        tags = ["2026.10.7", "2026.10.7-beta.10", "2026.10.7-beta.2", "2026.10.6"]
+        self.assertEqual(sorted(tags, key=rn.order_key), ["2026.10.6", "2026.10.7-beta.2", "2026.10.7-beta.10", "2026.10.7"])
+        self.assertIsNone(rn.parse_tag("2026.10.7-rc.1"))
+
 if __name__ == "__main__":
     unittest.main()

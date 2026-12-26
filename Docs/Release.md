@@ -41,7 +41,7 @@ Build numbers are not set by the repo. Xcode Cloud assigns an integer per app an
 
 ## Draft releases
 
-The **Release: drafts** workflow (`.github/workflows/release-drafts.yml`, `scripts/ci/draft_releases.py`) keeps two drafts on GitHub. A draft has no tag and builds nothing; publishing it does.
+The **Release: drafts** workflow (`.github/workflows/release-drafts.yml`, [DCSBL/calver-release-drafter](https://github.com/DCSBL/calver-release-drafter)) keeps two drafts on GitHub. A draft has no tag and builds nothing; publishing it does.
 
 | Draft | Tag | Notes are the changes since |
 |-------|-----|-----------------------------|
@@ -51,11 +51,10 @@ The **Release: drafts** workflow (`.github/workflows/release-drafts.yml`, `scrip
 `X.Y.Z` is the version in progress: the highest version that has no final yet, so a beta series keeps its number until its final is out. Once the final is published the drafts move on to the next version (`N + 1` this month, `.1` in a new month) and appear within a minute, also when nothing was merged (the notes then say "No changes since …"). That is what lets you submit the next version for TestFlight early approval. Example: `2026.10.7-beta.4` is the last release, so the drafts are `2026.10.7-beta.5` and `2026.10.7`; publish beta.5 and the beta draft becomes `2026.10.7-beta.6`; publish `2026.10.7` and the drafts become `2026.10.8-beta.1` and `2026.10.8`.
 
 - The drafts refresh on every push to `main` and every published release (or run the workflow by hand). The refresh **overwrites** the notes, so edit a draft right before publishing it.
-- A final release that was tagged but never built or shipped (like `2026.12.1`) can be skipped: edit the published release and add `<!-- not-shipped -->` to its notes. The drafts and the App Store notes of the next version then start from the last shipped release, so they include the skipped version's changes. The AI changelog says so in one line.
-- With the `ANTHROPIC_API_KEY` secret the notes are an AI-written English changelog (summary plus New / Fixed / Under the hood, written from the PR titles and descriptions), with the plain PR list folded under "All merged PRs". It is regenerated only when the set of merged PRs changes, so your edits survive a refresh that changes nothing. The folded list is left out of TestFlight's "What to Test". Without the secret, or when the call fails, the draft is the plain list below.
+- A final release that was tagged but never built or shipped (like `2026.12.1`) can be skipped: edit the published release and add `<!-- not-shipped -->` to its notes. The drafts and the App Store notes of the next version then start from the last shipped release, so they include the skipped version's changes. The draft notes say so in one line.
+- With the `ANTHROPIC_API_KEY` secret the notes are an AI-written English changelog (summary plus New / Fixed / Under the hood, written from the PR titles and descriptions; the instructions are in the workflow), with the plain PR list folded under "All changes since …". It is regenerated only when the set of merged PRs changes, so your edits survive a refresh that changes nothing. The folded list is left out of TestFlight's "What to Test". Without the secret, or when the call fails, the draft is the plain list below.
 - The plain list is the squash-merged PR titles on `main`, grouped by the type of the title (`feat` New, `fix` Fixed, `refactor`/`test`/`docs`/`chore` Under the hood, anything else Other).
-- Tags with another suffix (`-rc.1`, ...) are ignored when numbering and when picking the previous release.
-- Release Drafter is not used: it manages one draft per config and would let a second config overwrite the first.
+- Release Drafter is not used: it only counts in SemVer and keeps one draft per config.
 
 ## Release branches and build groups
 
