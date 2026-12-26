@@ -1,0 +1,164 @@
+/// Draws the ground of a park from its aerial photo: relief for the trees, water with ripples, sun glitter, cloud
+/// shadow, snow, fog, and the sun in the haze above it. Text zones are held dark enough for white text (4.5:1).
+///
+/// A string on purpose: compiled on the phone, so no build needs the separate Metal toolchain. `ParkUniforms`
+/// fills `u.v`; keep the two in the same order. In pictures y goes down, in the park it goes north.
+nonisolated enum ParkShader {
+    static let source = """
+    #include <metal_stdlib>
+    using namespace metal;
+
+    struct Uniforms { float4 v[14]; };
+
+    vertex float4 parkVertex(uint id [[vertex_id]]) {
+        return float4(id == 1 ? 3.0 : -1.0, id == 2 ? 3.0 : -1.0, 0.0, 1.0);
+    }
+
+    constexpr sampler smooth(filter::linear, mip_filter::linear, address::clamp_to_edge, max_anisotropy(8));
+
+    static float hash(float2 p) { p = fract(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    static float noise(float2 p) {
+        float2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + float2(1.0, 0.0)), f.x), mix(hash(i + float2(0.0, 1.0)), hash(i + float2(1.0, 1.0)), f.x), f.y);
+    }
+    static float fbm(float2 p) {
+        float sum = 0.0, part = 0.5;
+        for (int i = 0; i < 4; i++) { sum += part * noise(p); p = p * 2.03 + 17.1; part *= 0.5; }
+        return sum / 0.94;
+    }
+    static float wave(float2 q, float time) {
+        return noise(q * float2(0.30, 0.13) - float2(time * 0.9, 0.0)) * 0.55
+            + noise(q * float2(0.12, 0.055) + float2(-time * 0.45, 7.0)) * 0.9
+            + noise(q * float2(0.62, 0.33) - float2(time * 1.4, 3.0)) * 0.28;
+    }
+    static float luminance(float3 color) { return dot(color, float3(0.2126, 0.7152, 0.0722)); }
+
+    fragment float4 parkFragment(float4 position [[position]],
+                                 constant Uniforms &u [[buffer(0)]],
+                                 texture2d<float> photo [[texture(0)]],
+                                 texture2d<float> ground [[texture(1)]]) {
+        float width = u.v[0].x, ratio = u.v[0].z, time = u.v[0].w;
+        float focal = u.v[1].z, side = u.v[1].w;
+        float3 eye = u.v[2].xyz, sun = u.v[6].xyz, glint = u.v[7].xyz, sunColor = u.v[8].xyz, zenith = u.v[9].xyz, low = u.v[10].xyz;
+        float cloud = u.v[2].w, rain = u.v[3].w, snow = u.v[4].w, fog = u.v[5].w, seed = u.v[6].w, sunX = u.v[7].w, exposure = u.v[8].w;
+        float flash = u.v[9].w, sunY = u.v[10].w, headerBottom = u.v[12].x, footerTop = u.v[12].y;
+        float2 wind = u.v[11].xy;
+        float2 screen = position.xy / ratio, s = screen - u.v[1].xy;
+        float3 d = normalize(u.v[3].xyz + u.v[4].xyz * (s.x / focal) - u.v[5].xyz * (s.y / focal));
+        float t = -eye.z / d.z;
+        float2 g = eye.xy + t * d.xy;
+
+        // Walk down through the tree tops, so they lean and cover what is behind them.
+        float2 flip = float2(1.0, -1.0);
+        float z = 9.0;
+        float2 p = g;
+        for (int i = 0; i < 12; i++) {
+            p = g + d.xy / d.z * z;
+            if (ground.sample(smooth, p * flip / side + 0.5, level(0.0)).g * 9.0 >= z) break;
+            z -= 0.75;
+        }
+        float2 uv = clamp(p * flip / side + 0.5, 0.001, 0.999);
+        float3 albedo = pow(photo.sample(smooth, uv).rgb, float3(2.2));
+        float3 m = ground.sample(smooth, uv).rgb;
+        float e = 1.6 / side;
+        float hx = ground.sample(smooth, uv + float2(e, 0.0)).g - ground.sample(smooth, uv - float2(e, 0.0)).g;
+        float hy = ground.sample(smooth, uv - float2(0.0, e)).g - ground.sample(smooth, uv + float2(0.0, e)).g;
+        float3 n = normalize(float3(-hx * 2.6, -hy * 2.6, 1.0));
+        float over = smoothstep(0.55, 1.0, cloud), grey = dot(albedo, float3(0.3, 0.59, 0.11));
+        float shade = 1.0 - smoothstep(0.05, 0.3, cloud) * (1.0 - over) * 0.5 * smoothstep(0.50, 0.62, fbm(p / 150.0 + seed - wind * time * 0.012));
+
+        // Land
+        float lambert = clamp(dot(n, sun), 0.0, 1.0) / max(sun.z, 0.35);
+        float3 light = sunColor * (1.0 - over * 0.85) * lambert * shade + mix(zenith, low, 0.5) * (0.55 + over * 0.9);
+        float3 land = mix(albedo, float3(grey), 0.10 + 0.25 * over + 0.2 * rain) * light * 1.22 * (1.0 - 0.38 * rain);
+        if (snow > 0.0) {
+            float bare = smoothstep(0.35, 0.9, m.g) * (0.35 + 0.4 * noise(p * 0.9));
+            float3 white = float3(0.86, 0.92, 1.0) * (0.46 + 0.75 * smoothstep(0.0, 0.35, grey))
+                * (0.62 + 0.5 * clamp(dot(n, normalize(float3(sun.xy, 0.55))) * 1.35, 0.0, 1.0)) * (0.9 + 0.2 * fbm(p / 14.0));
+            land = mix(land * 0.55, white * light * 1.55, snow * (1.0 - clamp(bare * 1.1, 0.0, 0.85)));
+        }
+
+        // Water
+        float2 w = normalize(wind + float2(0.0001, 0.0001)), across = float2(-w.y, w.x);
+        float2 q = float2(dot(p, w), dot(p, across));
+        float force = length(wind);
+        float gust = smoothstep(0.44, 0.72, fbm(float2(q.x / 70.0 - time * force * 0.012, q.y / 26.0) + seed));
+        float height = (0.05 + 0.022 * min(force, 14.0)) * (0.75 + gust * (0.35 + 0.09 * min(force, 10.0)));
+        float crest = wave(q, time);
+        float2 slope = float2(wave(q + float2(1.0, 0.0), time) - crest, wave(q + float2(0.0, 1.0), time) - crest) * height * 5.2 / (1.0 + t / focal * 0.25);
+        float3 wn = normalize(float3(-(slope.x * w + slope.y * across), 1.0));
+        float3 deep = mix(float3(0.010, 0.062, 0.092), float3(0.022, 0.060, 0.082), over);
+        float3 shallow = mix(float3(0.045, 0.190, 0.175), float3(0.05, 0.12, 0.12), over);
+        float3 body = mix(deep, shallow, exp(-m.b * 60.0 / 11.0) * 0.75)
+            * (sunColor * 0.5 * (1.0 - over * 0.7) * shade + mix(zenith, low, 0.5) * 1.3 + 0.12 * exposure) * 1.25 + albedo * light * 0.35;
+        float3 view = -d;
+        float mirror = 0.02 + 0.98 * pow(1.0 - clamp(dot(view, wn), 0.0, 1.0), 5.0);
+        float3 bounce = reflect(d, wn);
+        float3 sky = mix(low, zenith, smoothstep(0.1, 0.85, bounce.z)) * (1.0 + over * (fbm(p / 90.0 + bounce.xy * 3.0 + seed) - 0.5) * 0.9);
+        float3 water = body * (0.86 + crest * 0.20) + sky * (mirror * 2.4 + 0.055 + 0.05 * (1.0 - over) * (1.0 - smoothstep(0.1, 0.5, sun.z)));
+        float3 h = normalize(view + glint);
+        float down = clamp((screen.y - headerBottom) / max(footerTop - headerBottom, 1.0), 0.0, 1.6);
+        float lobe = exp(-dot(h.xy / h.z, h.xy / h.z) / 0.12);
+        // The glitter stands under the sun and widens toward the viewer.
+        if (sunX > 0.0) lobe *= exp(-pow((screen.x - sunX) / (width * (0.05 + 0.12 * down)), 2.0)) * (1.15 - 0.45 * down);
+        float sparkle = smoothstep(0.55, 0.80, noise(q * float2(0.85, 0.36) - float2(time * 0.8, 0.0)) * 0.55
+            + noise(q * float2(1.7, 0.8) + float2(time * 0.5, 4.0)) * 0.45 + lobe * 0.10);
+        water += sunColor * (lobe * lobe * 0.22 + sparkle * lobe * 0.62) * (1.0 - over) * shade * (1.0 - rain) * (1.0 - snow * 0.6);
+        water *= 1.0 - gust * 0.16 * min(1.0, force / 6.0);
+        if (force > 6.5) {
+            float cap = noise(q * float2(0.42, 0.17) - float2(time * 1.1, 0.0)) * noise(q * float2(0.11, 0.09) + 9.0);
+            water += smoothstep(0.74 - 0.010 * force, 0.86 - 0.010 * force, cap) * (low * 0.55 + 0.08 * exposure);
+        }
+        if (rain > 0.0) {
+            for (int k = 0; k < 2; k++) {
+                float cell = k == 0 ? 8.0 : 13.0;
+                float2 at = p / cell + float(k) * 5.3, id = floor(at);
+                float age = fract(time * 0.9 + hash(id));
+                float r = length(fract(at) - (float2(hash(id + 3.0), hash(id + 8.0)) * 0.4 + 0.3)) * cell;
+                float ring = (1.0 - smoothstep(0.0, 0.9, abs(r - age * 3.4))) * (1.0 - age);
+                water += ring * step(hash(id + floor(time * 0.9 + hash(id))), 0.10 + rain * 0.22) * low * 0.40;
+            }
+        }
+        float3 color = mix(land, water, m.r);
+
+        // Haze far away and past the edge of the photo.
+        float3 mist = mix(mix(zenith, low, 0.25), low, over * 0.6) * 0.5 + sunColor * 0.05 * (1.0 - over);
+        float edge = side / 2.0 - max(abs(g.x), abs(g.y));
+        float distant = smoothstep(eye.z * 1.15, eye.z * 3.0, t);
+        color = mix(color, mist, clamp(distant * (0.35 + 0.3 * rain + 0.25 * snow) + 0.05 * over, 0.0, 0.8));
+        color = mix(color, mist, 1.0 - smoothstep(-6.0, 95.0, edge + (fbm(g / 60.0) - 0.5) * 50.0));
+        // Thin air behind the header: room for the title and the sun, never a horizon.
+        float rise = 1.0 - smoothstep(headerBottom * 0.1, headerBottom + 6.0, screen.y + (fbm(g / 70.0 + seed) - 0.5) * 24.0);
+        color = mix(color, mix(low, zenith, smoothstep(-0.2, 0.9, rise)) * 0.5, rise * 0.92);
+        if (fog > 0.0) {
+            float2 fp = eye.xy + (16.0 - eye.z) / d.z * d.xy;
+            float a = fbm(fp / 85.0 - wind * time * 0.006 + seed), b = fbm(fp / 34.0 - wind * time * 0.01 + a * 2.0);
+            float3 bank = mix(low, float3(dot(low, float3(0.333))), 0.35) * 0.5;
+            color = mix(color, bank, clamp(fog * (1.0 - rise * 0.85) * (smoothstep(0.22, 0.72, a * 0.65 + b * 0.35) * 0.95 + 0.18), 0.0, 0.96));
+        }
+        color += flash * float3(0.55, 0.55, 0.8) * (color * 2.2 + 0.05);
+        color *= exposure * 1.2;
+        color = color * (1.0 + color / 9.0) / (1.0 + color * 0.42);
+        color = max(mix(float3(dot(color, float3(0.3, 0.59, 0.11))), color, 1.18), float3(0.0));
+        color = mix(color, color * color * (3.0 - 2.0 * min(color, float3(1.0))), 0.18);
+        float3 warm = u.v[13].xyz;
+        float disc = 0.0;
+        if (sunX > 0.0) {
+            float away = length(screen - float2(sunX, sunY)), radius = u.v[12].z, clear = u.v[12].w;
+            float glow = 0.75 * exp(-pow(away / (radius * 2.1), 2.0)) + 0.38 * exp(-away / (width * 0.15));
+            color = 1.0 - (1.0 - min(color, float3(1.0))) * (1.0 - warm * glow * clear);
+            disc = (1.0 - smoothstep(radius * 0.6, radius * 1.25, away)) * (0.12 + 0.88 * clear);
+        }
+
+        // White text needs 4.5:1 above and below the park: there luminance bends toward 0.17 and never reaches it.
+        color = min(color, float3(1.0));
+        float open = smoothstep(headerBottom, headerBottom + 56.0, screen.y) * (1.0 - smoothstep(footerTop - 50.0, footerTop, screen.y));
+        color *= mix(1.0 / (1.0 + luminance(color) / 0.17), 1.0, open);
+        color = mix(color, mix(warm, float3(1.0), 0.45), disc);
+        // sRGB, with a little noise against banding.
+        float3 coded = mix(1.055 * pow(max(color, float3(0.0)), float3(1.0 / 2.4)) - 0.055, color * 12.92, step(color, float3(0.0031308)));
+        return float4(coded + (hash(position.xy) - 0.5) / 200.0, 1.0);
+    }
+    """
+}

@@ -1,0 +1,157 @@
+import Foundation
+import Testing
+@testable import RpplCore
+
+@Suite("ParkScene")
+struct ParkSceneTests {
+    private static let place = ParkCoordinate(lat: 52, lon: 5)
+    private static let zones = ParkTextZones(headerBottom: 90, footerTop: 230)
+    private static let metersPerDegree = 111_320.0
+
+    private func coordinate(_ east: Double, _ north: Double) -> MapCoordinate {
+        MapCoordinate(
+            latitude: 52 + north / Self.metersPerDegree,
+            longitude: 5 + east / (Self.metersPerDegree * cos(52 * Double.pi / 180))
+        )
+    }
+
+    private func cable(_ points: [(Double, Double)]) -> ParkCable {
+        ParkCable(points: points.map {
+            let point = coordinate($0.0, $0.1)
+            return ParkCablePoint(lat: point.latitude, lon: point.longitude)
+        })
+    }
+
+    private var rectangle: ParkCable { cable([(-150, 60), (150, 60), (150, -60), (-150, -60)]) }
+
+    private func sky(altitude: Double = 30, azimuth: Double = 200, cloud: Double = 0, seed: UInt32 = 1) -> SkyScene {
+        SkyScene(sunAltitude: altitude, sunAzimuth: azimuth, cloud: cloud, seed: seed)
+    }
+
+    private func camera(_ scene: ParkScene, _ sky: SkyScene) -> ParkCamera {
+        ParkCamera(scene: scene, sky: sky, size: SIMD2(370, 300), zones: Self.zones)
+    }
+
+    @Test func towersStandOutsideTheLoopAndLeanIn() {
+        let scene = ParkScene(place: Self.place, cables: [rectangle])
+        #expect(scene.towers.count == 4)
+        for (tower, bend) in zip(scene.towers, scene.cable) {
+            let foot = hypot(tower.foot.x, tower.foot.y), top = hypot(tower.top.x, tower.top.y)
+            #expect(abs(tower.wheel.x - bend.x) < 0.01 && abs(tower.wheel.y - bend.y) < 0.01)
+            #expect(foot > top && top > hypot(bend.x, bend.y))
+        }
+        // A corner of 90°: the foot stands on its diagonal.
+        let corner = scene.towers[1]
+        #expect(abs((corner.foot.x - corner.wheel.x) - (corner.foot.y - corner.wheel.y)) < 0.5)
+    }
+
+    @Test func aCableWithTwoTowersPullsThemApart() {
+        let scene = ParkScene(place: Self.place, cables: [cable([(-80, 0), (80, 0)])])
+        #expect(scene.towers.map { $0.foot.x < 0 } == [true, false])
+        #expect(scene.towers.allSatisfy { abs($0.foot.x) > 90 && abs($0.foot.y) < 0.01 })
+    }
+
+    @Test func picksTheCableOfTheSession() throws {
+        let short = cable([(300, 0), (300, 150)])
+        #expect(ParkScene(place: Self.place, cables: [short, rectangle]).towers.count == 4)
+        let ridden = (0...100).map { step in
+            let angle = Double(step) / 40 * 2 * .pi
+            return coordinate(150 * cos(angle), 60 * sin(angle))
+        }
+        let lap = try #require(AverageLap(tracks: [ridden]))
+        let scene = ParkScene(place: Self.place, cables: [short, rectangle], lap: lap)
+        #expect(scene.towers.count == 4)
+        #expect(scene.lap.count == lap.points.count)
+        #expect(abs((scene.lap.map(\.x).max() ?? 0) - 150) < 8)
+        // A cable on another lake is not this session's.
+        #expect(ParkScene(place: Self.place, cables: [cable([(5_000, 0), (5_200, 0)])]).towers.isEmpty)
+    }
+
+    @Test func sessionsWithoutACableShareTheirPhoto() {
+        let one = ParkScene(place: ParkCoordinate(lat: 52.00012, lon: 5.00008))
+        let other = ParkScene(place: ParkCoordinate(lat: 51.99991, lon: 4.99993))
+        #expect(one.center == other.center)
+        #expect(one.towers.isEmpty && !one.landmarks.isEmpty)
+    }
+
+    @Test(arguments: [UInt32(1), 2, 5, 40, 977]) func theCameraFitsTheParkInItsFrame(_ seed: UInt32) {
+        let scene = ParkScene(place: Self.place, cables: [rectangle])
+        let camera = camera(scene, sky(seed: seed))
+        let points = scene.landmarks.map { camera.project($0).point }
+        #expect(points.allSatisfy { (19...351).contains($0.x) && (119...221).contains($0.y) })
+        let width = (points.map(\.x).max() ?? 0) - (points.map(\.x).min() ?? 0)
+        let height = (points.map(\.y).max() ?? 0) - (points.map(\.y).min() ?? 0)
+        #expect(width > 325 || height > 96)
+        // No horizon: even the top of the picture looks down at the ground.
+        #expect(camera.forward.z + camera.up.z * camera.middle.y / camera.focal < -0.1)
+    }
+
+    @Test func everyBundledCableFitsACard() throws {
+        for park in ParkCatalog.loadBundled() where park.hasCableGeo {
+            let scene = ParkScene(place: park.location, cables: park.cables ?? [])
+            guard !scene.towers.isEmpty else { continue }
+            let camera = camera(scene, sky())
+            #expect(scene.landmarks.allSatisfy { (19...351).contains(camera.project($0).point.x) }, "\(park.id)")
+        }
+    }
+
+    @Test func sessionsAtOneParkGetDifferentViews() {
+        let scene = ParkScene(place: Self.place, cables: [rectangle])
+        let headings = Set((0..<20).map { camera(scene, sky(cloud: 1, seed: $0)).heading })
+        #expect(headings.count > 2)
+        #expect(camera(scene, sky(seed: 7)) == camera(scene, sky(seed: 7)))
+    }
+
+    @Test func looksTowardTheSunAndKeepsItClearOfTheText() {
+        let scene = ParkScene(place: Self.place, cables: [rectangle])
+        for azimuth in stride(from: 80.0, to: 290, by: 30) {
+            let sky = sky(azimuth: azimuth)
+            #expect((0.7...0.95).contains(camera(scene, sky).sunX(sky) ?? 0), "azimuth \(azimuth)")
+        }
+        let shown = sky()
+        let facing = camera(scene, shown)
+        #expect(facing.sunX(sky(altitude: -10)) == nil)
+        #expect(facing.sunX(sky(cloud: 1)) == nil)
+        #expect(facing.sunX(sky(azimuth: shown.sunAzimuth + 180)) == nil)
+    }
+
+    @Test func aTiltMovesTowerTopsMoreThanTheirFeet() throws {
+        let scene = ParkScene(place: Self.place, cables: [rectangle])
+        let straight = camera(scene, sky()), tilted = straight.tilted(by: SIMD2(1, 0))
+        let tower = try #require(scene.towers.first)
+        func lean(_ camera: ParkCamera) -> Double { camera.project(tower.top).point.x - camera.project(tower.foot).point.x }
+        #expect(abs(lean(tilted) - lean(straight)) > 0.2)
+        #expect(straight.tilted(by: SIMD2()) == straight)
+    }
+
+    @Test func lightFollowsSunAndClouds() {
+        let noon = ParkLight(sky(altitude: 55)), evening = ParkLight(sky(altitude: 4)), night = ParkLight(sky(altitude: -30))
+        #expect(evening.sun.x / evening.sun.z > 2 * noon.sun.x / noon.sun.z)
+        #expect(night.low.sum() < 0.3 * noon.low.sum())
+        #expect(night.day == 0.1 && noon.day == 1)
+        let grey = ParkLight(sky(altitude: 55, cloud: 1))
+        #expect(grey.sun.sum() < noon.sun.sum())
+        #expect(abs(grey.zenith.x - grey.zenith.z) < abs(noon.zenith.x - noon.zenith.z))
+        #expect(evening.tint.max() == 1)
+        for light in [noon, evening, night, grey] {
+            let luminance = (light.backdrop * SIMD3(0.2126, 0.7152, 0.0722)).sum()
+            #expect(1.05 / (luminance + 0.05) >= 7)
+        }
+    }
+
+    @Test func tellsTheShaderWhereTheSunIs() {
+        let scene = ParkScene(place: Self.place, cables: [rectangle])
+        func values(_ sky: SkyScene, time: Double = 0) -> [SIMD4<Float>] {
+            ParkUniforms.values(camera: camera(scene, sky), sky: sky, zones: Self.zones, pixelsPerPoint: 2, time: time, photoMeters: 900)
+        }
+        let day = values(sky())
+        #expect(day.count == 14)
+        // Right of the text and below the header.
+        #expect(day[7].w > 0.7 * 370 && day[10].w > 90 + day[12].z)
+        #expect(values(sky(cloud: 1))[7].w < 0)
+        var storm = sky(cloud: 1)
+        storm.hasThunder = true
+        #expect(values(storm, time: 0)[9].w > 0 && values(storm, time: 5)[9].w == 0)
+        #expect(ParkUniforms.shineDirection(sky(altitude: -20)).z > 0.5)
+    }
+}

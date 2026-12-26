@@ -61,11 +61,11 @@ struct LogbookSessionDetailView: View {
     @AppStorage(AppSettingsKey.didUnderstandExport) private var didUnderstandExport = false
     @AppStorage(AppSettingsKey.debugSetCharts) private var setChartsEnabled = false
     @AppStorage(AppSettingsKey.debugSetFlags) private var flagsEnabled = false
-    @AppStorage(AppSettingsKey.debugPaintedSky) private var paintedSkyEnabled = false
-    /// Height of the text in the painted sky; 0 until it is laid out.
+    @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
+    /// Height of the text above the park; 0 until it is laid out.
     @State private var skyHeaderHeight: CGFloat = 0
     @State private var isTitleScrolledAway = false
-    @State private var averageLap: AverageLap?
+    @State private var parkScene: ParkScene?
     /// Peak g around each set end, by set index (needs the motion stream).
     @State private var setImpacts: [Int: Double] = [:]
     /// Walking and swimming: built from GPS when the sidecar predates the swum distance.
@@ -121,15 +121,26 @@ struct LogbookSessionDetailView: View {
     /// A session with a map of its own: a manual one has none and keeps the card layout.
     private var showsImmersiveMap: Bool { !isManual }
 
-    /// The painted weather behind the whole screen (debug); nil without stored weather or a place.
+    /// The weather of the park behind the whole screen (debug); nil without stored weather or a place.
     private var skyScene: SkyScene? {
-        guard paintedSkyEnabled, loadPhase == .ready, let manifest else { return nil }
-        let center = mapFrame.map { ParkCoordinate(lat: $0.centerLatitude, lon: $0.centerLongitude) }
-        return SkyScene(manifest: manifest, endedAt: sessionStats?.endedAt, place: center ?? matchedPark?.location)
+        guard parkSceneEnabled, loadPhase == .ready, let manifest else { return nil }
+        return SkyScene(manifest: manifest, endedAt: sessionStats?.endedAt, place: place)
     }
 
-    /// Typed-in sessions have no lap to leave room for.
-    private var skyWaterHeight: CGFloat { isManual || dynamicTypeSize.hidesDecoration ? 40 : 150 }
+    private var place: ParkCoordinate? {
+        manifest?.manual?.location
+            ?? mapFrame.map { ParkCoordinate(lat: $0.centerLatitude, lon: $0.centerLongitude) }
+            ?? matchedPark?.location
+    }
+
+    private var parkHeight: CGFloat { dynamicTypeSize.hidesDecoration ? 40 : 220 }
+
+    /// Changes when the park behind the screen has to be worked out; nil until everything it needs is there.
+    private var parkSceneKey: String? {
+        guard parkSceneEnabled, loadPhase == .ready, !parks.isEmpty, let manifest,
+              isManual || !allLocations.isEmpty || loadedToken == reloadToken else { return nil }
+        return "\(manifest.sessionId)|\(matchedPark?.id ?? "")|\(allLocations.count)"
+    }
 
     var body: some View {
         detailContainer
@@ -234,15 +245,13 @@ struct LogbookSessionDetailView: View {
     private var detailContainer: some View {
         let skyScene = skyScene
         // Also while loading, so the scroll view is not rebuilt once the session is there.
-        if skyScene != nil || (paintedSkyEnabled && loadPhase == .loading) {
-            PaintedSkyScaffold(
-                scene: skyScene, headerHeight: skyHeaderHeight, waterHeight: skyWaterHeight, lap: averageLap
-            ) {
-                detailScroll(metrics: nil, isPainted: skyScene != nil)
-                    .environment(\.isOnPaintedSky, skyScene != nil)
-                    .modifier(PaintedSkyBar(title: skyScene == nil ? nil : placeTitle, isTitleShown: isTitleScrolledAway))
+        if skyScene != nil || (parkSceneEnabled && loadPhase == .loading) {
+            ParkSceneScaffold(sky: skyScene, park: parkScene, headerHeight: skyHeaderHeight, parkHeight: parkHeight) {
+                detailScroll(metrics: nil, isOnPark: skyScene != nil)
+                    .environment(\.isOnParkScene, skyScene != nil)
+                    .modifier(ParkSceneBar(title: skyScene == nil ? nil : placeTitle, isTitleShown: isTitleScrolledAway))
             }
-            .task(id: allLocations.count) { await loadAverageLap() }
+            .task(id: parkSceneKey) { await loadParkScene() }
         } else if showsImmersiveMap {
             ImmersiveMapScaffold { metrics in
                 immersiveMapContent(metrics)
@@ -254,7 +263,7 @@ struct LogbookSessionDetailView: View {
         }
     }
 
-    private func detailScroll(metrics: ImmersiveMapMetrics?, isPainted: Bool = false) -> some View {
+    private func detailScroll(metrics: ImmersiveMapMetrics?, isOnPark: Bool = false) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 switch loadPhase {
@@ -269,8 +278,8 @@ struct LogbookSessionDetailView: View {
                     )
                     .frame(minHeight: 240)
                 case .ready:
-                    if isPainted {
-                        paintedSkyHeader
+                    if isOnPark {
+                        parkHeader
                         if isManual { parkFallbackMap } else { sessionMap }
                     } else if let metrics {
                         immersiveMapSpacer(metrics)
@@ -294,7 +303,7 @@ struct LogbookSessionDetailView: View {
         // UI tests find the open session by its park (RpplSplitNavigationTests).
         .accessibilityIdentifier("session-detail-\(manifest?.parkId ?? "loading")")
         // The date is in the title block under the map; a bar title over the map would sit on it.
-        .navigationTitle((showsImmersiveMap || isPainted) && loadPhase == .ready ? "" : navigationTitle)
+        .navigationTitle((showsImmersiveMap || isOnPark) && loadPhase == .ready ? "" : navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .tint(Color.rpplAccent)
         .onAppear { startLoadIfNeeded() }
@@ -478,8 +487,8 @@ struct LogbookSessionDetailView: View {
         cityName ?? matchedPark?.compactName ?? ActivityCodes.localizedTitle(for: manifest?.activityCode)
     }
 
-    /// The title block in the sky, then the open water the average lap lies on.
-    private var paintedSkyHeader: some View {
+    /// The title block, then the open space the park shows in.
+    private var parkHeader: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 if isManual { ManualBadge() }
@@ -492,17 +501,21 @@ struct LogbookSessionDetailView: View {
                 proxy.frame(in: .scrollView).minY < -proxy.size.height * 0.4
             } action: { isTitleScrolledAway = $0 }
             // The stack's own spacing follows the gap.
-            Color.clear.frame(height: PaintedSky.gap(waterHeight: skyWaterHeight) - 20)
+            Color.clear.frame(height: parkHeight - 20)
         }
     }
 
-    private func loadAverageLap() async {
-        guard !isManual, !allLocations.isEmpty, let manifest, let sessionStats else { return }
-        let locations = allLocations
-        averageLap = await AverageLaps.shared.lap(sessionId: manifest.sessionId, sets: sessionStats.sets) { locations }
+    private func loadParkScene() async {
+        guard parkSceneKey != nil, let place, let manifest else { return }
+        let locations = allLocations, cables = matchedPark?.cables ?? []
+        var lap: AverageLap?
+        if !locations.isEmpty, let sessionStats {
+            lap = await AverageLaps.shared.lap(sessionId: manifest.sessionId, sets: sessionStats.sets) { locations }
+        }
+        parkScene = ParkScene(place: place, cables: cables, lap: lap)
     }
 
-    /// One line on the painted sky; captions stay for VoiceOver.
+    /// One line on the park scene; captions stay for VoiceOver.
     @ViewBuilder
     private func weatherChip(_ metric: MetricKind, value: String, caption: LocalizedStringKey) -> some View {
         if skyScene == nil {
@@ -561,6 +574,11 @@ struct LogbookSessionDetailView: View {
                 if manifest.weather != nil {
                     AppleWeatherAttribution(info: weatherAttribution.info)
                         .task { await weatherAttribution.loadIfNeeded() }
+                }
+                if skyScene != nil {
+                    Text("Aerial photo: Apple Maps")
+                        .font(.caption2)
+                        .foregroundStyle(.white)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

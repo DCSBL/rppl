@@ -11,12 +11,12 @@ final class RpplUITests: XCTestCase {
     }
 
     /// `sessions`: generated logbook size (`-rpplUITestSessions`); nil = the default seeded logbook.
-    private func launch(sessions: Int? = nil, textSize: String? = nil, paintedSky: Bool = false) {
+    private func launch(sessions: Int? = nil, textSize: String? = nil, parkScene: Bool = false) {
         app = XCUIApplication()
         app.launchArguments = ["-rpplUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_NL"]
         if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
         if let sessions { app.launchArguments += ["-rpplUITestSessions", String(sessions)] }
-        if paintedSky { app.launchArguments += ["-rppl.debugPaintedSky", "YES"] }
+        if parkScene { app.launchArguments += ["-rppl.debugParkScene", "YES"] }
         app.launch()
     }
 
@@ -69,14 +69,43 @@ final class RpplUITests: XCTestCase {
         assertSessionDetailTitleClearOfBarButtons()
     }
 
-    /// The same session behind the debug toggle: the card and the detail on their painted weather.
+    /// The same session behind the debug toggle: the card and the detail on their park.
     @MainActor
-    func testPaintedSkyCardOpensDetail() {
+    func testParkSceneCardOpensDetail() {
         app.terminate()
-        launch(paintedSky: true)
+        launch(parkScene: true)
+        // TEMP: pictures through the log.
+        continueAfterFailure = true
+        XCTAssertTrue(app.scrollToElement(card("Project 7 Cablepark, Wakeboard")))
+        sleep(12)
+        dump(10)
+        app.swipeUp()
+        sleep(6)
+        dump(14)
+        app.swipeDown()
         assertSessionDetailTitleClearOfBarButtons()
         XCTAssertTrue(app.descendants(matching: .any)["Session map"].firstMatch.exists)
-        attachScreenshot(named: "painted-sky-detail", of: app)
+        attachScreenshot(named: "park-scene-detail", of: app)
+        sleep(8)
+        dump(11)
+        app.swipeUp(velocity: .slow)
+        sleep(2)
+        dump(12)
+    }
+
+    @MainActor
+    private func dump(_ index: Int) {
+        let shot = app.screenshot().image
+        let size = CGSize(width: 480, height: 480 * shot.size.height / shot.size.width)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let small = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.6) { _ in
+            shot.draw(in: CGRect(origin: .zero, size: size))
+        }
+        let text = Array(small.base64EncodedString())
+        for (part, start) in stride(from: 0, to: text.count, by: 3000).enumerated() {
+            XCTFail("PARKDUMP \(index) \(part) \(String(text[start..<min(text.count, start + 3000)]))")
+        }
     }
 
     @MainActor
@@ -85,6 +114,7 @@ final class RpplUITests: XCTestCase {
         XCTAssertTrue(app.scrollToElement(project7))
         // Low on the card's right: the middle may hold a link (as in RpplSplitNavigationTests).
         project7.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.8)).tap()
+        if continueAfterFailure { sleep(4); dump(13) }
         let title = app.descendants(matching: .any)["session-title"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 20))
         let bar = app.navigationBars.firstMatch

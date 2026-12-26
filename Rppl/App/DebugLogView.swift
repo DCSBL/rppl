@@ -11,7 +11,7 @@ struct DebugLogView: View {
     @State private var showMail = false
     @AppStorage(AppSettingsKey.debugSetCharts) private var setChartsEnabled = false
     @AppStorage(AppSettingsKey.debugSetFlags) private var setFlagsEnabled = false
-    @AppStorage(AppSettingsKey.debugPaintedSky) private var paintedSkyEnabled = false
+    @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
     @AppStorage(AppSettingsKey.debugParkNoCableGeoFilter) private var noCableGeoFilterEnabled = false
     @AppStorage(AppSettingsKey.debugParkImport) private var parkImportEnabled = false
 
@@ -32,10 +32,10 @@ struct DebugLogView: View {
             }
 
             Section {
-                Toggle("Painted sky", isOn: $paintedSkyEnabled)
+                Toggle("Park scene", isOn: $parkSceneEnabled)
                     .tint(Color.rpplAccent)
             } footer: {
-                Text("Paints the weather and the average lap of a session behind its logbook card and details. Looks up the clouds of older sessions once.")
+                Text("Shows the park of a session in its own weather, with the towers and the average lap, behind its logbook card and details. Gets aerial photos from Apple Maps and looks up the clouds of older sessions once.")
             }
 
             Section {

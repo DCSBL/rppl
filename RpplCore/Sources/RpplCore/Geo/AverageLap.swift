@@ -1,10 +1,9 @@
 import Foundation
 
-/// The line a session rode most: one closed lap, each point the median of every pass near it, turned so its long
-/// side lies level and north is at the back.
+/// The line a session rode most: one closed lap, each point the median of every pass near it.
 public struct AverageLap: Equatable, Sendable {
-    /// Meters around the middle of the lap: x to the right, y away from the viewer. The last point connects to the first.
-    public let points: [SIMD2<Double>]
+    /// The last point connects to the first.
+    public let points: [MapCoordinate]
 
     private static let pointCount = 120
     private static let minimumLapMeters = 300.0
@@ -28,21 +27,7 @@ public struct AverageLap: Equatable, Sendable {
         for _ in 0..<3 {
             line = Self.smoothed(Self.medianLine(near: line, samples: samples))
         }
-        points = Self.leveled(line)
-    }
-
-    /// The lap lying flat on water, seen from a low viewpoint: the far side is shorter than the near side.
-    /// Both axes run 0...1: x from left to right, y from the far edge to the near edge.
-    public var onWater: [SIMD2<Double>] {
-        let depths = points.map(\.y)
-        guard let near = depths.min(), let far = depths.max(), far > near else { return [] }
-        /// How much shorter a stretch at the far edge looks than the same stretch at the near edge.
-        let foreshortening = 1.55
-        let eye = (far - near) / (foreshortening - 1)
-        let projected = points.map { SIMD2($0.x, 1) / (eye + $0.y - near) }
-        let xs = projected.map(\.x), ys = projected.map(\.y)
-        guard let left = xs.min(), let right = xs.max(), let back = ys.min(), let front = ys.max(), right > left else { return [] }
-        return projected.map { ($0 - SIMD2(left, back)) / SIMD2(right - left, front - back) }
+        points = line.map { MapCoordinate(latitude: origin.latitude + $0.y / scale.y, longitude: origin.longitude + $0.x / scale.x) }
     }
 
     /// The stretch of one track that comes back closest to where it began.
@@ -113,17 +98,6 @@ public struct AverageLap: Equatable, Sendable {
             for offset in -2...2 { sum += line[(index + offset + line.count) % line.count] }
             return sum / 5
         }
-    }
-
-    private static func leveled(_ line: [SIMD2<Double>]) -> [SIMD2<Double>] {
-        let middle = line.reduce(SIMD2<Double>(), +) / Double(line.count)
-        let centered = line.map { $0 - middle }
-        // Direction of the long side, within a quarter turn of east: north stays at the back.
-        let angle = 0.5 * atan2(
-            2 * centered.reduce(0) { $0 + $1.x * $1.y },
-            centered.reduce(0) { $0 + $1.x * $1.x - $1.y * $1.y }
-        )
-        return centered.map { SIMD2($0.x * cos(angle) + $0.y * sin(angle), $0.y * cos(angle) - $0.x * sin(angle)) }
     }
 
     /// Meters travelled up to each point.
