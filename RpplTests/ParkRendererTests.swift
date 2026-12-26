@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import RpplCore
 import Testing
 @testable import Rppl
