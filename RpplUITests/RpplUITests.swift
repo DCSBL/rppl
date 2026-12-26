@@ -74,9 +74,34 @@ final class RpplUITests: XCTestCase {
     func testParkSceneCardOpensDetail() {
         app.terminate()
         launch(parkScene: true)
+        // TEMP: pictures through the log.
+        continueAfterFailure = true
+        XCTAssertTrue(app.scrollToElement(card("Project 7 Cablepark, Wakeboard")))
+        sleep(12)
+        dump(10)
         assertSessionDetailTitleClearOfBarButtons()
         XCTAssertTrue(app.descendants(matching: .any)["Session map"].firstMatch.exists)
         attachScreenshot(named: "park-scene-detail", of: app)
+        sleep(8)
+        dump(11)
+        app.swipeUp(velocity: .slow)
+        sleep(2)
+        dump(12)
+    }
+
+    @MainActor
+    private func dump(_ index: Int) {
+        let shot = app.screenshot().image
+        let size = CGSize(width: 480, height: 480 * shot.size.height / shot.size.width)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let small = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.6) { _ in
+            shot.draw(in: CGRect(origin: .zero, size: size))
+        }
+        let text = Array(small.base64EncodedString())
+        for (part, start) in stride(from: 0, to: text.count, by: 3000).enumerated() {
+            XCTFail("PARKDUMP \(index) \(part) \(String(text[start..<min(text.count, start + 3000)]))")
+        }
     }
 
     @MainActor
