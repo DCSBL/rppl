@@ -156,8 +156,7 @@ struct LogbookSessionDetailView: View {
                 Text(flagSaveError ?? "")
             }
             .task { await loadParks() }
-            // Here and not on the scaffold: with the parks still in memory from an earlier session, the scaffold
-            // stayed the same view and never worked out its park.
+            // Here and not on the scaffold, which can go away and come back while the session loads.
             .task(id: parkSceneKey) { await loadParkScene() }
             .task(id: waterEstimateKey) {
                 guard waterEstimateKey != nil, let store, let manifest, let sessionStats else { return }

@@ -56,7 +56,9 @@ struct ParkSceneView: View {
                         }
                         if !dynamicTypeSize.hidesDecoration { shown.overlay.draw(in: context, hasGround: shown.image != nil) }
                     }
-                    .transition(.opacity)
+                    // A screen that is still sliding in keeps a fade that starts then at zero, so the park never showed
+                    // once it was ready that fast: every session after the first.
+                    .transition(isLive ? .identity : .opacity)
                 }
             }
             .task(id: Run(request: isPlain ? nil : request, moves: moves)) {
@@ -88,7 +90,7 @@ struct ParkSceneView: View {
         if frame?.request != request {
             let still = await ParkFrames.shared.still(request)
             guard !Task.isCancelled else { return }
-            withRpplAnimation(.easeOut(duration: 0.4)) { frame = still }
+            if isLive { frame = still } else { withRpplAnimation(.easeOut(duration: 0.4)) { frame = still } }
         }
         guard moves, !ProcessInfo.processInfo.isLowPowerModeEnabled, var current = frame, current.image != nil,
               let ground = await ParkPhotos.shared.ground(for: request.park) else { return }
