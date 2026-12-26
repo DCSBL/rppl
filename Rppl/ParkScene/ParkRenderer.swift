@@ -20,11 +20,12 @@ nonisolated final class ParkRenderer: @unchecked Sendable {
     private let queue: MTLCommandQueue
     private let park: MTLRenderPipelineState
     private let lens: MTLRenderPipelineState
+    private let land: MTLRenderPipelineState
 
     private init?() {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { return nil }
         do {
-            let library = try device.makeLibrary(source: ParkShader.source, options: nil)
+            let library = try device.makeLibrary(source: ParkShader.source + ParkLandShader.source, options: nil)
             func pipeline(_ fragment: String, _ format: MTLPixelFormat) throws -> MTLRenderPipelineState {
                 let descriptor = MTLRenderPipelineDescriptor()
                 descriptor.vertexFunction = library.makeFunction(name: "parkVertex")
@@ -34,6 +35,7 @@ nonisolated final class ParkRenderer: @unchecked Sendable {
             }
             park = try pipeline("parkFragment", .rgba16Float)
             lens = try pipeline("parkLens", .rgba8Unorm)
+            land = try pipeline("parkLand", .rgba8Unorm)
         } catch {
             WakeLog.error(.ui, "park shader: \(error.localizedDescription)")
             return nil
@@ -56,11 +58,32 @@ nonisolated final class ParkRenderer: @unchecked Sendable {
         return texture
     }
 
+    /// Made-up land around the real cable or lap, in the pictures a photographed park has.
+    func ground(for scene: ParkScene) -> ParkGround? {
+        guard let commands = queue.makeCommandBuffer() else { return nil }
+        let line = scene.waterline.map { SIMD4(Float($0.x), Float($0.y), 0, 0) }
+        var random = SeededRandom(seed: scene.landSeed)
+        let seed = SIMD4(Float(random.next() * 50), Float(random.next() * 50), 0, 0)
+        func picture(_ kind: Float, side: Int, meters: Double) -> MTLTexture? {
+            guard let target = canvas(.rgba8Unorm, width: side, height: side, mipmapped: true) else { return nil }
+            draw(land, reading: [], uniforms: [SIMD4(Float(side), Float(meters), kind, Float(line.count)), seed] + line, to: target, in: commands)
+            guard let blit = commands.makeBlitCommandEncoder() else { return nil }
+            blit.generateMipmaps(for: target)
+            blit.endEncoding()
+            return target
+        }
+        guard let photo = picture(0, side: 2_048, meters: ParkPhotos.sideMeters),
+              let terrain = picture(1, side: 1_024, meters: ParkPhotos.sideMeters),
+              let around = picture(2, side: 1_024, meters: ParkPhotos.wideMeters) else { return nil }
+        commands.commit()
+        return ParkGround(photo: photo, terrain: terrain, around: around)
+    }
+
     /// Nil when the GPU refused, such as in the background.
     func image(_ ground: ParkGround, uniforms: [SIMD4<Float>], width: Int, height: Int) async -> CGImage? {
         let bytesPerRow = width * 4
         guard width > 0, height > 0,
-              let sharp = canvas(.rgba16Float, width: width, height: height),
+              let sharp = canvas(.rgba16Float, width: width, height: height, mipmapped: true),
               let target = canvas(.rgba8Unorm, width: width, height: height),
               let output = device.makeBuffer(length: bytesPerRow * height, options: .storageModeShared),
               let commands = queue.makeCommandBuffer() else { return nil }
@@ -91,10 +114,10 @@ nonisolated final class ParkRenderer: @unchecked Sendable {
         )
     }
 
-    /// Something to draw on; the 16 bit one is read again out of focus, so it has smaller copies.
-    private func canvas(_ format: MTLPixelFormat, width: Int, height: Int) -> MTLTexture? {
+    /// Something to draw on, with room for smaller copies when it is read again.
+    private func canvas(_ format: MTLPixelFormat, width: Int, height: Int, mipmapped: Bool = false) -> MTLTexture? {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: format, width: width, height: height, mipmapped: format == .rgba16Float
+            pixelFormat: format, width: width, height: height, mipmapped: mipmapped
         )
         descriptor.usage = [.renderTarget, .shaderRead]
         descriptor.storageMode = .private

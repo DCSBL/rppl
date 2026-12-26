@@ -125,7 +125,7 @@ struct ParkFrame {
     let camera: ParkCamera
     let tilt: SIMD2<Double>
     let time: Double
-    /// Nil without a photo; lap and towers then stand on the plain colour.
+    /// Nil without a GPU; lap and towers then stand on the plain colour.
     var image: CGImage?
 
     /// Without a time: the moment a still shows, another one for every session.

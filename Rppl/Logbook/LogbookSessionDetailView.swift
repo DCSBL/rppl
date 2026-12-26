@@ -123,7 +123,8 @@ struct LogbookSessionDetailView: View {
 
     /// The weather of the park behind the whole screen (debug); nil without stored weather or a place.
     private var skyScene: SkyScene? {
-        guard parkSceneEnabled, loadPhase == .ready, let manifest, ParkPhotos.covers(matchedPark) else { return nil }
+        guard parkSceneEnabled, loadPhase == .ready, let manifest,
+              matchedPark != nil || ActivityCodes.isCableSport(manifest.activityCode) else { return nil }
         return SkyScene(manifest: manifest, endedAt: sessionStats?.endedAt, place: place)
     }
 
@@ -584,7 +585,7 @@ struct LogbookSessionDetailView: View {
                     AppleWeatherAttribution(info: weatherAttribution.info)
                         .task { await weatherAttribution.loadIfNeeded() }
                 }
-                if skyScene != nil, let license = ParkPhotos.license {
+                if skyScene != nil, ParkPhotos.covers(matchedPark), let license = ParkPhotos.license {
                     Link("Aerial photo, edited: \(ParkPhotos.credit)", destination: license)
                         .font(.caption2)
                         .foregroundStyle(.white)
