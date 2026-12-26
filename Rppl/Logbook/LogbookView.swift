@@ -693,6 +693,8 @@ private struct SessionCard: View {
             }
         }
         .clipShape(shape)
+        // The open part has no content of its own to tap.
+        .contentShape(shape)
         .overlay {
             shape.strokeBorder(Color.rpplAccent, lineWidth: 3)
                 .opacity(isSelected || isHighlighted ? 1 : 0)
