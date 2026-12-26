@@ -10,6 +10,7 @@ extension EnvironmentValues {
 /// Header text stands above the horizon; the painting darkens itself where text goes.
 struct PaintedSky: View {
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let scene: SkyScene
     /// Bottom of the header text, from the top of this view.
@@ -34,17 +35,22 @@ struct PaintedSky: View {
                 height: proxy.size.height.rounded(),
                 horizon: horizon.rounded(),
                 headerBottom: headerBottom.rounded(),
-                footerTop: (horizon + waterHeight).rounded(),
-                textContrast: contrast == .increased ? 7 : 4.6
+                footerTop: (horizon + waterHeight).rounded()
             ))
-            let shown = SkyPictures.shared.cached(request) ?? picture
+            let shown = isPlain ? nil : SkyPictures.shared.cached(request) ?? picture
             ZStack(alignment: .topLeading) {
-                if let shown {
+                if isPlain {
+                    colors.last
+                } else if let shown {
                     Image(decorative: shown.image, scale: 1)
                         .resizable()
                         .transition(.opacity)
+                } else {
+                    placeholder
+                }
+                if isPlain || shown != nil {
                     if let lap, !dynamicTypeSize.hidesDecoration {
-                        AverageLapLine(points: lap.onWater, tone: shown.lineTone)
+                        AverageLapLine(points: lap.onWater, tone: shown?.lineTone ?? .light)
                             .frame(
                                 width: min(proxy.size.width * 0.82, waterHeight * 4.2),
                                 height: waterHeight * 0.65
@@ -53,12 +59,10 @@ struct PaintedSky: View {
                             .offset(y: horizon + waterHeight * 0.2)
                             .transition(.opacity)
                     }
-                } else {
-                    placeholder
                 }
             }
-            .task(id: request) {
-                guard request.layout.width > 0, request.layout.height > 0 else { return }
+            .task(id: isPlain ? nil : request) {
+                guard !isPlain, request.layout.width > 0, request.layout.height > 0 else { return }
                 let painted = await SkyPictures.shared.picture(request)
                 guard !Task.isCancelled, let painted else { return }
                 withRpplAnimation(.easeOut(duration: 0.3)) { picture = painted }
@@ -67,9 +71,16 @@ struct PaintedSky: View {
         .accessibilityHidden(true)
     }
 
+    /// One dark colour instead of the painting, for whoever asked for less behind text. The lap stays.
+    private var isPlain: Bool { reduceTransparency || contrast == .increased }
+
+    private var colors: [Color] {
+        SkyPainter.gradient(scene).map { Color(red: $0.x, green: $0.y, blue: $0.z) }
+    }
+
     private var placeholder: some View {
         LinearGradient(
-            colors: SkyPainter.gradient(scene).map { Color(red: $0.x, green: $0.y, blue: $0.z) },
+            colors: colors,
             startPoint: .top,
             endPoint: .bottom
         )
@@ -97,7 +108,7 @@ private struct AverageLapLine: View {
         switch tone {
         case .light: Color(red: 1, green: 0.984, blue: 0.925)
         case .warm: Color(red: 1, green: 0.89, blue: 0.702)
-        case .dark: Color(red: 0.016, green: 0.345, blue: 0.463)
+        case .dark: Color(red: 0.008, green: 0.227, blue: 0.322)
         }
     }
 }
@@ -198,8 +209,9 @@ extension SkyScene {
 }
 
 /// A scrolling screen in front of its session's painted sky. The painting stays put and blurs while content
-/// scrolls over it; the first `headerHeight` points of the content are the text above the horizon.
+/// scrolls over it (no blur with Reduce Motion); the first `headerHeight` points of the content are the text above the horizon.
 struct PaintedSkyScaffold<Content: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scrolled: CGFloat = 0
     /// Nil while loading: the backdrop shows.
     let scene: SkyScene?
@@ -219,7 +231,7 @@ struct PaintedSkyScaffold<Content: View>: View {
                         waterHeight: waterHeight,
                         lap: lap
                     )
-                    .blur(radius: 14 * progress, opaque: true)
+                    .blur(radius: reduceMotion ? 0 : 14 * progress, opaque: true)
                     // Section titles pass over the lightest part of the painting.
                     .overlay(Color.black.opacity(0.3 * progress))
                     .ignoresSafeArea()

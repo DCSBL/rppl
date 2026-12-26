@@ -50,11 +50,10 @@ struct SkyPainterTests {
         #expect(luminance(painting, x: 160, y: 37) > 0.7)
     }
 
-    @Test func moreContrastDarkensTheWholeWidth() {
-        var layout = Self.layout
-        layout.textContrast = 7
-        let painting = SkyPainter.paint(Self.scenes[0], layout: layout, scale: 1)
-        #expect(unreadableShare(painting, rows: 0..<50, columns: 0..<200) < 0.05)
+    /// The flat background for Increased Contrast and Reduce Transparency.
+    @Test(arguments: scenes) func deepWaterAloneCarriesWhiteText(_ scene: SkyScene) throws {
+        let deep = try #require(SkyPainter.gradient(scene).last)
+        #expect(1.05 / (relativeLuminance(SIMD3<Float>(deep * 255)) + 0.05) >= 7)
     }
 
     @Test func lineStandsOutFromTheWater() {

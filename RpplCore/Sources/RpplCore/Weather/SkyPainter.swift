@@ -10,16 +10,13 @@ public struct SkyLayout: Hashable, Sendable {
     /// darkened there just enough to read it.
     public var headerBottom: Double
     public var footerTop: Double
-    /// Contrast white text gets on the painting.
-    public var textContrast: Double
 
-    public init(width: Double, height: Double, horizon: Double, headerBottom: Double, footerTop: Double, textContrast: Double = 4.6) {
+    public init(width: Double, height: Double, horizon: Double, headerBottom: Double, footerTop: Double) {
         self.width = width
         self.height = height
         self.horizon = horizon
         self.headerBottom = headerBottom
         self.footerTop = footerTop
-        self.textContrast = textContrast
     }
 }
 
@@ -67,7 +64,8 @@ public struct SkyPainter: Sendable {
         SkyPainter(scene, layout: layout, scale: scale).paint()
     }
 
-    /// Four colours from the top of the sky to the near water, to show until the painting is ready.
+    /// Four colours from the top of the sky to the near water, to show until the painting is ready. The last one is
+    /// dark enough to stand behind white text on its own (7:1).
     public static func gradient(_ scene: SkyScene) -> [SIMD3<Double>] {
         let palette = SkyPainter(scene, layout: SkyLayout(width: 1, height: 2, horizon: 1, headerBottom: 0, footerTop: 2), scale: 1).palette
         return [palette.zenith, palette.middle, palette.horizon, palette.deep].map { SIMD3<Double>($0) / 255 }
@@ -115,8 +113,10 @@ public struct SkyPainter: Sendable {
     private func lineTone(_ canvas: Canvas) -> SkyPainting.LineTone {
         let bottom = min(height, max(rowsAbove(layout.footerTop), Int(horizon) + 1))
         let water = canvas.samples(rows: Int(horizon)..<bottom, columns: 0..<width)
-        if let middle = water.dropFirst(water.count / 2).first, relativeLuminance(middle) > 0.3 { return .dark }
-        return lowSun > 0.4 && overcast < 0.5 ? .warm : .light
+        // Limits that keep each line at 3:1 or more against the water.
+        let brightness = water.dropFirst(water.count / 2).first.map(relativeLuminance) ?? 0
+        if brightness > 0.27 { return .dark }
+        return lowSun > 0.4 && overcast < 0.5 && brightness < 0.2 ? .warm : .light
     }
 
     private func rowsAbove(_ points: Double) -> Int {
@@ -287,11 +287,10 @@ extension SkyPainter {
 
     private func darkenBehindText(_ canvas: inout Canvas) {
         let headerRows = rowsAbove(layout.headerBottom), footerRow = rowsAbove(layout.footerTop)
-        // Keep the sun bright, except when the sky has none to keep or when more contrast was asked for.
-        let isFullWidth = layout.textContrast > 5
-        let trailing = isFullWidth ? 1 : mix(0.15, 1, max(overcast, fog, scene.snow > 0.1 ? 1 : 0))
+        // Keep the sun bright, except when the sky has none to keep.
+        let trailing = mix(0.15, 1, max(overcast, fog, scene.snow > 0.1 ? 1 : 0))
         if headerRows > 0 {
-            let opacity = inkOpacity(canvas.samples(rows: 0..<headerRows, columns: 0..<(isFullWidth ? width : max(1, width * 6 / 10))))
+            let opacity = inkOpacity(canvas.samples(rows: 0..<headerRows, columns: 0..<max(1, width * 6 / 10)))
             let bottom = Float(headerRows)
             canvas.cover(Self.ink) { x, y in
                 let side = mix(1, trailing, smoothstep(0.6, 1, x / Float(width)))
@@ -310,7 +309,7 @@ extension SkyPainter {
     private func inkOpacity(_ darkToBright: [RGB]) -> Float {
         guard !darkToBright.isEmpty else { return 0 }
         let bright = darkToBright[(darkToBright.count - 1) * 97 / 100]
-        let limit = 1.05 / Float(layout.textContrast) - 0.05
+        let limit: Float = 1.05 / 4.6 - 0.05
         return stride(from: Float(0), to: 0.95, by: 0.01).first { relativeLuminance(mix(bright, Self.ink, $0)) <= limit } ?? 0.95
     }
 }
