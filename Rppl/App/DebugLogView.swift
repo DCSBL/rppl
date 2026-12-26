@@ -11,6 +11,7 @@ struct DebugLogView: View {
     @State private var showMail = false
     @AppStorage(AppSettingsKey.debugSetCharts) private var setChartsEnabled = false
     @AppStorage(AppSettingsKey.debugSetFlags) private var setFlagsEnabled = false
+    @AppStorage(AppSettingsKey.debugPaintedSky) private var paintedSkyEnabled = false
     @AppStorage(AppSettingsKey.debugParkNoCableGeoFilter) private var noCableGeoFilterEnabled = false
     @AppStorage(AppSettingsKey.debugParkImport) private var parkImportEnabled = false
 
@@ -28,6 +29,13 @@ struct DebugLogView: View {
                     .tint(Color.rpplAccent)
             } footer: {
                 Text("Show and edit set flags in the logbook. Saved flags are kept when this is off.")
+            }
+
+            Section {
+                Toggle("Painted sky", isOn: $paintedSkyEnabled)
+                    .tint(Color.rpplAccent)
+            } footer: {
+                Text("Paints the weather and the average lap of a session behind its logbook card and details. Looks up the clouds of older sessions once.")
             }
 
             Section {

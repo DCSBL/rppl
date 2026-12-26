@@ -100,7 +100,7 @@ enum UITestFixtures {
         package.manifest.activityCode = ActivityCodes.wakeboard
         package.manifest.parkId = "project7-rotterdam"
         package.manifest.parkIdSource = SessionParkSource.auto
-        package.manifest.weather = SessionWeather(temperatureCelsius: airCelsius, humidityPercent: 58, windSpeedKmh: 14, windDirectionDegrees: 250)
+        package.manifest.weather = SessionWeather(temperatureCelsius: airCelsius, humidityPercent: 58, windSpeedKmh: 14, windDirectionDegrees: 250, cloudCoverPercent: 35)
         package.manifest.waterTemperatureEstimate = ParkWaterTemperature(
             celsius: waterCelsius, observedAt: package.manifest.startedAt, stationName: "Mock", providerName: "Mock"
         )
@@ -137,7 +137,7 @@ enum UITestFixtures {
                 testerId: "ui-test", appVersion: "1.0", buildNumber: "1", watchModel: "none",
                 systemVersion: "26.0", startedAt: start, endedAt: start.addingTimeInterval(Double(item.minutes) * 60),
                 transferState: .acknowledged, activityCode: ActivityCodes.wakeboard,
-                weather: SessionWeather(temperatureCelsius: item.airCelsius, humidityPercent: 60),
+                weather: SessionWeather(temperatureCelsius: item.airCelsius, humidityPercent: 60, cloudCoverPercent: 60),
                 waterTemperatureEstimate: ParkWaterTemperature(
                     celsius: item.waterCelsius, observedAt: start, stationName: "Mock", providerName: "Mock"
                 ),

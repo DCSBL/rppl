@@ -5,6 +5,7 @@ import RpplCore
 /// At accessibility text sizes the unit moves under the number: one line shrunk to 60 % is unreadable there.
 struct MetricValue: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isOnPaintedSky) private var isOnPaintedSky
     enum Size {
         case hero
         case large
@@ -53,25 +54,28 @@ struct MetricValue: View {
             if dynamicTypeSize.isAccessibilitySize {
                 Text(parts.value)
                     .font(valueFont)
-                    .foregroundStyle(Color.rpplText)
+                    .foregroundStyle(valueColor)
                 if let unit = parts.unit {
                     Text(unit)
                         .font(size.unitFont)
-                        .foregroundStyle(RpplDesign.secondaryText)
+                        .foregroundStyle(unitColor)
                 }
             } else {
                 Text(attributed)
-                    .foregroundStyle(Color.rpplText)
+                    .foregroundStyle(valueColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
             }
             if let caption {
                 Text(caption)
                     .font(.caption2)
-                    .foregroundStyle(RpplDesign.secondaryText)
+                    .foregroundStyle(unitColor)
             }
         }
     }
+
+    private var valueColor: Color { isOnPaintedSky ? .white : Color.rpplText }
+    private var unitColor: Color { isOnPaintedSky ? .white : RpplDesign.secondaryText }
 
     /// `.total` stops growing at 56 pt, where `.title2` ends at the largest accessibility size.
     private var valueFont: Font {
@@ -84,7 +88,7 @@ struct MetricValue: View {
         guard let unit = parts.unit else { return value }
         var suffix = AttributedString("\u{00A0}" + unit)
         suffix.font = size.unitFont
-        suffix.foregroundColor = RpplDesign.secondaryText
+        suffix.foregroundColor = unitColor
         return value + suffix
     }
 }
@@ -189,6 +193,7 @@ struct TimelineBar: View {
 /// accessibility text sizes, where a value such as `NW · 12 km/h` is wider than a tile and wraps instead.
 struct StatChip: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isOnPaintedSky) private var isOnPaintedSky
     let metric: MetricKind
     let value: String
     var caption: LocalizedStringKey?
@@ -198,19 +203,19 @@ struct StatChip: View {
             HStack(spacing: 4) {
                 MetricIcon(metric: metric)
                     .imageScale(.small)
-                    .foregroundStyle(metric.tint)
+                    .foregroundStyle(isOnPaintedSky ? .white : metric.tint)
                     .accessibilityHidden(true)
                 Text(value)
                     .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
-                    .foregroundStyle(Color.rpplText)
+                    .foregroundStyle(isOnPaintedSky ? .white : Color.rpplText)
                     .lineLimit(wraps ? nil : 1)
                     .minimumScaleFactor(wraps ? 1 : 0.75)
             }
             if let caption {
                 Text(caption)
                     .font(.caption2)
-                    .foregroundStyle(RpplDesign.secondaryText)
+                    .foregroundStyle(isOnPaintedSky ? .white : RpplDesign.secondaryText)
             }
         }
         .fixedSize(horizontal: !wraps, vertical: false)
