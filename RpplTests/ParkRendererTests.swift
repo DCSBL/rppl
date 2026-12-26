@@ -22,7 +22,8 @@ struct ParkRendererTests {
         }
         return ParkGround(
             photo: try #require(renderer.texture(photo, side: Self.side)),
-            terrain: try #require(renderer.texture(terrain, side: Self.side))
+            terrain: try #require(renderer.texture(terrain, side: Self.side)),
+            around: try #require(renderer.texture(photo, side: Self.side))
         )
     }
 

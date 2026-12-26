@@ -22,6 +22,8 @@ struct ParkSceneView: View {
     let headerBottom: CGFloat
     /// Height of the open part between the header and the content below it.
     let parkHeight: CGFloat
+    /// Room at the sides that buttons and clock take.
+    var insets = EdgeInsets()
     /// Weather that moves for a moment, and a view that follows the tilt of the phone.
     var isLive = false
 
@@ -34,7 +36,10 @@ struct ParkSceneView: View {
             let request = park.map {
                 ParkFrameRequest(
                     park: $0, sky: sky, size: SIMD2(proxy.size.width.rounded(), proxy.size.height.rounded()),
-                    zones: ParkTextZones(headerBottom: headerBottom.rounded(), footerTop: (headerBottom + parkHeight).rounded())
+                    zones: ParkTextZones(
+                        headerBottom: headerBottom.rounded(), footerTop: (headerBottom + parkHeight).rounded(),
+                        leading: insets.leading.rounded(), trailing: insets.trailing.rounded()
+                    )
                 )
             }
             let shown = frame ?? request.flatMap(ParkFrames.shared.cached)
@@ -174,7 +179,8 @@ final class ParkFrames {
             ground,
             uniforms: ParkUniforms.values(
                 camera: frame.camera, sky: request.sky, zones: request.zones,
-                pixelsPerPoint: pixelsPerPoint, time: frame.time, photoMeters: ParkPhotos.sideMeters
+                pixelsPerPoint: pixelsPerPoint, time: frame.time, photoMeters: ParkPhotos.sideMeters,
+                wideMeters: ParkPhotos.wideMeters
             ),
             width: Int(request.size.x * pixelsPerPoint),
             height: Int(request.size.y * pixelsPerPoint)
@@ -271,11 +277,13 @@ struct ParkSceneScaffold<Content: View>: View {
                         sky: sky,
                         headerBottom: proxy.safeAreaInsets.top + headerHeight,
                         parkHeight: parkHeight,
+                        insets: proxy.safeAreaInsets,
                         isLive: progress < 0.5
                     )
-                    .blur(radius: reduceMotion ? 0 : 14 * progress, opaque: true)
-                    // Section titles pass over the lightest part of the park.
-                    .overlay(Color.black.opacity(0.3 * progress))
+                    // Not further: the colours of the park have to shine through the tiles.
+                    .blur(radius: reduceMotion ? 0 : 8 * progress, opaque: true)
+                    // Section titles and tiles pass over the lightest part of the park.
+                    .overlay(Color.black.opacity(0.35 * progress))
                     .ignoresSafeArea()
                 }
                 content
@@ -291,26 +299,17 @@ struct ParkSceneScaffold<Content: View>: View {
     }
 }
 
-/// The navigation bar over a park scene: white status bar and, once the big title scrolled away, the place.
+/// The navigation bar over a park scene: white clock and title, and glass once the big title scrolled away.
 struct ParkSceneBar: ViewModifier {
-    /// Nil while there is no scene: the bar stays as it is.
-    let title: String?
+    /// False while there is no scene: the bar stays as it is.
+    let isOnPark: Bool
     let isTitleShown: Bool
 
     func body(content: Content) -> some View {
         content
-            .toolbarColorScheme(title == nil ? nil : .dark, for: .navigationBar)
-            .toolbar {
-                if let title {
-                    ToolbarItem(placement: .principal) {
-                        Text(title)
-                            .font(.headline)
-                            .foregroundStyle(.white)
-                            .opacity(isTitleShown ? 1 : 0)
-                            .rpplAnimation(.easeOut(duration: 0.2), value: isTitleShown)
-                            .accessibilityHidden(!isTitleShown)
-                    }
-                }
-            }
+            // Without a visible background the system ignores the colour scheme, and the clock stays black.
+            .toolbarBackgroundVisibility(isOnPark ? .visible : .automatic, for: .navigationBar)
+            .toolbarBackground(isTitleShown ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(.clear), for: .navigationBar)
+            .toolbarColorScheme(isOnPark ? .dark : nil, for: .navigationBar)
     }
 }

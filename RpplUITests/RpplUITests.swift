@@ -78,6 +78,44 @@ final class RpplUITests: XCTestCase {
         assertSessionDetailTitleClearOfBarButtons(tapAt: CGVector(dx: 0.5, dy: 0.5))
         XCTAssertTrue(app.descendants(matching: .any)["Session map"].firstMatch.exists)
         attachScreenshot(named: "park-scene-detail", of: app)
+        XCTAssertTrue(waitForPark(), "no park behind the first session")
+        // The next session finds everything still in memory, which once left it on a plain colour.
+        app.navigationBars.buttons.firstMatch.tap()
+        assertSessionDetailTitleClearOfBarButtons(tapAt: CGVector(dx: 0.5, dy: 0.5))
+        XCTAssertTrue(waitForPark(), "no park behind the second session")
+    }
+
+    /// Whether the open part above the first tile shows a photo: many colours instead of one.
+    @MainActor
+    private func waitForPark() -> Bool {
+        // At the largest text sizes there is hardly any park to see.
+        guard UIApplication.shared.preferredContentSizeCategory < .accessibilityMedium else { return true }
+        for _ in 0..<10 {
+            if Self.colorCount(app.screenshot().image, from: 0.42, to: 0.48) > 24 { return true }
+            sleep(1)
+        }
+        return false
+    }
+
+    /// Different colours (16 steps a channel) in a band of the picture, given as shares of its height.
+    private static func colorCount(_ image: UIImage, from top: CGFloat, to bottom: CGFloat) -> Int {
+        let side = 64
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        pixels.withUnsafeMutableBytes { bytes in
+            guard let context = CGContext(
+                data: bytes.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+            ), let picture = image.cgImage else { return }
+            let band = CGRect(
+                x: 0, y: CGFloat(picture.height) * top, width: CGFloat(picture.width), height: CGFloat(picture.height) * (bottom - top)
+            )
+            guard let part = picture.cropping(to: band) else { return }
+            context.draw(part, in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        let colors = stride(from: 0, to: pixels.count, by: 4).map { index -> [UInt8] in
+            pixels[index..<index + 3].map { $0 / 16 }
+        }
+        return Set(colors).count
     }
 
     @MainActor

@@ -18,6 +18,6 @@ struct ParkPhotosTests {
         let park = try #require(ParkCatalog.loadBundled().first { $0.id == "project7-rotterdam" })
         let scene = ParkScene(place: park.location, cables: park.cables ?? [], photos: ParkPhotos.centers)
         let ground = try #require(await ParkPhotos.shared.ground(for: scene))
-        #expect(ground.photo.width == 2_048 && ground.terrain.width == 1_024)
+        #expect(ground.photo.width == 2_048 && ground.terrain.width == 1_024 && ground.around.width == 1_024)
     }
 }
