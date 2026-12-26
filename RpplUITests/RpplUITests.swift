@@ -74,47 +74,18 @@ final class RpplUITests: XCTestCase {
     func testParkSceneCardOpensDetail() {
         app.terminate()
         launch(parkScene: true)
-        // TEMP: which taps open the session, with pictures in the log. Removed before merge.
-        continueAfterFailure = true
-        let row = card("Project 7 Cablepark, Wakeboard")
-        let opened = app.descendants(matching: .any)["session-title"].firstMatch
-        for (index, spot) in [(0.85, 0.8), (0.85, 0.8), (0.5, 0.5), (0.3, 0.1), (0.5, 0.95)].enumerated() {
-            XCTAssertTrue(app.scrollToElement(row))
-            if index == 1 { sleep(8) }
-            let frame = row.frame
-            dump(20 + index * 2)
-            row.coordinate(withNormalizedOffset: CGVector(dx: spot.0, dy: spot.1)).tap()
-            let isOpen = opened.waitForExistence(timeout: 6)
-            XCTFail("TAPINFO \(index) \(spot) frame \(frame) open \(isOpen) bars \(app.navigationBars.allElementsBoundByIndex.map(\.identifier))")
-            dump(21 + index * 2)
-            if isOpen { app.navigationBars.buttons.firstMatch.tap(); sleep(2) }
-        }
-        assertSessionDetailTitleClearOfBarButtons()
+        // In the open park: lower down are the badges, which explain themselves when tapped.
+        assertSessionDetailTitleClearOfBarButtons(tapAt: CGVector(dx: 0.5, dy: 0.5))
         XCTAssertTrue(app.descendants(matching: .any)["Session map"].firstMatch.exists)
         attachScreenshot(named: "park-scene-detail", of: app)
     }
 
     @MainActor
-    private func dump(_ index: Int) {
-        let shot = app.screenshot().image
-        let size = CGSize(width: 480, height: 480 * shot.size.height / shot.size.width)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        let small = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.6) { _ in
-            shot.draw(in: CGRect(origin: .zero, size: size))
-        }
-        let text = Array(small.base64EncodedString())
-        for (part, start) in stride(from: 0, to: text.count, by: 3000).enumerated() {
-            XCTFail("PARKDUMP \(index) \(part) \(String(text[start..<min(text.count, start + 3000)]))")
-        }
-    }
-
-    @MainActor
-    private func assertSessionDetailTitleClearOfBarButtons() {
+    private func assertSessionDetailTitleClearOfBarButtons(tapAt spot: CGVector = CGVector(dx: 0.85, dy: 0.8)) {
         let project7 = card("Project 7 Cablepark, Wakeboard")
         XCTAssertTrue(app.scrollToElement(project7))
-        // Low on the card's right: the middle may hold a link (as in RpplSplitNavigationTests).
-        project7.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.8)).tap()
+        // By default low on the card's right: the middle may hold a link (as in RpplSplitNavigationTests).
+        project7.coordinate(withNormalizedOffset: spot).tap()
         let title = app.descendants(matching: .any)["session-title"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 20))
         let bar = app.navigationBars.firstMatch

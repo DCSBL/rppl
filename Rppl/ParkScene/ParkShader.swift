@@ -162,9 +162,11 @@ nonisolated enum ParkShader {
 
         // White text needs 4.5:1 above and below the park: there luminance bends toward 0.17 and never reaches it.
         color = min(color, float3(1.0));
-        // From there the limit rises over half the park, so the open part has no edges.
+        // From there the limit rises over half the park, so the open part has no edges. At the
+        // largest text sizes the open part is a mere strip, which would glow.
         float middle = (footerTop - headerBottom) * 0.5;
-        float open = smoothstep(0.0, middle, screen.y - headerBottom) * smoothstep(0.0, middle, footerTop - screen.y);
+        float open = smoothstep(0.0, middle, screen.y - headerBottom) * smoothstep(0.0, middle, footerTop - screen.y)
+            * smoothstep(20.0, 70.0, middle);
         color /= 1.0 + luminance(color) / (0.17 * pow(14.0, open));
         // sRGB, with a little noise against banding.
         float3 coded = mix(1.055 * pow(max(color, float3(0.0)), float3(1.0 / 2.4)) - 0.055, color * 12.92, step(color, float3(0.0031308)));
