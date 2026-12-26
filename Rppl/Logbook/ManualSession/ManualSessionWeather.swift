@@ -26,7 +26,9 @@ enum ManualSessionWeather {
                     humidityPercent: hour.humidity * 100,
                     windSpeedKmh: hour.wind.speed.converted(to: .kilometersPerHour).value,
                     windDirectionDegrees: hour.wind.direction.converted(to: .degrees).value,
-                    precipitationMmPerHour: hour.precipitationAmount.converted(to: .millimeters).value
+                    precipitationMmPerHour: hour.precipitationAmount.converted(to: .millimeters).value,
+                    cloudCoverPercent: hour.cloudCover * 100,
+                    conditionCode: hour.condition.rawValue
                 )
             }
         } catch {

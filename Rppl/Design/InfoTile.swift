@@ -99,10 +99,12 @@ struct InfoTileGrid<Content: View>: View {
 private struct TileChrome: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.isOnPaintedSky) private var isOnPaintedSky
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: RpplDesign.tileCornerRadius, style: .continuous)
         content
+            .environment(\.isOnPaintedSky, false)
             .padding(RpplDesign.tilePadding)
             .background {
                 if reduceTransparency {
@@ -110,7 +112,7 @@ private struct TileChrome: ViewModifier {
                 } else {
                     ZStack {
                         shape.fill(.ultraThinMaterial)
-                        shape.fill(Color.rpplCard.opacity(RpplDesign.tileTintOpacity))
+                        shape.fill(Color.rpplCard.opacity(isOnPaintedSky ? 0.9 : RpplDesign.tileTintOpacity))
                     }
                 }
             }

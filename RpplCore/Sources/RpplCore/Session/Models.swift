@@ -114,7 +114,7 @@ public struct SessionManifest: Codable, Equatable, Sendable {
 }
 
 /// Current weather captured once per session (Watch, via WeatherKit). Wind + precipitation are
-/// nil for sessions recorded before those fields existed.
+/// nil for sessions recorded before those fields existed, and so are cloud cover + condition.
 public struct SessionWeather: Codable, Equatable, Sendable {
     public var temperatureCelsius: Double
     /// Relative humidity, 0–100.
@@ -123,19 +123,27 @@ public struct SessionWeather: Codable, Equatable, Sendable {
     /// Meteorological "wind from" bearing, degrees clockwise from true north.
     public var windDirectionDegrees: Double?
     public var precipitationMmPerHour: Double?
+    /// Share of the sky covered by cloud, 0–100.
+    public var cloudCoverPercent: Double?
+    /// WeatherKit's condition (`partlyCloudy`, `foggy`, …). Opaque: unknown values round-trip.
+    public var conditionCode: String?
 
     public init(
         temperatureCelsius: Double,
         humidityPercent: Double,
         windSpeedKmh: Double? = nil,
         windDirectionDegrees: Double? = nil,
-        precipitationMmPerHour: Double? = nil
+        precipitationMmPerHour: Double? = nil,
+        cloudCoverPercent: Double? = nil,
+        conditionCode: String? = nil
     ) {
         self.temperatureCelsius = temperatureCelsius
         self.humidityPercent = humidityPercent
         self.windSpeedKmh = windSpeedKmh
         self.windDirectionDegrees = windDirectionDegrees
         self.precipitationMmPerHour = precipitationMmPerHour
+        self.cloudCoverPercent = cloudCoverPercent
+        self.conditionCode = conditionCode
     }
 }
 

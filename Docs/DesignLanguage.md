@@ -30,6 +30,7 @@ Code lives in `Rppl/Design/`. `DesignGallery.swift` has previews for light, dark
 | `StatChip` | Symbol + value (+ caption) in compact rows, like session cards. |
 | Swift Charts | Series over time or per set. Always with an accessibility chart descriptor. |
 | `ImmersiveMapScaffold` | A full-bleed map behind a scrolling screen (session detail). The map keeps a fixed height per window and text tier; the scroll content starts below it with a spacer (the tap target for the full-screen map) and slides over it. Buttons stay in the navigation bar and text never overlays the map, so nothing overlaps. The park detail is meant to reuse it. |
+| `PaintedSky` / `PaintedSkyScaffold` | Debug toggle "Painted sky". The sky and water of one session behind its logbook card or its whole detail: sun height and side from time and place, clouds, rain, snow, fog, thunder and wind from the stored weather, the average lap (`AverageLap`) flat on the water. Painted by `SkyPainter` in Core, still and always the same for the same session. Nothing that was not measured: no weather or no place means the normal card, no shore or buildings are made up. White text stands on it directly; the painter darkens itself behind text to 4.5:1 (7:1 with Increased Contrast). Set `\.isOnPaintedSky` so chips and numbers turn white; tiles on it are 90 % opaque and switch it off inside. |
 
 ### Tile anatomy
 

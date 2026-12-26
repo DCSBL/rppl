@@ -61,6 +61,11 @@ struct LogbookSessionDetailView: View {
     @AppStorage(AppSettingsKey.didUnderstandExport) private var didUnderstandExport = false
     @AppStorage(AppSettingsKey.debugSetCharts) private var setChartsEnabled = false
     @AppStorage(AppSettingsKey.debugSetFlags) private var flagsEnabled = false
+    @AppStorage(AppSettingsKey.debugPaintedSky) private var paintedSkyEnabled = false
+    /// Height of the text in the painted sky; 0 until it is laid out.
+    @State private var skyHeaderHeight: CGFloat = 0
+    @State private var isTitleScrolledAway = false
+    @State private var averageLap: AverageLap?
     /// Peak g around each set end, by set index (needs the motion stream).
     @State private var setImpacts: [Int: Double] = [:]
     /// Walking and swimming: built from GPS when the sidecar predates the swum distance.
@@ -115,6 +120,16 @@ struct LogbookSessionDetailView: View {
 
     /// A session with a map of its own: a manual one has none and keeps the card layout.
     private var showsImmersiveMap: Bool { !isManual }
+
+    /// The painted weather behind the whole screen (debug); nil without stored weather or a place.
+    private var skyScene: SkyScene? {
+        guard paintedSkyEnabled, loadPhase == .ready, let manifest else { return nil }
+        let center = mapFrame.map { ParkCoordinate(lat: $0.centerLatitude, lon: $0.centerLongitude) }
+        return SkyScene(manifest: manifest, endedAt: sessionStats?.endedAt, place: center ?? matchedPark?.location)
+    }
+
+    /// Typed-in sessions have no lap to leave room for.
+    private var skyWaterHeight: CGFloat { isManual || dynamicTypeSize.hidesDecoration ? 40 : 150 }
 
     var body: some View {
         detailContainer
@@ -217,7 +232,18 @@ struct LogbookSessionDetailView: View {
 
     @ViewBuilder
     private var detailContainer: some View {
-        if showsImmersiveMap {
+        let skyScene = skyScene
+        // Also while loading, so the scroll view is not rebuilt once the session is there.
+        if skyScene != nil || (paintedSkyEnabled && loadPhase == .loading) {
+            PaintedSkyScaffold(
+                scene: skyScene, headerHeight: skyHeaderHeight, waterHeight: skyWaterHeight, lap: averageLap
+            ) {
+                detailScroll(metrics: nil, isPainted: skyScene != nil)
+                    .environment(\.isOnPaintedSky, skyScene != nil)
+                    .modifier(PaintedSkyBar(title: skyScene == nil ? nil : placeTitle, isTitleShown: isTitleScrolledAway))
+            }
+            .task(id: allLocations.count) { await loadAverageLap() }
+        } else if showsImmersiveMap {
             ImmersiveMapScaffold { metrics in
                 immersiveMapContent(metrics)
             } content: { metrics in
@@ -228,7 +254,7 @@ struct LogbookSessionDetailView: View {
         }
     }
 
-    private func detailScroll(metrics: ImmersiveMapMetrics?) -> some View {
+    private func detailScroll(metrics: ImmersiveMapMetrics?, isPainted: Bool = false) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 switch loadPhase {
@@ -243,7 +269,10 @@ struct LogbookSessionDetailView: View {
                     )
                     .frame(minHeight: 240)
                 case .ready:
-                    if let metrics {
+                    if isPainted {
+                        paintedSkyHeader
+                        if isManual { parkFallbackMap } else { sessionMap }
+                    } else if let metrics {
                         immersiveMapSpacer(metrics)
                         immersiveTitleBlock
                     } else if isManual {
@@ -265,7 +294,7 @@ struct LogbookSessionDetailView: View {
         // UI tests find the open session by its park (RpplSplitNavigationTests).
         .accessibilityIdentifier("session-detail-\(manifest?.parkId ?? "loading")")
         // The date is in the title block under the map; a bar title over the map would sit on it.
-        .navigationTitle(showsImmersiveMap && loadPhase == .ready ? "" : navigationTitle)
+        .navigationTitle((showsImmersiveMap || isPainted) && loadPhase == .ready ? "" : navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .tint(Color.rpplAccent)
         .onAppear { startLoadIfNeeded() }
@@ -445,25 +474,68 @@ struct LogbookSessionDetailView: View {
         }
     }
 
+    private var placeTitle: String {
+        cityName ?? matchedPark?.compactName ?? ActivityCodes.localizedTitle(for: manifest?.activityCode)
+    }
+
+    /// The title block in the sky, then the open water the average lap lies on.
+    private var paintedSkyHeader: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                if isManual { ManualBadge() }
+                immersiveTitleBlock
+            }
+            .padding(.top, 8)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { skyHeaderHeight = $0 }
+            .onGeometryChange(for: Bool.self) { proxy in
+                // The place has left the top of the screen, whatever the text size.
+                proxy.frame(in: .scrollView).minY < -proxy.size.height * 0.4
+            } action: { isTitleScrolledAway = $0 }
+            // The stack's own spacing follows the gap.
+            Color.clear.frame(height: PaintedSky.gap(waterHeight: skyWaterHeight) - 20)
+        }
+    }
+
+    private func loadAverageLap() async {
+        guard !isManual, !allLocations.isEmpty, let manifest, let sessionStats else { return }
+        let locations = allLocations
+        averageLap = await AverageLaps.shared.lap(sessionId: manifest.sessionId, sets: sessionStats.sets) { locations }
+    }
+
+    /// One line on the painted sky; captions stay for VoiceOver.
+    @ViewBuilder
+    private func weatherChip(_ metric: MetricKind, value: String, caption: LocalizedStringKey) -> some View {
+        if skyScene == nil {
+            StatChip(metric: metric, value: value, caption: caption)
+        } else {
+            StatChip(metric: metric, value: value)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(caption))
+                .accessibilityValue(value)
+        }
+    }
+
     /// Location, activity, sets and laps, time and weather, in normal flow right under the map.
     @ViewBuilder
     private var immersiveTitleBlock: some View {
         if let manifest, let stats = sessionStats {
+            let titleColor = skyScene == nil ? Color.rpplText : .white
+            let detailColor = skyScene == nil ? RpplDesign.secondaryText : .white
             VStack(alignment: .leading, spacing: 8) {
                 // The place leads: it is how riders tell sessions apart. Without a known place the activity is the title.
                 let activity = ActivityCodes.localizedTitle(for: manifest.activityCode)
                 if let place = cityName ?? matchedPark?.compactName {
                     Text(activity)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(RpplDesign.secondaryText)
+                        .foregroundStyle(detailColor)
                     Text(place)
                         .font(.largeTitle.bold())
-                        .foregroundStyle(Color.rpplText)
+                        .foregroundStyle(titleColor)
                         .accessibilityIdentifier("session-title")
                 } else {
                     Text(activity)
                         .font(.largeTitle.bold())
-                        .foregroundStyle(Color.rpplText)
+                        .foregroundStyle(titleColor)
                         .accessibilityIdentifier("session-title")
                 }
                 AdaptiveStack(rowAlignment: .firstTextBaseline, spacing: dynamicTypeSize.isAccessibilitySize ? 8 : 20) {
@@ -472,14 +544,14 @@ struct LogbookSessionDetailView: View {
                 }
                 Text(verbatim: "\(manifest.startedAt.formatted(date: .long, time: .omitted)), \(LogbookFormatting.sessionTimeRange(start: manifest.startedAt, end: manifest.endedAt ?? stats.endedAt))")
                     .font(.subheadline)
-                    .foregroundStyle(RpplDesign.secondaryText)
+                    .foregroundStyle(detailColor)
                 if let weather = manifest.weather {
                     FlowLayout(spacing: 16) {
-                        StatChip(metric: .air, value: TemperatureFormat.celsius(weather.temperatureCelsius), caption: "Air temperature")
-                        StatChip(metric: .humidity, value: LogbookFormatting.humidityPercent(weather.humidityPercent), caption: "Humidity")
+                        weatherChip(.air, value: TemperatureFormat.celsius(weather.temperatureCelsius), caption: "Air temperature")
+                        weatherChip(.humidity, value: LogbookFormatting.humidityPercent(weather.humidityPercent), caption: "Humidity")
                         if let windSpeedKmh = weather.windSpeedKmh, let windDirectionDegrees = weather.windDirectionDegrees {
-                            StatChip(
-                                metric: .wind,
+                            weatherChip(
+                                .wind,
                                 value: LogbookFormatting.windSummary(kmh: windSpeedKmh, directionDegrees: windDirectionDegrees),
                                 caption: "Wind"
                             )
@@ -892,7 +964,7 @@ struct LogbookSessionDetailView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Sets")
                     .font(.title3.bold())
-                    .foregroundStyle(Color.rpplText)
+                    .foregroundStyle(skyScene == nil ? Color.rpplText : .white)
                 ForEach(indexes, id: \.self) { index in
                     ManualSetCard(index: index, flags: flags(forSet: index), flagging: flagging(forSet: index))
                 }
@@ -981,12 +1053,12 @@ struct LogbookSessionDetailView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Sets")
                     .font(.title3.bold())
-                    .foregroundStyle(Color.rpplText)
+                    .foregroundStyle(skyScene == nil ? Color.rpplText : .white)
 
                 if stats.sets.isEmpty {
                     Text("No sets detected.")
                         .font(.subheadline)
-                        .foregroundStyle(Color.rpplMuted)
+                        .foregroundStyle(skyScene == nil ? Color.rpplMuted : .white)
                 } else {
                     // The set cards carry the same numbers; the chart's axis labels do not fit the largest sizes.
                     if stats.sets.count > 1, !dynamicTypeSize.hidesDecoration {

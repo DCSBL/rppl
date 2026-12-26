@@ -9,6 +9,7 @@ struct LogbookView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.requestReview) private var requestReview
     @State private var connectivity = PhoneConnectivityService.shared
+    @AppStorage(AppSettingsKey.debugPaintedSky) private var paintedSkyEnabled = false
     @State private var iCloud = PhoneICloudDriveController.shared
     /// Owned by `ContentView`, which the Statistics tab reads too; this view reloads it.
     let catalog: SessionCatalog
@@ -120,6 +121,8 @@ struct LogbookView: View {
         .onChange(of: iCloud.acceptedSessionIDs) { _, _ in
             reloadCatalog()
         }
+        // A reload also looks up the clouds of older sessions (`SessionBackfill`).
+        .onChange(of: paintedSkyEnabled) { _, _ in reloadCatalog() }
         // Back from a session (narrow) or deselected: flash its row, maybe ask for a review.
         .onChange(of: selectedSessionId) { old, new in
             guard let old, new == nil, switchingToSession == nil else { return }
@@ -288,6 +291,7 @@ struct LogbookView: View {
         let sessionId = entry.manifest.sessionId
         return SessionCard(
             entry: entry,
+            store: connectivity.store,
             isHighlighted: highlightSessionId == sessionId,
             isSelected: layout == .twoPane && selectedSessionId == sessionId,
             showsChevron: layout == .stack
@@ -575,7 +579,11 @@ extension SetHighlight {
 
 private struct SessionCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage(AppSettingsKey.debugPaintedSky) private var paintedSkyEnabled = false
+    @State private var headerHeight: CGFloat = 0
+    @State private var lap: AverageLap?
     let entry: SessionEntry
+    let store: SessionFileStore
     var isHighlighted = false
     /// Two-pane: the row whose session is open on the right.
     var isSelected = false
@@ -586,6 +594,15 @@ private struct SessionCard: View {
     }
 
     var body: some View {
+        if paintedSkyEnabled,
+           let scene = SkyScene(manifest: entry.manifest, endedAt: entry.stats?.endedAt, place: entry.center) {
+            paintedCard(scene)
+        } else {
+            tileCard
+        }
+    }
+
+    private var tileCard: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .center, spacing: 12) {
@@ -613,36 +630,9 @@ private struct SessionCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
-                if !entry.highlights.isEmpty {
-                    // At accessibility sizes every badge is a line of its own, so the card shows two and a count;
-                    // the session detail has them all.
-                    let shown = useAccessibilityLayout ? Array(entry.highlights.prefix(2)) : entry.highlights
-                    FlowLayout(spacing: 6) {
-                        ForEach(shown, id: \.rawValue) { highlight in
-                            HighlightChip(highlight)
-                        }
-                        if shown.count < entry.highlights.count {
-                            ParkChip(text: "+\(entry.highlights.count - shown.count)", tint: Color.rpplMuted)
-                        }
-                    }
-                }
-
-                if useAccessibilityLayout {
-                    // Date, time and duration each on a line: the joined line truncated at these sizes.
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(sessionMetaParts, id: \.self) { Text($0) }
-                    }
-                    .font(.footnote)
+                highlightChips
+                sessionMeta
                     .foregroundStyle(Color.rpplMuted)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    Text(sessionMetaParts.joined(separator: " · "))
-                        .font(.footnote)
-                        .foregroundStyle(Color.rpplMuted)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.85)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
 
                 Divider()
                     .overlay(Color.rpplFill)
@@ -670,11 +660,116 @@ private struct SessionCard: View {
                 .stroke(Color.rpplAccent, lineWidth: 2)
                 .opacity(isSelected ? 1 : 0)
         }
-        // One element that opens the session, as the NavigationLink row was; a selection row alone reads
-        // as loose texts to VoiceOver and to UI tests.
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .modifier(SessionRowElement(isSelected: isSelected))
         .rpplAnimation(.easeOut(duration: 0.3), value: isHighlighted)
+    }
+
+    /// The card on the session's own weather: place and time in the sky, the average lap on the water, badges and
+    /// numbers below it. Same information as `tileCard`.
+    private func paintedCard(_ scene: SkyScene) -> some View {
+        // Typed-in sessions have no lap to leave room for.
+        let waterHeight: CGFloat = isManual || dynamicTypeSize.hidesDecoration ? 40 : 100
+        let shape = RoundedRectangle(cornerRadius: RpplDesign.tileCornerRadius, style: .continuous)
+        return VStack(alignment: .leading, spacing: 0) {
+            paintedHeader
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+            Color.clear.frame(height: PaintedSky.gap(waterHeight: waterHeight))
+            VStack(alignment: .leading, spacing: 12) {
+                highlightChips
+                sessionStatsSummary
+            }
+        }
+        .foregroundStyle(.white)
+        .environment(\.isOnPaintedSky, true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(RpplDesign.tilePadding)
+        .background {
+            if headerHeight > 0 {
+                PaintedSky(
+                    scene: scene,
+                    headerBottom: RpplDesign.tilePadding + headerHeight,
+                    waterHeight: waterHeight,
+                    lap: lap
+                )
+            }
+        }
+        .clipShape(shape)
+        .overlay {
+            shape.strokeBorder(Color.rpplAccent, lineWidth: 3)
+                .opacity(isSelected || isHighlighted ? 1 : 0)
+        }
+        .modifier(SessionRowElement(isSelected: isSelected))
+        .rpplAnimation(.easeOut(duration: 0.3), value: isHighlighted)
+        .task(id: entry.id) {
+            guard !isManual, let sets = entry.stats?.sets else { return }
+            let store = store, sessionId = entry.id
+            lap = await AverageLaps.shared.lap(sessionId: sessionId, sets: sets) {
+                try store.readLocationSamples(sessionId: sessionId)
+            }
+        }
+    }
+
+    private var paintedHeader: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            let activity = ActivityCodes.localizedTitle(for: entry.manifest.activityCode)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(entry.cityName ?? activity)
+                    .font(.title3.bold())
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if showsChevron {
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+            }
+            if entry.cityName != nil {
+                HStack(spacing: 6) {
+                    WakeboardIcon()
+                        .frame(width: 16, height: 16)
+                        .accessibilityHidden(true)
+                    Text(activity)
+                        .font(.subheadline.weight(.semibold))
+                }
+            }
+            if isManual { ManualBadge() }
+            sessionMeta
+        }
+    }
+
+    @ViewBuilder
+    private var highlightChips: some View {
+        if !entry.highlights.isEmpty {
+            // At accessibility sizes every badge is a line of its own, so the card shows two and a count;
+            // the session detail has them all.
+            let shown = useAccessibilityLayout ? Array(entry.highlights.prefix(2)) : entry.highlights
+            FlowLayout(spacing: 6) {
+                ForEach(shown, id: \.rawValue) { highlight in
+                    HighlightChip(highlight)
+                }
+                if shown.count < entry.highlights.count {
+                    ParkChip(text: "+\(entry.highlights.count - shown.count)", tint: Color.rpplMuted)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var sessionMeta: some View {
+        if useAccessibilityLayout {
+            // Date, time and duration each on a line: the joined line truncated at these sizes.
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(sessionMetaParts, id: \.self) { Text($0) }
+            }
+            .font(.footnote)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            Text(sessionMetaParts.joined(separator: " · "))
+                .font(.footnote)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private var activityIcon: some View {
@@ -752,6 +847,18 @@ private struct SessionCard: View {
                 StatChip(metric: .laps, value: lapsText)
             }
         }
+    }
+}
+
+/// One element that opens the session, as the NavigationLink row was; a selection row alone reads
+/// as loose texts to VoiceOver and to UI tests.
+private struct SessionRowElement: ViewModifier {
+    let isSelected: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
 
