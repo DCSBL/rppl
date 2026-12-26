@@ -12,8 +12,7 @@ struct SessionEntry: Identifiable, Sendable {
     let highlights: [SessionHighlight]
     /// Track center from the derived map frame; used to match sessions to parks.
     var center: ParkCoordinate?
-    /// Cables of the linked park.
-    let cables: [ParkCable]
+    let park: Park?
 
     var id: String { manifest.sessionId }
 
@@ -155,7 +154,7 @@ final class SessionCatalog {
                     cityName: derived.cityName,
                     highlights: [],
                     center: center,
-                    cables: parks.first { $0.id == current.parkId }?.cables ?? []
+                    park: parks.first { $0.id == current.parkId }
                 )
             )
         }
@@ -211,7 +210,7 @@ final class SessionCatalog {
                 cityName: entry.cityName,
                 highlights: highlightMap[entry.manifest.sessionId] ?? [],
                 center: entry.center,
-                cables: entry.cables
+                park: entry.park
             )
         }
     }

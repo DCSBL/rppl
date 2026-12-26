@@ -146,9 +146,9 @@ nonisolated enum ParkShader {
         float disc = 0.0;
         if (sunX > 0.0) {
             float away = length(screen - float2(sunX, sunY)), radius = u.v[12].z, clear = u.v[12].w;
-            float glow = 0.40 * exp(-away / (width * 0.05)) + 0.22 * exp(-away / (width * 0.18));
+            float glow = 0.75 * exp(-pow(away / (radius * 2.1), 2.0)) + 0.38 * exp(-away / (width * 0.15));
             color = 1.0 - (1.0 - min(color, float3(1.0))) * (1.0 - warm * glow * clear);
-            disc = (1.0 - smoothstep(radius - 0.8, radius + 0.8, away)) * (0.12 + 0.88 * clear);
+            disc = (1.0 - smoothstep(radius * 0.6, radius * 1.25, away)) * (0.12 + 0.88 * clear);
         }
 
         // White text needs 4.5:1 above and below the park: there luminance bends toward 0.17 and never reaches it.

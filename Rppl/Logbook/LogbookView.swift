@@ -595,7 +595,7 @@ private struct SessionCard: View {
 
     var body: some View {
         if parkSceneEnabled,
-           let sky = SkyScene(manifest: entry.manifest, endedAt: entry.stats?.endedAt, place: entry.center) {
+           let sky = SkyScene(manifest: entry.manifest, endedAt: entry.stats?.endedAt, place: place) {
             parkCard(sky)
         } else {
             tileCard
@@ -700,7 +700,7 @@ private struct SessionCard: View {
         .modifier(SessionRowElement(isSelected: isSelected))
         .rpplAnimation(.easeOut(duration: 0.3), value: isHighlighted)
         .task(id: entry.id) {
-            guard let place = entry.manifest.manual?.location ?? entry.center else { return }
+            guard let place else { return }
             var lap: AverageLap?
             if !isManual, let sets = entry.stats?.sets {
                 let store = store, sessionId = entry.id
@@ -708,7 +708,7 @@ private struct SessionCard: View {
                     try store.readLocationSamples(sessionId: sessionId)
                 }
             }
-            park = ParkScene(place: place, cables: entry.cables, lap: lap)
+            park = ParkScene(place: place, cables: entry.park?.cables ?? [], lap: lap)
         }
     }
 
@@ -802,6 +802,8 @@ private struct SessionCard: View {
     }
 
     private var isManual: Bool { entry.manifest.manual != nil }
+
+    private var place: ParkCoordinate? { entry.manifest.manual?.location ?? entry.center ?? entry.park?.location }
 
     /// A manual session without a cable length has no distance to show.
     private var showsDistance: Bool { !isManual || (entry.stats?.totalDistanceMeters ?? 0) > 0 }
