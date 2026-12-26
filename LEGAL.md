@@ -142,7 +142,7 @@ The wakeboard, waterski, kneeboard, wakeskate and monoski symbols are adapted fr
 
 ### Aerial photos of parks
 
-The aerial photos of Dutch parks come from Beeldmateriaal Nederland, [opendata.beeldmateriaal.nl](https://opendata.beeldmateriaal.nl), licensed under Creative Commons Attribution 4.0. We changed them: waves and cable towers were taken out of the water, and the app draws light and weather over them. You can read the license at [creativecommons.org/licenses/by/4.0](https://creativecommons.org/licenses/by/4.0/). The water (TOP10NL, Kadaster) and the heights (AHN) are public domain. The photos come with the app; nothing is requested to show them.
+The aerial photos of Dutch parks come from Beeldmateriaal Nederland, [opendata.beeldmateriaal.nl](https://opendata.beeldmateriaal.nl), licensed under Creative Commons Attribution 4.0. We changed them: waves and cable towers were taken out of the water, and the app blurs their edges and draws light and weather over them. You can read the license at [creativecommons.org/licenses/by/4.0](https://creativecommons.org/licenses/by/4.0/). The water (TOP10NL, Kadaster) and the heights (AHN) are public domain. The photos come with the app; nothing is requested to show them.
 
 ### Poppins
 

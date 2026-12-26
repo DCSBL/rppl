@@ -155,6 +155,9 @@ struct LogbookSessionDetailView: View {
                 Text(flagSaveError ?? "")
             }
             .task { await loadParks() }
+            // Here and not on the scaffold: with the parks still in memory from an earlier session, the scaffold
+            // stayed the same view and never worked out its park.
+            .task(id: parkSceneKey) { await loadParkScene() }
             .task(id: waterEstimateKey) {
                 guard waterEstimateKey != nil, let store, let manifest, let sessionStats else { return }
                 if let estimate = await SessionWaterEstimate.fetchIfNeeded(
@@ -249,9 +252,8 @@ struct LogbookSessionDetailView: View {
             ParkSceneScaffold(sky: skyScene, park: parkScene, headerHeight: skyHeaderHeight, parkHeight: parkHeight) {
                 detailScroll(metrics: nil, isOnPark: skyScene != nil)
                     .environment(\.isOnParkScene, skyScene != nil)
-                    .modifier(ParkSceneBar(title: skyScene == nil ? nil : placeTitle, isTitleShown: isTitleScrolledAway))
+                    .modifier(ParkSceneBar(isOnPark: skyScene != nil, isTitleShown: isTitleScrolledAway))
             }
-            .task(id: parkSceneKey) { await loadParkScene() }
         } else if showsImmersiveMap {
             ImmersiveMapScaffold { metrics in
                 immersiveMapContent(metrics)
@@ -302,8 +304,7 @@ struct LogbookSessionDetailView: View {
         .detailMargins(isEmbeddedInSplit ? LogbookLayout.wideInset : 20)
         // UI tests find the open session by its park (RpplSplitNavigationTests).
         .accessibilityIdentifier("session-detail-\(manifest?.parkId ?? "loading")")
-        // The date is in the title block under the map; a bar title over the map would sit on it.
-        .navigationTitle((showsImmersiveMap || isOnPark) && loadPhase == .ready ? "" : navigationTitle)
+        .navigationTitle(barTitle(isOnPark: isOnPark))
         .navigationBarTitleDisplayMode(.inline)
         .tint(Color.rpplAccent)
         .onAppear { startLoadIfNeeded() }
@@ -314,6 +315,14 @@ struct LogbookSessionDetailView: View {
         .onChange(of: connectivity.sessionsRevision) { _, _ in retryAfterStoreChange() }
         .onChange(of: store?.rootURL) { _, _ in retryAfterStoreChange() }
         .onChange(of: customFlags) { _, flags in UserDefaults.standard.set(flags, forKey: AppSettingsKey.customSetFlags) }
+    }
+
+    /// The date is in the title block under the map; a bar title over the map would sit on it. On a park the place
+    /// moves into the bar once the big title scrolled away, and nothing flashes there while the session loads.
+    private func barTitle(isOnPark: Bool) -> String {
+        if isOnPark { return isTitleScrolledAway ? placeTitle : "" }
+        if loadPhase == .loading, parkSceneEnabled { return "" }
+        return showsImmersiveMap && loadPhase == .ready ? "" : navigationTitle
     }
 
     private var navigationTitle: String {

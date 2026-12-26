@@ -1,5 +1,6 @@
 /// Draws the ground of a park from its aerial photo: relief for the trees, water with ripples, sun glitter, cloud
-/// shadow, snow, fog, and the light and reflection of the sun. Text zones are held dark enough for white text (4.5:1).
+/// shadow, snow and fog. `parkLens` then looks at it as through a tilt-shift lens: the park between the text is sharp,
+/// everything above and below runs out of focus. Text zones are held dark enough for white text (4.5:1).
 ///
 /// A string on purpose: compiled on the phone, so no build needs the separate Metal toolchain. `ParkUniforms`
 /// fills `u.v`; keep the two in the same order. In pictures y goes down, in the park it goes north.
@@ -8,7 +9,7 @@ nonisolated enum ParkShader {
     #include <metal_stdlib>
     using namespace metal;
 
-    struct Uniforms { float4 v[14]; };
+    struct Uniforms { float4 v[13]; };
 
     vertex float4 parkVertex(uint id [[vertex_id]]) {
         return float4(id == 1 ? 3.0 : -1.0, id == 2 ? 3.0 : -1.0, 0.0, 1.0);
@@ -37,7 +38,8 @@ nonisolated enum ParkShader {
     fragment float4 parkFragment(float4 position [[position]],
                                  constant Uniforms &u [[buffer(0)]],
                                  texture2d<float> photo [[texture(0)]],
-                                 texture2d<float> ground [[texture(1)]]) {
+                                 texture2d<float> ground [[texture(1)]],
+                                 texture2d<float> wide [[texture(2)]]) {
         float width = u.v[0].x, ratio = u.v[0].z, time = u.v[0].w;
         float focal = u.v[1].z, side = u.v[1].w;
         float3 eye = u.v[2].xyz, sun = u.v[6].xyz, glint = u.v[7].xyz, sunColor = u.v[8].xyz, zenith = u.v[9].xyz, low = u.v[10].xyz;
@@ -48,6 +50,16 @@ nonisolated enum ParkShader {
         float3 d = normalize(u.v[3].xyz + u.v[4].xyz * (s.x / focal) - u.v[5].xyz * (s.y / focal));
         float t = -eye.z / d.z;
         float2 g = eye.xy + t * d.xy;
+        // Behind the header the ground keeps the scale it has below it, so it never runs off to a horizon.
+        float bend = headerBottom * 0.9;
+        if (screen.y < bend) {
+            float3 ahead = u.v[3].xyz + u.v[4].xyz * (s.x / focal);
+            float3 d1 = ahead - u.v[5].xyz * ((bend - u.v[1].y) / focal), d2 = ahead - u.v[5].xyz * ((bend + 1.0 - u.v[1].y) / focal);
+            float2 last = eye.xy - eye.z / d1.z * d1.xy;
+            g = last + (last - (eye.xy - eye.z / d2.z * d2.xy)) * (bend - screen.y);
+            d = normalize(d1);
+            t = -eye.z / d.z;
+        }
 
         // Walk down through trees and buildings, so they stand up and cover what is behind them.
         float2 flip = float2(1.0, -1.0);
@@ -68,6 +80,13 @@ nonisolated enum ParkShader {
         float2 uv = clamp(p * flip / side + 0.5, 0.001, 0.999);
         float3 albedo = pow(photo.sample(smooth, uv).rgb, float3(2.2));
         float3 m = ground.sample(smooth, uv).rgb;
+        // The photo of the park lies in a coarse one of everything around it.
+        float beyond = smoothstep(-40.0, -4.0, max(abs(p.x), abs(p.y)) - side / 2.0);
+        if (beyond > 0.0) {
+            float4 far = wide.sample(smooth, p * flip / u.v[10].w + 0.5);
+            albedo = mix(albedo, pow(far.rgb, float3(2.2)), beyond);
+            m = mix(m, float3(far.a, 0.0, far.a), beyond);
+        }
         float e = 1.6 / side;
         float hx = ground.sample(smooth, uv + float2(e, 0.0)).g - ground.sample(smooth, uv - float2(e, 0.0)).g;
         float hy = ground.sample(smooth, uv - float2(0.0, e)).g - ground.sample(smooth, uv + float2(0.0, e)).g;
@@ -106,7 +125,9 @@ nonisolated enum ParkShader {
         float3 water = body * (0.86 + crest * 0.20) + sky * (mirror * 2.4 + 0.055 + 0.05 * (1.0 - over) * (1.0 - smoothstep(0.1, 0.5, sun.z)));
         float3 h = normalize(view + glint);
         float down = clamp((screen.y - headerBottom) / max(footerTop - headerBottom, 1.0), 0.0, 1.6);
-        float lobe = exp(-dot(h.xy / h.z, h.xy / h.z) / 0.12);
+        // The sun stays in the water of the park, not in what lies behind the header.
+        float near = smoothstep(headerBottom * 0.55, headerBottom * 1.05, screen.y);
+        float lobe = near * exp(-dot(h.xy / h.z, h.xy / h.z) / 0.12);
         // The glitter stands under the sun and widens toward the viewer.
         if (sunX > 0.0) lobe *= exp(-pow((screen.x - sunX) / (width * (0.05 + 0.12 * down)), 2.0)) * (1.15 - 0.45 * down);
         float sparkle = smoothstep(0.55, 0.80, noise(q * float2(0.85, 0.36) - float2(time * 0.8, 0.0)) * 0.55
@@ -114,7 +135,7 @@ nonisolated enum ParkShader {
         water += sunColor * (lobe * lobe * 0.22 + sparkle * lobe * 0.62) * (1.0 - over) * shade * (1.0 - rain) * (1.0 - snow * 0.6);
         if (sunX > 0.0) {
             // Its reflection, broken up by the waves.
-            float mirrored = exp(-pow((screen.x - sunX) / (width * (0.03 + 0.05 * down)), 2.0) - pow((down - 0.42) / 0.30, 2.0));
+            float mirrored = near * exp(-pow((screen.x - sunX) / (width * (0.03 + 0.05 * down)), 2.0) - pow((down - 0.42) / 0.30, 2.0));
             water += sunColor * mirrored * (0.18 + 1.5 * smoothstep(0.42, 0.72, noise(q * float2(1.1, 0.4) - float2(time * 0.9, 0.0)))) * clear * shade;
         }
         water *= 1.0 - gust * 0.16 * min(1.0, force / 6.0);
@@ -134,42 +155,60 @@ nonisolated enum ParkShader {
         }
         float3 color = mix(land, water, m.r);
 
-        // Haze far away and past the edge of the photo.
+        // Wet air takes the colour out of what is far away.
         float3 mist = mix(mix(zenith, low, 0.25), low, over * 0.6) * 0.5 + sunColor * 0.05 * (1.0 - over);
-        float edge = side / 2.0 - max(abs(g.x), abs(g.y));
-        float distant = smoothstep(eye.z * 1.15, eye.z * 3.0, t);
-        color = mix(color, mist, clamp(distant * (0.35 + 0.3 * rain + 0.25 * snow) + 0.05 * over, 0.0, 0.8));
-        color = mix(color, mist, 1.0 - smoothstep(-6.0, 95.0, edge + (fbm(g / 60.0) - 0.5) * 50.0));
-        // Thin air behind the header: room for the title and the sun, never a horizon.
-        float rise = 1.0 - smoothstep(headerBottom * 0.1, headerBottom + 6.0, screen.y + (fbm(g / 70.0 + seed) - 0.5) * 24.0);
-        color = mix(color, mix(low, zenith, smoothstep(-0.2, 0.9, rise)) * 0.5, rise * 0.92);
+        color = mix(color, mist, smoothstep(eye.z * 1.15, eye.z * 3.0, t) * 0.3 * rain + 0.05 * over);
         if (fog > 0.0) {
             float2 fp = eye.xy + (16.0 - eye.z) / d.z * d.xy;
             float a = fbm(fp / 85.0 - wind * time * 0.006 + seed), b = fbm(fp / 34.0 - wind * time * 0.01 + a * 2.0);
             float3 bank = mix(low, float3(dot(low, float3(0.333))), 0.35) * 0.5;
-            color = mix(color, bank, clamp(fog * (1.0 - rise * 0.85) * (smoothstep(0.22, 0.72, a * 0.65 + b * 0.35) * 0.95 + 0.18), 0.0, 0.96));
+            color = mix(color, bank, clamp(fog * (smoothstep(0.22, 0.72, a * 0.65 + b * 0.35) * 0.95 + 0.18), 0.0, 0.96));
         }
         color += flash * float3(0.55, 0.55, 0.8) * (color * 2.2 + 0.05);
         color *= exposure * 1.2;
         color = color * (1.0 + color / 9.0) / (1.0 + color * 0.42);
         color = max(mix(float3(dot(color, float3(0.3, 0.59, 0.11))), color, 1.18), float3(0.0));
         color = mix(color, color * color * (3.0 - 2.0 * min(color, float3(1.0))), 0.18);
-        // The sun itself stands above the picture: looking down you only see its light come in.
-        if (sunX > 0.0) {
-            float away = length(screen - float2(sunX, headerBottom * 0.5)) / width;
-            color = 1.0 - (1.0 - min(color, float3(1.0))) * (1.0 - u.v[13].xyz * 0.5 * clear * exp(-pow(away / 0.42, 2.0)));
+        return float4(min(color, float3(1.0)), 1.0);
+    }
+
+    // The tilt-shift lens, and what white text needs.
+    fragment float4 parkLens(float4 position [[position]],
+                             constant Uniforms &u [[buffer(0)]],
+                             texture2d<float> scene [[texture(0)]]) {
+        float width = u.v[0].x, tall = u.v[0].y, ratio = u.v[0].z, headerBottom = u.v[12].x, footerTop = u.v[12].y;
+        float2 screen = position.xy / ratio, size = float2(width, tall);
+        float band = footerTop - headerBottom;
+
+        // Out of focus the further from the park: a disc of light for every point.
+        float above = smoothstep(0.0, 1.0, (headerBottom + band * 0.22 - screen.y) / (headerBottom * 0.75));
+        float below = smoothstep(0.0, 1.0, (screen.y - footerTop + band * 0.08) / max((tall - footerTop) * 0.8, 40.0));
+        float radius = 11.0 * max(above, below * 0.75);
+        float3 color = float3(0.0);
+        float total = 0.0;
+        for (int i = 0; i < 40; i++) {
+            float2 at = screen + radius * sqrt((float(i) + 0.5) / 40.0) * float2(cos(float(i) * 2.39996), sin(float(i) * 2.39996));
+            float3 light = scene.sample(smooth, at / size, level(log2(1.0 + radius * ratio * 0.16))).rgb;
+            // Bright points win, as in a real lens.
+            float weight = 1.0 + 3.0 * smoothstep(0.5, 1.0, luminance(light));
+            color += light * weight;
+            total += weight;
         }
+        color /= total;
+        color = max(mix(float3(luminance(color)), color, 1.22), float3(0.0));
 
         // White text needs 4.5:1 above and below the park: there luminance bends toward 0.17 and never reaches it.
-        color = min(color, float3(1.0));
         // From there the limit rises over half the park, so the open part has no edges. At the
         // largest text sizes the open part is a mere strip, which would glow.
-        float middle = (footerTop - headerBottom) * 0.5;
+        float middle = band * 0.5;
         float open = smoothstep(0.0, middle, screen.y - headerBottom) * smoothstep(0.0, middle, footerTop - screen.y)
             * smoothstep(20.0, 70.0, middle);
+        // Turned down first, which keeps the contrast that bending would take out.
+        float light = smoothstep(0.0, middle, screen.y - headerBottom) * smoothstep(-40.0, middle * 0.6, footerTop - screen.y);
+        color = min(color * mix(0.42, 1.0, max(open, light)), float3(1.0));
         color /= 1.0 + luminance(color) / (0.17 * pow(14.0, open));
         // sRGB, with a little noise against banding.
-        float3 coded = mix(1.055 * pow(max(color, float3(0.0)), float3(1.0 / 2.4)) - 0.055, color * 12.92, step(color, float3(0.0031308)));
+        float3 coded = mix(1.055 * pow(color, float3(1.0 / 2.4)) - 0.055, color * 12.92, step(color, float3(0.0031308)));
         return float4(coded + (hash(position.xy) - 0.5) / 200.0, 1.0);
     }
     """

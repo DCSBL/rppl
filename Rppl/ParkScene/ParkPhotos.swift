@@ -9,9 +9,12 @@ final class ParkPhotos {
 
     /// Side of the square photo.
     nonisolated static let sideMeters = 900.0
+    /// Side of the coarse photo of everything around it.
+    nonisolated static let wideMeters = 4_500.0
     private nonisolated static let photoPixels = 2_048
     private nonisolated static let groundPixels = 1_024
-    /// Parks kept on the GPU, about 28 MB each. A logbook shows one or two at a time.
+    private nonisolated static let widePixels = 1_024
+    /// Parks kept on the GPU, about 34 MB each. A logbook shows one or two at a time.
     private static let keepOnGPU = 2
 
     /// File names without `aerial_` or `ground_`, by the middle of the photo they name.
@@ -52,9 +55,11 @@ final class ParkPhotos {
         do {
             return try await StoreIO.runOffMain {
                 guard let renderer = ParkRenderer.shared, let aerial = image("aerial_" + name), let ground = image("ground_" + name),
+                      let wide = image("wide_" + name), let wideWater = image("widewater_" + name),
                       let photo = renderer.texture(pixels(aerial, side: photoPixels), side: photoPixels),
-                      let terrain = renderer.texture(pixels(ground, side: groundPixels), side: groundPixels) else { return nil }
-                return ParkGround(photo: photo, terrain: terrain)
+                      let terrain = renderer.texture(pixels(ground, side: groundPixels), side: groundPixels),
+                      let around = renderer.texture(pixels(wide, water: wideWater, side: widePixels), side: widePixels) else { return nil }
+                return ParkGround(photo: photo, terrain: terrain, around: around)
             }
         } catch {
             WakeLog.error(.ui, "park photo: \(error.localizedDescription)")
@@ -76,6 +81,14 @@ final class ParkPhotos {
             context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
         }
         return pixels
+    }
+
+    /// The photo, with the water in its alpha.
+    private nonisolated static func pixels(_ image: CGImage, water: CGImage, side: Int) -> [UInt8] {
+        var photo = pixels(image, side: side)
+        let wet = pixels(water, side: side)
+        for start in stride(from: 0, to: photo.count, by: 4) { photo[start + 3] = wet[start] }
+        return photo
     }
 
     private nonisolated static func context(_ data: UnsafeMutableRawPointer?, side: Int) -> CGContext? {
