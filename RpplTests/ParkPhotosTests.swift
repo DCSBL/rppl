@@ -1,3 +1,4 @@
+import Metal
 import RpplCore
 import Testing
 @testable import Rppl
