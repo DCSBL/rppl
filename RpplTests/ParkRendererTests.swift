@@ -86,7 +86,7 @@ struct ParkPreviewDump {
         for (index, sky) in skies.enumerated() {
             let request = ParkFrameRequest(park: scene, sky: sky, size: SIMD2(370, 320), zones: ParkTextZones(headerBottom: 92, footerTop: 242))
             let frame = await ParkFrames.shared.still(request)
-            print("PARKDUMP image \(index) \(frame.image != nil)")
+            Issue.record("PARKDUMP image \(index) \(frame.image != nil)")
             let view = Canvas { context, size in
                 if let image = frame.image { context.draw(Image(decorative: image, scale: 1), in: CGRect(origin: .zero, size: size)) }
                 frame.overlay.draw(in: context, hasGround: frame.image != nil)
@@ -95,9 +95,9 @@ struct ParkPreviewDump {
             renderer.scale = 1.5
             let data = try #require(renderer.uiImage?.jpegData(compressionQuality: 0.6))
             let text = data.base64EncodedString()
-            for (part, start) in stride(from: 0, to: text.count, by: 900).enumerated() {
-                let from = text.index(text.startIndex, offsetBy: start), to = text.index(from, offsetBy: 900, limitedBy: text.endIndex) ?? text.endIndex
-                print("PARKDUMP \(index) \(part) \(text[from..<to])")
+            for (part, start) in stride(from: 0, to: text.count, by: 3000).enumerated() {
+                let from = text.index(text.startIndex, offsetBy: start), to = text.index(from, offsetBy: 3000, limitedBy: text.endIndex) ?? text.endIndex
+                Issue.record("PARKDUMP \(index) \(part) \(text[from..<to])")
             }
         }
     }
