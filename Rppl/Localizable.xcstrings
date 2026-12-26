@@ -291,6 +291,34 @@
         }
       }
     },
+    "Aerial photo: Apple Maps" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luftbild: Apple Karten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aerial photo: Apple Maps"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo aérienne : Apple Plans"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luchtfoto: Apple Kaarten"
+          }
+        }
+      }
+    },
     "All sets" : {
       "localizations" : {
         "en" : {

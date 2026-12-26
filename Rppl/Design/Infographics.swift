@@ -5,7 +5,7 @@ import RpplCore
 /// At accessibility text sizes the unit moves under the number: one line shrunk to 60 % is unreadable there.
 struct MetricValue: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.isOnPaintedSky) private var isOnPaintedSky
+    @Environment(\.isOnParkScene) private var isOnParkScene
     enum Size {
         case hero
         case large
@@ -74,8 +74,8 @@ struct MetricValue: View {
         }
     }
 
-    private var valueColor: Color { isOnPaintedSky ? .white : Color.rpplText }
-    private var unitColor: Color { isOnPaintedSky ? .white : RpplDesign.secondaryText }
+    private var valueColor: Color { isOnParkScene ? .white : Color.rpplText }
+    private var unitColor: Color { isOnParkScene ? .white : RpplDesign.secondaryText }
 
     /// `.total` stops growing at 56 pt, where `.title2` ends at the largest accessibility size.
     private var valueFont: Font {
@@ -193,7 +193,7 @@ struct TimelineBar: View {
 /// accessibility text sizes, where a value such as `NW · 12 km/h` is wider than a tile and wraps instead.
 struct StatChip: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.isOnPaintedSky) private var isOnPaintedSky
+    @Environment(\.isOnParkScene) private var isOnParkScene
     let metric: MetricKind
     let value: String
     var caption: LocalizedStringKey?
@@ -203,19 +203,19 @@ struct StatChip: View {
             HStack(spacing: 4) {
                 MetricIcon(metric: metric)
                     .imageScale(.small)
-                    .foregroundStyle(isOnPaintedSky ? .white : metric.tint)
+                    .foregroundStyle(isOnParkScene ? .white : metric.tint)
                     .accessibilityHidden(true)
                 Text(value)
                     .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
-                    .foregroundStyle(isOnPaintedSky ? .white : Color.rpplText)
+                    .foregroundStyle(isOnParkScene ? .white : Color.rpplText)
                     .lineLimit(wraps ? nil : 1)
                     .minimumScaleFactor(wraps ? 1 : 0.75)
             }
             if let caption {
                 Text(caption)
                     .font(.caption2)
-                    .foregroundStyle(isOnPaintedSky ? .white : RpplDesign.secondaryText)
+                    .foregroundStyle(isOnParkScene ? .white : RpplDesign.secondaryText)
             }
         }
         .fixedSize(horizontal: !wraps, vertical: false)

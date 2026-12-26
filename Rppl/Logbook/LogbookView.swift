@@ -9,7 +9,7 @@ struct LogbookView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.requestReview) private var requestReview
     @State private var connectivity = PhoneConnectivityService.shared
-    @AppStorage(AppSettingsKey.debugPaintedSky) private var paintedSkyEnabled = false
+    @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
     @State private var iCloud = PhoneICloudDriveController.shared
     /// Owned by `ContentView`, which the Statistics tab reads too; this view reloads it.
     let catalog: SessionCatalog
@@ -122,7 +122,7 @@ struct LogbookView: View {
             reloadCatalog()
         }
         // A reload also looks up the clouds of older sessions (`SessionBackfill`).
-        .onChange(of: paintedSkyEnabled) { _, _ in reloadCatalog() }
+        .onChange(of: parkSceneEnabled) { _, _ in reloadCatalog() }
         // Back from a session (narrow) or deselected: flash its row, maybe ask for a review.
         .onChange(of: selectedSessionId) { old, new in
             guard let old, new == nil, switchingToSession == nil else { return }
@@ -579,9 +579,9 @@ extension SetHighlight {
 
 private struct SessionCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @AppStorage(AppSettingsKey.debugPaintedSky) private var paintedSkyEnabled = false
+    @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
     @State private var headerHeight: CGFloat = 0
-    @State private var lap: AverageLap?
+    @State private var park: ParkScene?
     let entry: SessionEntry
     let store: SessionFileStore
     var isHighlighted = false
@@ -594,9 +594,9 @@ private struct SessionCard: View {
     }
 
     var body: some View {
-        if paintedSkyEnabled,
-           let scene = SkyScene(manifest: entry.manifest, endedAt: entry.stats?.endedAt, place: entry.center) {
-            paintedCard(scene)
+        if parkSceneEnabled,
+           let sky = SkyScene(manifest: entry.manifest, endedAt: entry.stats?.endedAt, place: entry.center) {
+            parkCard(sky)
         } else {
             tileCard
         }
@@ -664,32 +664,31 @@ private struct SessionCard: View {
         .rpplAnimation(.easeOut(duration: 0.3), value: isHighlighted)
     }
 
-    /// The card on the session's own weather: place and time in the sky, the average lap on the water, badges and
-    /// numbers below it. Same information as `tileCard`.
-    private func paintedCard(_ scene: SkyScene) -> some View {
-        // Typed-in sessions have no lap to leave room for.
-        let waterHeight: CGFloat = isManual || dynamicTypeSize.hidesDecoration ? 40 : 100
+    /// The card on the session's own park and weather: place and time above it, badges and numbers below. Same
+    /// information as `tileCard`.
+    private func parkCard(_ sky: SkyScene) -> some View {
+        let parkHeight: CGFloat = dynamicTypeSize.hidesDecoration ? 40 : 150
         let shape = RoundedRectangle(cornerRadius: RpplDesign.tileCornerRadius, style: .continuous)
         return VStack(alignment: .leading, spacing: 0) {
-            paintedHeader
+            parkHeader
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
-            Color.clear.frame(height: PaintedSky.gap(waterHeight: waterHeight))
+            Color.clear.frame(height: parkHeight)
             VStack(alignment: .leading, spacing: 12) {
                 highlightChips
                 sessionStatsSummary
             }
         }
         .foregroundStyle(.white)
-        .environment(\.isOnPaintedSky, true)
+        .environment(\.isOnParkScene, true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(RpplDesign.tilePadding)
         .background {
             if headerHeight > 0 {
-                PaintedSky(
-                    scene: scene,
+                ParkSceneView(
+                    park: park,
+                    sky: sky,
                     headerBottom: RpplDesign.tilePadding + headerHeight,
-                    waterHeight: waterHeight,
-                    lap: lap
+                    parkHeight: parkHeight
                 )
             }
         }
@@ -701,15 +700,19 @@ private struct SessionCard: View {
         .modifier(SessionRowElement(isSelected: isSelected))
         .rpplAnimation(.easeOut(duration: 0.3), value: isHighlighted)
         .task(id: entry.id) {
-            guard !isManual, let sets = entry.stats?.sets else { return }
-            let store = store, sessionId = entry.id
-            lap = await AverageLaps.shared.lap(sessionId: sessionId, sets: sets) {
-                try store.readLocationSamples(sessionId: sessionId)
+            guard let place = entry.manifest.manual?.location ?? entry.center else { return }
+            var lap: AverageLap?
+            if !isManual, let sets = entry.stats?.sets {
+                let store = store, sessionId = entry.id
+                lap = await AverageLaps.shared.lap(sessionId: sessionId, sets: sets) {
+                    try store.readLocationSamples(sessionId: sessionId)
+                }
             }
+            park = ParkScene(place: place, cables: entry.cables, lap: lap)
         }
     }
 
-    private var paintedHeader: some View {
+    private var parkHeader: some View {
         VStack(alignment: .leading, spacing: 4) {
             let activity = ActivityCodes.localizedTitle(for: entry.manifest.activityCode)
             HStack(alignment: .firstTextBaseline, spacing: 12) {

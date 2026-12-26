@@ -17,38 +17,36 @@ struct AverageLapTests {
         }
     }
 
-    private func size(_ lap: AverageLap) -> SIMD2<Double> {
-        let xs = lap.points.map(\.x), ys = lap.points.map(\.y)
-        return SIMD2(xs.max()! - xs.min()!, ys.max()! - ys.min()!)
+    /// Points in meters around 52 N, 5 E.
+    private func meters(_ lap: AverageLap) -> [SIMD2<Double>] {
+        lap.points.map { SIMD2(($0.longitude - 5) * cos(52 * Double.pi / 180), $0.latitude - 52) * 111_320 }
     }
 
-    @Test func liesInTheMiddleOfThePassesWithItsLongSideLevel() throws {
+    private func length(_ points: [SIMD2<Double>]) -> Double {
+        zip(points, points.dropFirst()).reduce(0) { $0 + hypot($1.1.x - $1.0.x, $1.1.y - $1.0.y) }
+    }
+
+    @Test func liesInTheMiddleOfThePasses() throws {
         let tracks = [-8.0, 0, 8].map { oval(laps: 2.5, turn: 1.1, offset: $0) }
-        let lap = try #require(AverageLap(tracks: tracks))
-        let size = size(lap)
-        #expect(abs(size.x - 300) < 12)
-        #expect(abs(size.y - 120) < 12)
+        let points = meters(try #require(AverageLap(tracks: tracks)))
+        let middle = points.reduce(SIMD2<Double>(), +) / Double(points.count)
+        #expect(hypot(middle.x, middle.y) < 6)
+        let reach = points.map { hypot($0.x, $0.y) }
+        #expect(abs(reach.max()! - 150) < 8)
+        #expect(abs(reach.min()! - 60) < 8)
+        // The far end lies in the direction the oval was turned.
+        let end = points.max { hypot($0.x, $0.y) < hypot($1.x, $1.y) }!
+        #expect(abs(tan(atan2(end.y, end.x)) - tan(1.1)) < 0.3)
     }
 
     @Test func isOneLapWhenASetHasMore() throws {
         let lap = try #require(AverageLap(tracks: [oval(laps: 3)]))
-        var length = 0.0
-        for (from, to) in zip(lap.points, lap.points.dropFirst()) { length += hypot(to.x - from.x, to.y - from.y) }
-        #expect((600...720).contains(length))
+        #expect((600...720).contains(length(meters(lap))))
     }
 
     @Test func needsAFullLap() {
         #expect(AverageLap(tracks: []) == nil)
         #expect(AverageLap(tracks: [oval(laps: 0.6)]) == nil)
-    }
-
-    @Test func liesOnTheWaterWithAShorterFarSide() throws {
-        let points = try #require(AverageLap(tracks: [oval(laps: 1.2)])).onWater
-        #expect(points.map(\.x).min() == 0 && points.map(\.x).max() == 1)
-        #expect(points.map(\.y).min() == 0 && points.map(\.y).max() == 1)
-        // The widest point of an oval seen from above is halfway; from the side it moves toward the viewer's edge.
-        let widest = try #require(points.max { $0.x < $1.x })
-        #expect(widest.y < 0.5)
     }
 
     @Test(arguments: SessionFixture.names) func findsTheCableOfARealSession(_ name: String) throws {
@@ -57,8 +55,6 @@ struct AverageLapTests {
             manifest: fixture.manifest, detections: fixture.recordedDetections, locations: fixture.locations, health: []
         ).sets
         let tracks = SetLocationFilter.tracks(from: fixture.locations, sets: sets).map { $0.map(MapCoordinate.init) }
-        let size = size(try #require(AverageLap(tracks: tracks)))
-        #expect((150...500).contains(size.x))
-        #expect((40...250).contains(size.y))
+        #expect((400...1_100).contains(length(meters(try #require(AverageLap(tracks: tracks))))))
     }
 }

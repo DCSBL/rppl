@@ -44,13 +44,13 @@ final class WeatherAttributionProvider {
 /// Apple Weather mark plus a visible legal link. Show it wherever WeatherKit data is on screen.
 struct AppleWeatherAttribution: View {
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.isOnPaintedSky) private var isOnPaintedSky
+    @Environment(\.isOnParkScene) private var isOnParkScene
     let info: WeatherAttributionInfo
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Link(destination: info.legalURL) {
-                if let mark = colorScheme == .dark || isOnPaintedSky ? info.markDarkURL : info.markLightURL {
+                if let mark = colorScheme == .dark || isOnParkScene ? info.markDarkURL : info.markLightURL {
                     AsyncImage(url: mark) { image in
                         image.resizable().scaledToFit()
                     } placeholder: {
@@ -66,6 +66,6 @@ struct AppleWeatherAttribution: View {
                 .underline()
         }
         .font(.caption2)
-        .foregroundStyle(isOnPaintedSky ? .white : Color.rpplMuted)
+        .foregroundStyle(isOnParkScene ? .white : Color.rpplMuted)
     }
 }

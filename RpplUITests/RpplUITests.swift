@@ -11,12 +11,12 @@ final class RpplUITests: XCTestCase {
     }
 
     /// `sessions`: generated logbook size (`-rpplUITestSessions`); nil = the default seeded logbook.
-    private func launch(sessions: Int? = nil, textSize: String? = nil, paintedSky: Bool = false) {
+    private func launch(sessions: Int? = nil, textSize: String? = nil, parkScene: Bool = false) {
         app = XCUIApplication()
         app.launchArguments = ["-rpplUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_NL"]
         if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
         if let sessions { app.launchArguments += ["-rpplUITestSessions", String(sessions)] }
-        if paintedSky { app.launchArguments += ["-rppl.debugPaintedSky", "YES"] }
+        if parkScene { app.launchArguments += ["-rppl.debugParkScene", "YES"] }
         app.launch()
     }
 
@@ -69,14 +69,14 @@ final class RpplUITests: XCTestCase {
         assertSessionDetailTitleClearOfBarButtons()
     }
 
-    /// The same session behind the debug toggle: the card and the detail on their painted weather.
+    /// The same session behind the debug toggle: the card and the detail on their park.
     @MainActor
-    func testPaintedSkyCardOpensDetail() {
+    func testParkSceneCardOpensDetail() {
         app.terminate()
-        launch(paintedSky: true)
+        launch(parkScene: true)
         assertSessionDetailTitleClearOfBarButtons()
         XCTAssertTrue(app.descendants(matching: .any)["Session map"].firstMatch.exists)
-        attachScreenshot(named: "painted-sky-detail", of: app)
+        attachScreenshot(named: "park-scene-detail", of: app)
     }
 
     @MainActor

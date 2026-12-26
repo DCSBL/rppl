@@ -12,6 +12,8 @@ struct SessionEntry: Identifiable, Sendable {
     let highlights: [SessionHighlight]
     /// Track center from the derived map frame; used to match sessions to parks.
     var center: ParkCoordinate?
+    /// Cables of the linked park.
+    let cables: [ParkCable]
 
     var id: String { manifest.sessionId }
 
@@ -152,7 +154,8 @@ final class SessionCatalog {
                     topSpeedKmh: stats.maxSpeedKmh ?? stats.topSpeedKmh,
                     cityName: derived.cityName,
                     highlights: [],
-                    center: center
+                    center: center,
+                    cables: parks.first { $0.id == current.parkId }?.cables ?? []
                 )
             )
         }
@@ -207,7 +210,8 @@ final class SessionCatalog {
                 topSpeedKmh: entry.topSpeedKmh,
                 cityName: entry.cityName,
                 highlights: highlightMap[entry.manifest.sessionId] ?? [],
-                center: entry.center
+                center: entry.center,
+                cables: entry.cables
             )
         }
     }

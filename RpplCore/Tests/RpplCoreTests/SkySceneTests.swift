@@ -40,11 +40,11 @@ struct SkySceneTests {
         #expect(try scene(weather(code: "somethingNew")) == scene(weather()))
     }
 
-    @Test func sunMovesAcrossThePictureDuringTheDay() throws {
+    @Test func sunFollowsTheDay() throws {
         let morning = try scene(at: "2026-07-01T07:00:00Z", weather())
         let evening = try scene(at: "2026-07-01T17:00:00Z", weather())
-        #expect(morning.sunX < evening.sunX)
-        #expect((0.5...0.95).contains(morning.sunX) && (0.5...0.95).contains(evening.sunX))
+        #expect((90...130).contains(morning.sunAzimuth))
+        #expect((260...300).contains(evening.sunAzimuth))
         #expect(evening.sunAltitude < 25)
         #expect(morning.seed != evening.seed)
     }
