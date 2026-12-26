@@ -5,7 +5,7 @@ import RpplCore
 /// sessions logged before the water setting was on). Each session gets one attempt per kind, ever:
 /// the attempt is remembered whether it found data or not, so WeatherKit is never hit twice for it.
 /// Sessions with weather from before the cloud cover was stored get one more attempt for the sky alone, only while
-/// something shows it (`debugPaintedSky`).
+/// something shows it (`debugParkScene`).
 @MainActor
 enum SessionBackfill {
     private static let weatherKey = "rppl.backfill.weatherAttempted"
@@ -38,7 +38,7 @@ enum SessionBackfill {
                     changed = true
                 }
             } else if var weather = manifest.weather, weather.cloudCoverPercent == nil, !skyDone.contains(id), let spot,
-                      UserDefaults.standard.bool(forKey: AppSettingsKey.debugPaintedSky) {
+                      UserDefaults.standard.bool(forKey: AppSettingsKey.debugParkScene) {
                 skyDone.insert(id)
                 UserDefaults.standard.set(Array(skyDone), forKey: skyKey)
                 if let past = await ManualSessionWeather.fetch(at: spot, from: manifest.startedAt, to: end) {
