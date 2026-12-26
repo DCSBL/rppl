@@ -69,11 +69,11 @@ struct ParkRendererTests {
         let sky = SkyScene(sunAltitude: 40, cloud: 0.1, seed: 3)
         let frame = await ParkFrames.draw(ParkFrameRequest(park: park, sky: sky, size: Self.size, zones: Self.zones), on: ground)
         let color = try colors(frame)
-        func ground(at x: Double, _ y: Double) -> SIMD3<Double> {
+        func shown(at x: Double, _ y: Double) -> SIMD3<Double> {
             let point = frame.camera.project(SIMD3(x, y, 0)).point
             return color(point.x, point.y)
         }
-        let water = ground(at: 0, 0)
+        let water = shown(at: 0, 0)
         #expect(water.z > water.x * 1.5)
         // From above the shore is at most 106 m from the line, so somewhere at the edges of the picture is land.
         let row = stride(from: 4.0, to: Self.size.x, by: 6).map { color($0, Self.zones.headerBottom + 8) }
