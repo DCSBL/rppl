@@ -162,8 +162,10 @@ nonisolated enum ParkShader {
 
         // White text needs 4.5:1 above and below the park: there luminance bends toward 0.17 and never reaches it.
         color = min(color, float3(1.0));
-        float open = smoothstep(headerBottom, headerBottom + 56.0, screen.y) * (1.0 - smoothstep(footerTop - 50.0, footerTop, screen.y));
-        color *= mix(1.0 / (1.0 + luminance(color) / 0.17), 1.0, open);
+        // From there the limit rises over half the park, so the open part has no edges.
+        float middle = (footerTop - headerBottom) * 0.5;
+        float open = smoothstep(0.0, middle, screen.y - headerBottom) * smoothstep(0.0, middle, footerTop - screen.y);
+        color /= 1.0 + luminance(color) / (0.17 * pow(14.0, open));
         // sRGB, with a little noise against banding.
         float3 coded = mix(1.055 * pow(max(color, float3(0.0)), float3(1.0 / 2.4)) - 0.055, color * 12.92, step(color, float3(0.0031308)));
         return float4(coded + (hash(position.xy) - 0.5) / 200.0, 1.0);
