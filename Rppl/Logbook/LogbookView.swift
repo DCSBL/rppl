@@ -580,7 +580,6 @@ extension SetHighlight {
 private struct SessionCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
-    @AppStorage(AppSettingsKey.parkPhotosEnabled) private var parkPhotosEnabled = false
     @State private var headerHeight: CGFloat = 0
     @State private var park: ParkScene?
     let entry: SessionEntry
@@ -595,7 +594,7 @@ private struct SessionCard: View {
     }
 
     var body: some View {
-        if parkSceneEnabled, parkPhotosEnabled, ParkPhotoSource(park: entry.park) != nil,
+        if parkSceneEnabled, ParkPhotos.covers(entry.park),
            let sky = SkyScene(manifest: entry.manifest, endedAt: entry.stats?.endedAt, place: place) {
             parkCard(sky)
         } else {
@@ -711,7 +710,7 @@ private struct SessionCard: View {
                     try store.readLocationSamples(sessionId: sessionId)
                 }
             }
-            park = ParkScene(place: place, cables: entry.park?.cables ?? [], lap: lap, photo: ParkPhotoSource(park: entry.park))
+            park = ParkScene(place: place, cables: entry.park?.cables ?? [], lap: lap, photos: ParkPhotos.centers)
         }
     }
 

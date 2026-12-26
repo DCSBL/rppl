@@ -67,11 +67,19 @@ struct ParkSceneTests {
         #expect(ParkScene(place: Self.place, cables: [cable([(5_000, 0), (5_200, 0)])]).towers.isEmpty)
     }
 
-    @Test func sessionsWithoutACableShareTheirPhoto() {
-        let one = ParkScene(place: ParkCoordinate(lat: 52.00012, lon: 5.00008))
-        let other = ParkScene(place: ParkCoordinate(lat: 51.99991, lon: 4.99993))
-        #expect(one.center == other.center)
-        #expect(one.towers.isEmpty && !one.landmarks.isEmpty)
+    @Test func standsInTheMiddleOfANearbyPhoto() {
+        let near = ParkCoordinate(lat: 52.0003, lon: 5), far = ParkCoordinate(lat: 52.002, lon: 5)
+        let scene = ParkScene(place: Self.place, cables: [rectangle], photos: [far, near])
+        #expect(scene.hasPhoto && scene.center == near)
+        // Everything moves along: the cable is still where it was, 33 m south of the photo's middle.
+        let middle: Double = scene.cable.map(\.y).reduce(0, +) / 4
+        #expect(abs(middle + 33.4) < 0.5)
+        #expect(!ParkScene(place: Self.place, cables: [rectangle], photos: [far]).hasPhoto)
+    }
+
+    @Test func withoutACableThereAreNoTowers() {
+        let scene = ParkScene(place: Self.place)
+        #expect(scene.towers.isEmpty && !scene.landmarks.isEmpty)
     }
 
     @Test(arguments: [UInt32(1), 2, 5, 40, 977]) func theCameraFitsTheParkInItsFrame(_ seed: UInt32) {

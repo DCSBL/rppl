@@ -5,7 +5,7 @@ import RpplCore
 /// The two pictures the shader reads for one park, ready on the GPU.
 nonisolated struct ParkGround: @unchecked Sendable {
     let photo: MTLTexture
-    /// `ParkTerrain.rgba`.
+    /// Water, height and distance to the shore; see `scripts/park-photos.py`.
     let terrain: MTLTexture
 }
 

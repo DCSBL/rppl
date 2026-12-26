@@ -319,34 +319,6 @@
         }
       }
     },
-    "Aerial photos" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Luftbilder"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aerial photos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Photos aériennes"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Luchtfoto's"
-          }
-        }
-      }
-    },
     "All sets" : {
       "localizations" : {
         "en" : {
@@ -403,34 +375,6 @@
         }
       }
     },
-    "Fetches a photo of Dutch parks from PDOK, the map service of the Dutch government. PDOK can see your IP address and which park it is; your location and session are not sent." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lädt ein Foto niederländischer Parks von PDOK, dem Kartendienst der niederländischen Regierung. PDOK sieht deine IP-Adresse und um welchen Park es geht; dein Standort und deine Session werden nicht gesendet."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fetches a photo of Dutch parks from PDOK, the map service of the Dutch government. PDOK can see your IP address and which park it is; your location and session are not sent."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Récupère une photo des parks néerlandais auprès de PDOK, le service cartographique du gouvernement néerlandais. PDOK peut voir ton adresse IP et de quel park il s’agit ; ta position et ta session ne sont pas envoyées."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Haalt een foto van Nederlandse parken op bij PDOK, de kaartendienst van de Nederlandse overheid. PDOK kan je IP-adres zien en om welk park het gaat; je locatie en je sessie worden niet verstuurd."
-          }
-        }
-      }
-    },
     "Finish" : {
       "localizations" : {
         "en" : {
@@ -455,90 +399,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Finish"
-          }
-        }
-      }
-    },
-    "Park photos" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Park-Fotos"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Park photos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Photos des parks"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Parkfoto's"
-          }
-        }
-      }
-    },
-    "Rppl fetches a photo of the park from PDOK, the map service of the Dutch government. PDOK can see your IP address and which park it is; your location and session are not sent. You can change this in Info." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rppl lädt ein Foto des Parks von PDOK, dem Kartendienst der niederländischen Regierung. PDOK sieht deine IP-Adresse und um welchen Park es geht; dein Standort und deine Session werden nicht gesendet. Du kannst das unter „Info“ ändern."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rppl fetches a photo of the park from PDOK, the map service of the Dutch government. PDOK can see your IP address and which park it is; your location and session are not sent. You can change this in Info."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rppl récupère une photo du park auprès de PDOK, le service cartographique du gouvernement néerlandais. PDOK peut voir ton adresse IP et de quel park il s’agit ; ta position et ta session ne sont pas envoyées. Tu peux le modifier dans Info."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rppl haalt een foto van het park op bij PDOK, de kaartendienst van de Nederlandse overheid. PDOK kan je IP-adres zien en om welk park het gaat; je locatie en je sessie worden niet verstuurd. Je kunt dit aanpassen bij Info."
-          }
-        }
-      }
-    },
-    "Show aerial photos?" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Luftbilder anzeigen?"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show aerial photos?"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Afficher les photos aériennes ?"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Luchtfoto's tonen?"
           }
         }
       }

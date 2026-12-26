@@ -35,7 +35,7 @@ struct DebugLogView: View {
                 Toggle("Park scene", isOn: $parkSceneEnabled)
                     .tint(Color.rpplAccent)
             } footer: {
-                Text("Shows the park of a session in its own weather, with the towers and the average lap, behind its logbook card and details. Dutch parks only for now: gets their aerial photos from PDOK, and looks up the clouds of older sessions once.")
+                Text("Shows the park of a session in its own weather, with the towers and the average lap, behind its logbook card and details. Dutch parks only for now. Looks up the clouds of older sessions once.")
             }
 
             Section {

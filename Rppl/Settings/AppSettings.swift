@@ -36,10 +36,6 @@ enum AppSettingsKey {
     static let parkDataUpdatesEnabled = "rppl.parkDataUpdatesEnabled"
     /// The first-time "Update park data?" question was answered (either way); don't ask again.
     static let didAskParkDataConsent = "rppl.didAskParkDataConsent"
-    /// Download aerial photos of parks from open map services (opt-in; default off).
-    static let parkPhotosEnabled = "rppl.parkPhotosEnabled"
-    /// The first-time "Show aerial photos?" question was answered (either way); don't ask again.
-    static let didAskParkPhotosConsent = "rppl.didAskParkPhotosConsent"
     /// JSON `ParkDataUpdateState`: last attempts and successes (local only).
     static let parkDataUpdateState = "rppl.parkDataUpdateState"
     /// JSON `ReviewPromptState`: good-session count and pending App Store review prompt (local only).

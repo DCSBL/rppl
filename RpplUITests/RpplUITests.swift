@@ -16,7 +16,7 @@ final class RpplUITests: XCTestCase {
         app.launchArguments = ["-rpplUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_NL"]
         if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
         if let sessions { app.launchArguments += ["-rpplUITestSessions", String(sessions)] }
-        if parkScene { app.launchArguments += ["-rppl.debugParkScene", "YES", "-rppl.parkPhotosEnabled", "YES"] }
+        if parkScene { app.launchArguments += ["-rppl.debugParkScene", "YES"] }
         app.launch()
     }
 

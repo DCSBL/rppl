@@ -2,21 +2,23 @@ import Foundation
 
 /// A cable park in metres around `center`: x to the east, y to the north, z up.
 public struct ParkScene: Hashable, Sendable {
-    /// Middle of the aerial photo. The same for every session at a park with a traced cable.
+    /// Middle of the aerial photo, or of the cable without one.
     public let center: ParkCoordinate
     /// The session's average lap; empty without one.
     public let lap: [SIMD2<Double>]
     /// Where the cable bends; empty when nobody traced it.
     public let cable: [SIMD2<Double>]
     public let towers: [ParkTower]
-    /// Where the aerial photo comes from; nil shows the plain colour. Always nil without a traced cable: `center` is then
-    /// close to where the rider was, and that never leaves the phone.
-    public let photo: ParkPhotoSource?
+    /// Whether `center` is the middle of an aerial photo; without one the plain colour shows.
+    public let hasPhoto: Bool
 
     /// A cable further than this from the session belongs to another lake.
     private static let cableReachMeters = 400.0
+    /// Same as in scripts/park-photos.py: the cable has to be about in the middle of a photo.
+    private static let photoReachMeters = 100.0
 
-    public init(place: ParkCoordinate, cables: [ParkCable] = [], lap: AverageLap? = nil, photo: ParkPhotoSource? = nil) {
+    /// `photos` are the middles of the aerial photos there are.
+    public init(place: ParkCoordinate, cables: [ParkCable] = [], lap: AverageLap? = nil, photos: [ParkCoordinate] = []) {
         let anchor = lap.map { Self.middle($0.points.map { ParkCoordinate(lat: $0.latitude, lon: $0.longitude) }) } ?? place
         let traced = cables.compactMap { cable -> [ParkCoordinate]? in
             guard let points = cable.points, points.count >= 2 else { return nil }
@@ -27,11 +29,12 @@ public struct ParkScene: Hashable, Sendable {
         let line = lap == nil
             ? traced.max { $0.count < $1.count }
             : traced.min { Self.distance(Self.middle($0), anchor) < Self.distance(Self.middle($1), anchor) }
-        // Without a cable every session has a slightly different middle; about 100 m steps let them share a photo.
-        let center = line.map(Self.middle)
-            ?? ParkCoordinate(lat: (place.lat * 1_000).rounded() / 1_000, lon: (place.lon * 1_000).rounded() / 1_000)
+        let middle = line.map(Self.middle) ?? place
+        let photo = photos.min { Self.distance($0, middle) < Self.distance($1, middle) }
+            .flatMap { Self.distance($0, middle) <= Self.photoReachMeters ? $0 : nil }
+        let center = photo ?? middle
+        hasPhoto = photo != nil
         self.center = center
-        self.photo = line == nil ? nil : photo
         self.lap = lap?.points.map { Self.meters(lat: $0.latitude, lon: $0.longitude, from: center) } ?? []
         cable = line?.map { Self.meters(lat: $0.lat, lon: $0.lon, from: center) } ?? []
         towers = ParkTower.towers(at: cable)

@@ -1,6 +1,6 @@
 # Terms & Privacy Policy
 
-**Last updated:** 26 December 2026
+**Last updated:** 22 October 2026
 
 ## Your data stays with you
 
@@ -79,7 +79,6 @@ Some features request data from outside services. None of them receive your sess
 - **Rijkswaterstaat** (opt-in, off by default): for Dutch parks, the app asks the public Rijkswaterstaat water data service for the latest temperature at the measuring station nearest to the park. Only that station's code is sent, never your location. Turn it on or off in Rppl → Settings (Park water temperature).
 - **Vlaamse Waterweg and VMM (Flanders)** (opt-in, off by default, same setting): for Belgian parks, the app asks the public Flemish water data services (waterinfo.be, run by the Vlaamse Waterweg and the Vlaamse Milieumaatschappij) for the latest water temperature at the measuring station nearest to the park. Only that station's time-series ID is sent, never your location.
 - **GitHub** (opt-in, off by default): when you turn on "Update park data" in Rppl → Info, the app downloads the latest park files from the Rppl repository on GitHub (raw.githubusercontent.com). Only a plain file request is sent: no account, no identifiers and no location. GitHub, like any web host, can see technical request data such as your IP address. We do not receive it. Without this setting the app uses the parks that came with it.
-- **PDOK** (opt-in, off by default): for sessions at Dutch parks, the app downloads an aerial photo and a water map of the park from PDOK, the public map service of the Dutch government. Only the location of the park is sent, never your location or your session. PDOK, like any web host, can see technical request data such as your IP address. We do not receive it. Turn it on or off in Rppl → Info (Park photos).
 
 Before adding any new third-party service that handles your data, we will ask your permission.
 
@@ -140,6 +139,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 ### Material Design Icons
 
 The wakeboard, waterski, kneeboard, wakeskate and monoski symbols are adapted from the "ski-water" icon in Material Design Icons by Pictogrammers and its contributors. Rppl redrew the board, legs and pose for each activity. Licensed under the Apache License, Version 2.0. You can read the license at [apache.org/licenses/LICENSE-2.0](https://www.apache.org/licenses/LICENSE-2.0).
+
+### Aerial photos of parks
+
+The aerial photos of Dutch parks come from Beeldmateriaal Nederland, [opendata.beeldmateriaal.nl](https://opendata.beeldmateriaal.nl), licensed under Creative Commons Attribution 4.0. We changed them: waves and cable towers were taken out of the water, and the app draws light and weather over them. You can read the license at [creativecommons.org/licenses/by/4.0](https://creativecommons.org/licenses/by/4.0/). The water (TOP10NL, Kadaster) and the heights (AHN) are public domain. The photos come with the app; nothing is requested to show them.
 
 ### Poppins
 
