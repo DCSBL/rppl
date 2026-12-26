@@ -112,7 +112,10 @@ final class RpplUITests: XCTestCase {
             guard let part = picture.cropping(to: band) else { return }
             context.draw(part, in: CGRect(x: 0, y: 0, width: side, height: side))
         }
-        return Set(stride(from: 0, to: pixels.count, by: 4).map { Int(pixels[$0] >> 4) << 8 | Int(pixels[$0 + 1] >> 4) << 4 | Int(pixels[$0 + 2] >> 4) }).count
+        let colors = stride(from: 0, to: pixels.count, by: 4).map { index -> [UInt8] in
+            pixels[index..<index + 3].map { $0 / 16 }
+        }
+        return Set(colors).count
     }
 
     @MainActor
