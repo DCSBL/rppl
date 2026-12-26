@@ -4,9 +4,12 @@ import RpplCore
 /// One-time catch-up for sessions that never got air weather or a water estimate (older sessions,
 /// sessions logged before the water setting was on). Each session gets one attempt per kind, ever:
 /// the attempt is remembered whether it found data or not, so WeatherKit is never hit twice for it.
+/// Sessions with weather from before the cloud cover was stored get one more attempt for the sky alone, only while
+/// something shows it (`debugPaintedSky`).
 @MainActor
 enum SessionBackfill {
     private static let weatherKey = "rppl.backfill.weatherAttempted"
+    private static let skyKey = "rppl.backfill.skyAttempted"
     private static let waterKey = "rppl.backfill.waterAttempted"
     private static var isRunning = false
 
@@ -16,6 +19,7 @@ enum SessionBackfill {
         defer { isRunning = false }
 
         var weatherDone = Set(UserDefaults.standard.stringArray(forKey: weatherKey) ?? [])
+        var skyDone = Set(UserDefaults.standard.stringArray(forKey: skyKey) ?? [])
         var waterDone = Set(UserDefaults.standard.stringArray(forKey: waterKey) ?? [])
         var changed = false
 
@@ -31,6 +35,18 @@ enum SessionBackfill {
                 UserDefaults.standard.set(Array(weatherDone), forKey: weatherKey)
                 if let weather = await ManualSessionWeather.fetch(at: spot, from: manifest.startedAt, to: end) {
                     try? await StoreIO.runOffMain { try store.updateWeather(weather, sessionId: id) }
+                    changed = true
+                }
+            } else if var weather = manifest.weather, weather.cloudCoverPercent == nil, !skyDone.contains(id), let spot,
+                      UserDefaults.standard.bool(forKey: AppSettingsKey.debugPaintedSky) {
+                skyDone.insert(id)
+                UserDefaults.standard.set(Array(skyDone), forKey: skyKey)
+                if let past = await ManualSessionWeather.fetch(at: spot, from: manifest.startedAt, to: end) {
+                    // What was measured during the session stays as it is.
+                    weather.cloudCoverPercent = past.cloudCoverPercent
+                    weather.conditionCode = past.conditionCode
+                    let filled = weather
+                    try? await StoreIO.runOffMain { try store.updateWeather(filled, sessionId: id) }
                     changed = true
                 }
             }

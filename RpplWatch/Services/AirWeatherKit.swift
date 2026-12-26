@@ -67,6 +67,8 @@ struct AirWeatherSnapshot: Sendable {
     var windSpeedKmh: Double
     var windDirectionDegrees: Double
     var precipitationMmPerHour: Double
+    var cloudCoverPercent: Double
+    var conditionCode: String
     var condition: HKWeatherCondition
 
     init(current: CurrentWeather) {
@@ -77,6 +79,8 @@ struct AirWeatherSnapshot: Sendable {
         // WeatherKit models precipitation rate on the speed dimension (length/time) and has no
         // native mm/h unit, so convert by hand from the m/s base value.
         precipitationMmPerHour = current.precipitationIntensity.converted(to: .metersPerSecond).value * 3_600_000
+        cloudCoverPercent = current.cloudCover * 100
+        conditionCode = current.condition.rawValue
         condition = current.condition.healthKitWeatherCondition
     }
 
@@ -86,7 +90,9 @@ struct AirWeatherSnapshot: Sendable {
             humidityPercent: humidityPercent,
             windSpeedKmh: windSpeedKmh,
             windDirectionDegrees: windDirectionDegrees,
-            precipitationMmPerHour: precipitationMmPerHour
+            precipitationMmPerHour: precipitationMmPerHour,
+            cloudCoverPercent: cloudCoverPercent,
+            conditionCode: conditionCode
         )
     }
 
