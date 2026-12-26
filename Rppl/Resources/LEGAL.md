@@ -140,6 +140,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 The wakeboard, waterski, kneeboard, wakeskate and monoski symbols are adapted from the "ski-water" icon in Material Design Icons by Pictogrammers and its contributors. Rppl redrew the board, legs and pose for each activity. Licensed under the Apache License, Version 2.0. You can read the license at [apache.org/licenses/LICENSE-2.0](https://www.apache.org/licenses/LICENSE-2.0).
 
+### Aerial photos of parks
+
+The aerial photos of Dutch parks come from Beeldmateriaal Nederland, [opendata.beeldmateriaal.nl](https://opendata.beeldmateriaal.nl), licensed under Creative Commons Attribution 4.0. We changed them: waves and cable towers were taken out of the water, and the app draws light and weather over them. You can read the license at [creativecommons.org/licenses/by/4.0](https://creativecommons.org/licenses/by/4.0/). The water (TOP10NL, Kadaster) and the heights (AHN) are public domain. The photos come with the app; nothing is requested to show them.
+
 ### Poppins
 
 The headlines in the App Store pictures use Poppins, Copyright 2020 The Poppins Project Authors. Licensed under the SIL Open Font License, Version 1.1. You can read the license at [openfontlicense.org](https://openfontlicense.org).

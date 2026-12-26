@@ -1,6 +1,6 @@
 import Foundation
 
-public struct ParkCoordinate: Codable, Equatable, Sendable {
+public struct ParkCoordinate: Codable, Hashable, Sendable {
     public var lat: Double
     public var lon: Double
 

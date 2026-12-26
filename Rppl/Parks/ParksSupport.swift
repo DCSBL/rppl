@@ -573,7 +573,7 @@ struct FlowLayout: Layout {
 }
 
 struct ParkChip: View {
-    @Environment(\.isOnPaintedSky) private var isOnPaintedSky
+    @Environment(\.isOnParkScene) private var isOnParkScene
     let text: String
     var systemImage: String?
     var tint: Color = Color.rpplText
@@ -587,10 +587,10 @@ struct ParkChip: View {
             Text(text)
         }
         .font(.caption.weight(.semibold))
-        .foregroundStyle(isOnPaintedSky ? .white : tint)
+        .foregroundStyle(isOnParkScene ? .white : tint)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(isOnPaintedSky ? Color.black.opacity(0.3) : fill, in: Capsule())
+        .background(isOnParkScene ? Color.black.opacity(0.3) : fill, in: Capsule())
     }
 }
 

@@ -11,12 +11,12 @@ final class RpplUITests: XCTestCase {
     }
 
     /// `sessions`: generated logbook size (`-rpplUITestSessions`); nil = the default seeded logbook.
-    private func launch(sessions: Int? = nil, textSize: String? = nil, paintedSky: Bool = false) {
+    private func launch(sessions: Int? = nil, textSize: String? = nil, parkScene: Bool = false) {
         app = XCUIApplication()
         app.launchArguments = ["-rpplUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_NL"]
         if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
         if let sessions { app.launchArguments += ["-rpplUITestSessions", String(sessions)] }
-        if paintedSky { app.launchArguments += ["-rppl.debugPaintedSky", "YES"] }
+        if parkScene { app.launchArguments += ["-rppl.debugParkScene", "YES"] }
         app.launch()
     }
 
@@ -69,22 +69,23 @@ final class RpplUITests: XCTestCase {
         assertSessionDetailTitleClearOfBarButtons()
     }
 
-    /// The same session behind the debug toggle: the card and the detail on their painted weather.
+    /// The same session behind the debug toggle: the card and the detail on their park.
     @MainActor
-    func testPaintedSkyCardOpensDetail() {
+    func testParkSceneCardOpensDetail() {
         app.terminate()
-        launch(paintedSky: true)
-        assertSessionDetailTitleClearOfBarButtons()
+        launch(parkScene: true)
+        // In the open park: lower down are the badges, which explain themselves when tapped.
+        assertSessionDetailTitleClearOfBarButtons(tapAt: CGVector(dx: 0.5, dy: 0.5))
         XCTAssertTrue(app.descendants(matching: .any)["Session map"].firstMatch.exists)
-        attachScreenshot(named: "painted-sky-detail", of: app)
+        attachScreenshot(named: "park-scene-detail", of: app)
     }
 
     @MainActor
-    private func assertSessionDetailTitleClearOfBarButtons() {
+    private func assertSessionDetailTitleClearOfBarButtons(tapAt spot: CGVector = CGVector(dx: 0.85, dy: 0.8)) {
         let project7 = card("Project 7 Cablepark, Wakeboard")
         XCTAssertTrue(app.scrollToElement(project7))
-        // Low on the card's right: the middle may hold a link (as in RpplSplitNavigationTests).
-        project7.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.8)).tap()
+        // By default low on the card's right: the middle may hold a link (as in RpplSplitNavigationTests).
+        project7.coordinate(withNormalizedOffset: spot).tap()
         let title = app.descendants(matching: .any)["session-title"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 20))
         let bar = app.navigationBars.firstMatch
