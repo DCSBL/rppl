@@ -3,8 +3,8 @@
 
 For every traced cable: a 900 m square photo around its middle, and a picture of what the ground is made of
 (red = water, green = height of trees and buildings, 255 = 30 m or more, blue = distance to the shore, 255 = 60 m or
-more). Cables of one park that lie
-close together share a photo. `ParkPhotos` finds them by the coordinate in the file name.
+more). Around both a coarse photo of 4.5 km with its water, which the app only shows out of focus. Cables of one park
+that lie close together share a photo. `ParkPhotos` finds them by the coordinate in the file name.
 
 Dutch parks only for now, from PDOK: the national aerial photo (CC BY 4.0, opendata.beeldmateriaal.nl) the water of
 TOP10NL (CC0) and the heights of AHN (CC0), measured from a plane with a laser. Never use Apple Maps images: its terms do not allow it.
@@ -33,6 +33,9 @@ OUT = ROOT / "Rppl/Resources/ParkPhotos"
 SIDE_METERS = 900
 PHOTO_PIXELS = 2048
 GROUND_PIXELS = 1024
+# Same as in ParkPhotos.
+WIDE_METERS = 4500
+WIDE_PIXELS = 1024
 # Same as in ParkScene: a photo further from the cable is not used.
 SHARE_METERS = 100
 SHORE_METERS = 60
@@ -44,6 +47,8 @@ WAVE_SQUARE_METERS = 8
 TOWER_METERS = 40
 # As in the shader.
 TOP_METERS = 30
+PHOTO = ("hwh/luchtfotorgb/wms/v1_0", "Actueel_ortho25", "image/jpeg")
+WATER = ("brt/top10nl/wms/v1_0", "waterdeel", "image/png")
 MERCATOR = "http://www.opengis.net/def/crs/EPSG/0/3857"
 
 
@@ -65,11 +70,11 @@ def meters(one, other):
     return 111_320 * math.hypot(one[0] - other[0], (one[1] - other[1]) * math.cos(math.radians(one[0])))
 
 
-def box(center):
+def box(center, side=SIDE_METERS):
     # Web Mercator: metres grow with the distance to the equator.
     lat, lon = map(math.radians, center)
     x, y = 6_378_137 * lon, 6_378_137 * math.log(math.tan(math.pi / 4 + lat / 2))
-    half = SIDE_METERS / 2 / math.cos(lat)
+    half = side / 2 / math.cos(lat)
     return [f"{edge:.2f}" for edge in (x - half, y - half, x + half, y + half)]
 
 
@@ -78,10 +83,10 @@ def fetch(path, query):
         return Image.open(io.BytesIO(response.read()))
 
 
-def fetch_map(path, layer, image_format, center, pixels):
+def fetch_map(path, layer, image_format, center, pixels, side=SIDE_METERS):
     return fetch(path, {
         "service": "WMS", "version": "1.3.0", "request": "GetMap", "layers": layer, "styles": "", "crs": "EPSG:3857",
-        "bbox": ",".join(box(center)),
+        "bbox": ",".join(box(center, side)),
         "width": pixels, "height": pixels, "format": image_format,
     }).convert("RGB")
 
@@ -170,12 +175,18 @@ def calm(photo, wet):
 
 
 def make(center, points):
-    photo = fetch_map("hwh/luchtfotorgb/wms/v1_0", "Actueel_ortho25", "image/jpeg", center, PHOTO_PIXELS)
-    water = fetch_map("brt/top10nl/wms/v1_0", "waterdeel", "image/png", center, GROUND_PIXELS)
+    photo = fetch_map(*PHOTO, center, PHOTO_PIXELS)
+    water = fetch_map(*WATER, center, GROUND_PIXELS)
     name = f"{center[0]:.6f}_{center[1]:.6f}.webp"
     picture, wet = ground(photo, water, heights(center), near_towers(center, points))
     calm(photo, wet).save(OUT / f"aerial_{name}", quality=70, method=6)
     picture.save(OUT / f"ground_{name}", lossless=True, quality=100, method=6)
+    # Twice the size first: smooth water edges, and names and arrows on the map disappear.
+    size = (WIDE_PIXELS, WIDE_PIXELS)
+    wide = [fetch_map(*layer, center, 2 * WIDE_PIXELS, WIDE_METERS) for layer in (PHOTO, WATER)]
+    wide[0].resize(size, Image.LANCZOS).save(OUT / f"wide_{name}", quality=40, method=6)
+    wet = Image.fromarray(((np.asarray(wide[1])[..., 0] < 225) * 255).astype(np.uint8)).resize(size, Image.BOX)
+    wet.point(lambda value: round(value / 51) * 51).save(OUT / f"widewater_{name}", lossless=True, quality=100, method=6)
     return name
 
 

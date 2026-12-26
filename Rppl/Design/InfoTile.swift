@@ -112,8 +112,8 @@ private struct TileChrome: ViewModifier {
                 } else {
                     ZStack {
                         // On a park (always in dark colours) the picture shines through as through glass.
-                        shape.fill(isOnParkScene ? .thinMaterial : .ultraThinMaterial)
-                        shape.fill(Color.rpplCard.opacity(isOnParkScene ? 0.35 : RpplDesign.tileTintOpacity))
+                        shape.fill(.ultraThinMaterial)
+                        shape.fill(Color.rpplCard.opacity(isOnParkScene ? 0.12 : RpplDesign.tileTintOpacity))
                     }
                 }
             }

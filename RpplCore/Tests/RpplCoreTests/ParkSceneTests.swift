@@ -132,6 +132,13 @@ struct ParkSceneTests {
         #expect(straight.tilted(by: SIMD2()) == straight)
     }
 
+    @Test func staysClearOfButtonsAtTheSide() {
+        let scene = ParkScene(place: Self.place, cables: [rectangle])
+        let zones = ParkTextZones(headerBottom: 300, footerTop: 520, trailing: 110)
+        let camera = ParkCamera(scene: scene, sky: sky(), size: SIMD2(466, 678), zones: zones)
+        #expect(scene.landmarks.allSatisfy { camera.project($0).point.x < 466 - 110 })
+    }
+
     @Test func lightFollowsSunAndClouds() {
         let noon = ParkLight(sky(altitude: 55)), evening = ParkLight(sky(altitude: 4)), night = ParkLight(sky(altitude: -30))
         #expect(evening.sun.x / evening.sun.z > 2 * noon.sun.x / noon.sun.z)
@@ -150,10 +157,10 @@ struct ParkSceneTests {
     @Test func tellsTheShaderWhereTheSunIs() {
         let scene = ParkScene(place: Self.place, cables: [rectangle])
         func values(_ sky: SkyScene, time: Double = 0) -> [SIMD4<Float>] {
-            ParkUniforms.values(camera: camera(scene, sky), sky: sky, zones: Self.zones, pixelsPerPoint: 2, time: time, photoMeters: 900)
+            ParkUniforms.values(camera: camera(scene, sky), sky: sky, zones: Self.zones, pixelsPerPoint: 2, time: time, photoMeters: 900, wideMeters: 4_500)
         }
         let day = values(sky())
-        #expect(day.count == 14)
+        #expect(day.count == 13 && day[10].w == 4_500)
         #expect(day[7].w > 0.7 * 370 && day[12].z == 1)
         #expect(values(sky(cloud: 1))[7].w < 0)
         var storm = sky(cloud: 1)
