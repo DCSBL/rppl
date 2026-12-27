@@ -1175,45 +1175,34 @@ private struct ParkCard: View {
         .contentShape(Rectangle())
     }
 
-    /// Width of the aerial photo along the left edge of the card.
-    private static let photoWidth: CGFloat = 92
+    /// Height of the aerial photo along the bottom edge of the card. It spans the card, so the name keeps its whole width.
+    private static let pictureHeight: CGFloat = 150
 
-    /// Below this card width (an unfolded Duo's list, say) the name would be cut short, so the photo makes room.
-    private static let narrowestWithPhoto: CGFloat = 330
+    private var photo: ParkThumbnail? { thumbnail }
 
-    @State private var cardWidth: CGFloat = .infinity
-
-    /// Larger text or a narrow card needs the whole row for words.
-    private var showsPicture: Bool {
-        !dynamicTypeSize.isAccessibilitySize && cardWidth >= Self.narrowestWithPhoto
-    }
-
-    private var photo: ParkThumbnail? { showsPicture ? thumbnail : nil }
-
-    private var showsStartMap: Bool { hasNoPhoto && showsPicture }
+    private var showsStartMap: Bool { hasNoPhoto }
 
     var body: some View {
         cardContent
-            // Room for the photo, which lies over the card's own padding.
-            .padding(.leading, photo == nil && !showsStartMap ? 0 : Self.photoWidth)
+            // Room for the picture, which lies over the card's own padding.
+            .padding(.bottom, photo == nil && !showsStartMap ? 0 : Self.pictureHeight)
             .logbookCardChrome()
-            .overlay(alignment: .leading) {
+            .overlay(alignment: .bottom) {
                 if let photo {
                     ParkThumbnailView(thumbnail: photo)
-                        .frame(width: Self.photoWidth)
-                        .frame(maxHeight: .infinity)
+                        .frame(height: Self.pictureHeight)
+                        .frame(maxWidth: .infinity)
                         .clipped()
                         .accessibilityHidden(true)
                 } else if showsStartMap {
                     ParkStartMap(park: park)
-                        .frame(width: Self.photoWidth)
-                        .frame(maxHeight: .infinity)
+                        .frame(height: Self.pictureHeight)
+                        .frame(maxWidth: .infinity)
                         .clipped()
                         .accessibilityHidden(true)
                 }
             }
             .clipShape(.rect(cornerRadius: RpplDesign.tileCornerRadius, style: .continuous))
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cardWidth = $0 }
             .task(id: park.id) {
                 guard parkSceneEnabled else { return }
                 thumbnail = await ParkPhotos.shared.thumbnail(for: park)
