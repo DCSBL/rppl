@@ -87,3 +87,57 @@ struct ParkHolidaysTests {
         #expect(day.windows.first?.endMinute == 20 * 60)
     }
 }
+
+struct ParkSchoolHolidaysTests {
+    private let brussels = TimeZone(identifier: "Europe/Brussels")!
+    private let amsterdam = TimeZone(identifier: "Europe/Amsterdam")!
+
+    private func noon(_ iso: String, in zone: TimeZone) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let parts = iso.split(separator: "-").compactMap { Int($0) }
+        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))!
+    }
+
+    @Test func dutchRegionsDiffer() {
+        #expect(ParkSchoolHolidays.names(isoDate: "2027-02-14", country: "NL", region: "south") == ["spring"])
+        #expect(ParkSchoolHolidays.names(isoDate: "2027-02-14", country: "NL", region: "north").isEmpty)
+        // Without a region only holidays equal in all regions count.
+        #expect(ParkSchoolHolidays.names(isoDate: "2027-02-14", country: "NL", region: nil).isEmpty)
+        #expect(ParkSchoolHolidays.names(isoDate: "2027-04-30", country: "NL", region: nil) == ["may"])
+    }
+
+    @Test func flandersNeedsItsRegion() {
+        #expect(ParkSchoolHolidays.names(isoDate: "2027-04-01", country: "BE", region: "VLG") == ["easter"])
+        #expect(ParkSchoolHolidays.names(isoDate: "2027-04-01", country: "BE", region: nil).isEmpty)
+        #expect(ParkSchoolHolidays.names(isoDate: "2027-04-12", country: "BE", region: "VLG").isEmpty)
+    }
+
+    @Test func schoolRuleReplacesOrdinaryHoursButPublicHolidayWins() {
+        let opening = ParkOpening(
+            rules: [
+                ParkOpeningRule(months: [3, 4], days: ["daily"], open: "16:00", close: "19:00"),
+                ParkOpeningRule(schoolHolidays: ["easter"], open: "15:00", close: "19:00"),
+                ParkOpeningRule(holidays: ["easter_monday"], open: "13:00", close: "19:00"),
+            ],
+            holidayRegion: "VLG"
+        )
+        // Tuesday 30 March 2027: school holiday hours.
+        let tuesday = ParkSchedule.day(for: opening, on: noon("2027-03-30", in: brussels), timeZone: brussels)
+        #expect(tuesday.windows.first?.startMinute == 15 * 60)
+        // Easter Monday 29 March 2027: the public holiday rule wins.
+        let monday = ParkSchedule.day(for: opening, on: noon("2027-03-29", in: brussels), timeZone: brussels)
+        #expect(monday.windows.first?.startMinute == 13 * 60)
+        // After the holiday the ordinary hours return.
+        let later = ParkSchedule.day(for: opening, on: noon("2027-04-13", in: brussels), timeZone: brussels)
+        #expect(later.windows.first?.startMinute == 16 * 60)
+    }
+
+    @Test func outsiderUsesPaasvakantieHours() throws {
+        let park = try #require(ParkCatalog.loadBundled().first { $0.id == "outsider-oudenaarde" })
+        let saturday = ParkSchedule.day(for: park.opening, on: noon("2027-04-03", in: brussels), timeZone: brussels)
+        #expect(saturday.windows.first?.startMinute == 13 * 60)
+        let tuesday = ParkSchedule.day(for: park.opening, on: noon("2027-04-06", in: brussels), timeZone: brussels)
+        #expect(tuesday.windows.first?.startMinute == 15 * 60)
+    }
+}
