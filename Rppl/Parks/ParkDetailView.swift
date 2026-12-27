@@ -70,7 +70,7 @@ struct ParkDetailView: View {
         let daySchedule = park.schedule()
         detailContainer(daySchedule)
             .background(RpplBackdrop())
-            .navigationTitle(parkSceneEnabled && !isTitleScrolledAway ? "" : park.compactName)
+            .navigationTitle(parkSceneEnabled ? "" : park.compactName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // One group with titled buttons: the bar can lay them out, or move them into its overflow,
@@ -180,11 +180,10 @@ struct ParkDetailView: View {
             ParkSceneScaffold(
                 sessionId: "park-\(park.id)", sky: sky,
                 park: ParkScene(place: park.location, cables: park.cables ?? [], photos: ParkPhotos.centers),
-                headerHeight: headerHeight, parkHeight: parkHeight, isTitleShown: isTitleScrolledAway, flies: true
+                headerHeight: headerHeight, parkHeight: parkHeight, title: isTitleScrolledAway ? park.compactName : nil, flies: true
             ) {
                 detailScroll(day, isOnPark: true)
                     .environment(\.isOnParkScene, true)
-                    .modifier(ParkSceneBar(isOnPark: true, isTitleShown: isTitleScrolledAway))
             }
         } else {
             detailScroll(day, isOnPark: false)

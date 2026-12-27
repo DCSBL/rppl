@@ -174,7 +174,7 @@ nonisolated enum ParkShader {
         return float4(min(color, float3(1.0)), 1.0);
     }
 
-    // The tilt-shift lens, and what white text needs. `u.v[12].w` blurs and `u.v[11].w` dims all of it for content on top.
+    // The tilt-shift lens, and what white text needs. Tiles start at `u.v[12].w`; `u.v[11].w` dims all of it.
     fragment float4 parkLens(float4 position [[position]],
                              constant Uniforms &u [[buffer(0)]],
                              texture2d<float> scene [[texture(0)]]) {
@@ -185,7 +185,7 @@ nonisolated enum ParkShader {
         // Out of focus the further from the park: a disc of light for every point.
         float above = smoothstep(0.0, 1.0, (headerBottom + band * 0.22 - screen.y) / (headerBottom * 0.75));
         float below = smoothstep(0.0, 1.0, (screen.y - footerTop + band * 0.08) / max((tall - footerTop) * 0.8, 40.0));
-        float radius = max(11.0 * max(above, below * 0.75), u.v[12].w * 2.0);
+        float radius = max(11.0 * max(above, below * 0.75), 6.0 * smoothstep(-20.0, 20.0, screen.y - u.v[12].w));
         // Most of the park is sharp: one look is enough there.
         int looks = radius < 0.3 ? 1 : radius < 4.0 ? 16 : 40;
         float3 color = float3(0.0);

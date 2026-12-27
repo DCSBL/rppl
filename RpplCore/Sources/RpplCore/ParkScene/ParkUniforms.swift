@@ -8,6 +8,9 @@ public struct ParkTextZones: Hashable, Sendable {
     public let leading: Double
     public let trailing: Double
 
+    /// How far out of focus the park is behind tiles, in points.
+    static let tileBlur = 3.0
+
     public init(headerBottom: Double, footerTop: Double, leading: Double = 0, trailing: Double = 0) {
         self.headerBottom = headerBottom
         self.footerTop = footerTop
@@ -25,11 +28,11 @@ public struct ParkTextZones: Hashable, Sendable {
 
 /// What the ground shader (`ParkShader` in the app) reads, in its order.
 public enum ParkUniforms {
-    /// `pixelsPerPoint` is for the ground, `screenScale` for the picture that is shown. `blur` (points) and `dim` (0...1)
-    /// are for content that scrolls over it.
+    /// `pixelsPerPoint` is for the ground, `screenScale` for the picture that is shown. Below
+    /// `tilesTop` tiles cover the park, which is out of focus there; `dim` (0...1) darkens all of it.
     public static func values(
         camera: ParkCamera, sky: SkyScene, zones: ParkTextZones, pixelsPerPoint: Double, time: Double, photoMeters: Double,
-        wideMeters: Double, screenScale: Double, blur: Double = 0, dim: Double = 0
+        wideMeters: Double, screenScale: Double, tilesTop: Double = .infinity, dim: Double = 0
     ) -> [SIMD4<Float>] {
         let light = ParkLight(sky)
         let shine = shineDirection(sky)
@@ -55,7 +58,7 @@ public enum ParkUniforms {
             SIMD4(light.zenith, flash(sky, time: time)),
             SIMD4(light.low, wideMeters),
             SIMD4(sin(toward) * speed, cos(toward) * speed, screenScale, dim),
-            SIMD4(zones.headerBottom, zones.footerTop, clear, blur),
+            SIMD4(zones.headerBottom, zones.footerTop, clear, min(tilesTop, 1e5)),
         ]
         return values.map { SIMD4<Float>($0) }
     }
