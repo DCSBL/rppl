@@ -9,6 +9,8 @@ struct StatisticsView: View {
     @Environment(\.showAppSettings) private var showAppSettings
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var windowWidth: CGFloat = 0
+    /// Width with the bars beside it (iPhone Duo folded): what the system measures its title margin by.
+    @State private var titleWidth: CGFloat = 0
 
     private var layout: WindowLayout {
         WindowLayout.resolve(width: Double(windowWidth), textSize: dynamicTypeSize.windowTextSize)
@@ -20,7 +22,7 @@ struct StatisticsView: View {
             List {
                 // One row, so everything exists at once (a List builds rows lazily, offscreen ones included).
                 VStack(spacing: RpplDesign.tileSpacing) {
-                    SeasonTotals(season: catalog.season, isLoading: catalog.isLoading, inset: LogbookLayout.titleInset(layout, width: windowWidth))
+                    SeasonTotals(season: catalog.season, isLoading: catalog.isLoading, inset: LogbookLayout.titleInset(layout, width: titleWidth))
                     if catalog.season.showsCharts {
                         SeasonCharts(season: catalog.season)
                     } else if !catalog.isLoading {
@@ -52,6 +54,7 @@ struct StatisticsView: View {
             .tint(Color.rpplAccent)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width + $0.safeAreaInsets.leading + $0.safeAreaInsets.trailing } action: { titleWidth = $0 }
     }
 }
 

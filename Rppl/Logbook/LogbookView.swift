@@ -25,6 +25,8 @@ struct LogbookView: View {
     @State private var highlightSessionId: String?
     @State private var didOpenSession = false
     @State private var windowWidth: CGFloat = 0
+    /// Width with the bars beside it (iPhone Duo folded): what the system measures its title margin by.
+    @State private var titleWidth: CGFloat = 0
     @State private var selectedSessionId: String?
     /// Bumped by `select(_:)` when another session is picked while one is open beside the list, so the detail
     /// stack is rebuilt for it: replacing the item of a pushed destination makes SwiftUI report a pop, which
@@ -54,6 +56,7 @@ struct LogbookView: View {
             splitDetail
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width + $0.safeAreaInsets.leading + $0.safeAreaInsets.trailing } action: { titleWidth = $0 }
         .sheet(isPresented: $showAddSession) {
             ManualSessionEditorView(onSaved: flashHighlight)
         }
@@ -176,7 +179,9 @@ struct LogbookView: View {
 
             Section {
                 SeasonTotals(season: catalog.season, isLoading: catalog.isLoading, inset: titleInset)
-                    .listRowInsets(LogbookLayout.rowInsets(top: 0, bottom: 0))
+                    // The sidebar of the split view starts its rows lower under the large title than the plain stack
+                    // of Statistics; this takes it back (measured: -16 gives the 8 pt) so both tabs have the same gap.
+                    .listRowInsets(LogbookLayout.rowInsets(top: -16, bottom: 0))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
@@ -432,7 +437,8 @@ struct LogbookView: View {
         )
     }
 
-    private var titleInset: CGFloat { LogbookLayout.titleInset(layout, width: windowWidth) }
+    /// The inline title of the sidebar column (iPhone Duo, wide windows) sits 4 pt further in than `titleInset` assumes.
+    private var titleInset: CGFloat { LogbookLayout.titleInset(layout, width: titleWidth) + (layout == .twoPane ? 4 : 0) }
 
     private func monthHeader(_ month: MonthGroup<SessionEntry>) -> some View {
         // The numbers sit under the month at accessibility sizes, where the two no longer share a line.
