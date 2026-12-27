@@ -14,8 +14,8 @@ final class ParkPhotos {
     private nonisolated static let photoPixels = 2_048
     private nonisolated static let groundPixels = 1_024
     private nonisolated static let widePixels = 1_024
-    /// Parks kept on the GPU, about 34 MB each. Two panes show up to three at a time.
-    private static let keepOnGPU = 3
+    /// Parks kept on the GPU for the next time, about 34 MB each. A park on screen stays whatever this says.
+    private static let keepOnGPU = 2
 
     /// The four pictures of every place, by the middle of its photo: the app's own, and on top of them what came with a
     /// park data update.
@@ -81,7 +81,10 @@ final class ParkPhotos {
     /// By the middle of the photo, or by the line the land is drawn around.
     private var grounds: [(key: [SIMD2<Double>], task: Task<ParkGround?, Never>)] = []
 
-    private init() {}
+    private init() {
+        // About the rows of two screens: at 3 MB a photo, all parks together would take over 250 MB.
+        thumbnails.totalCostLimit = 48 * 1_024 * 1_024
+    }
 
     private let thumbnails = NSCache<NSString, CGImage>()
 
@@ -98,7 +101,7 @@ final class ParkPhotos {
             image = known
         } else {
             guard let made = try? await StoreIO.runOffMain({ Self.thumbnailImage(file) }) else { return nil }
-            thumbnails.setObject(made, forKey: key)
+            thumbnails.setObject(made, forKey: key, cost: made.bytesPerRow * made.height)
             image = made
         }
         let lines = Self.lines(of: park, around: scene.center)
