@@ -1,7 +1,7 @@
 version: 1
 id: lunalake-heerhugowaard
 created_at: 2026-10-05
-updated_at: 2026-10-07
+updated_at: 2026-12-27
 history:
   - date: 2026-10-05
     description: initial
@@ -9,6 +9,8 @@ history:
     description: Cable layout traced on the map
   - date: 2026-10-07
     description: add languages (nl, en) and Dutch variants of per and note
+  - date: 2026-12-27
+    description: reopens_around 2027-04 (the site says open again in April 2027)
 
 name: Luna Lake
 languages:
@@ -42,6 +44,7 @@ website: https://lunalake.nl
 
 opening:
   source_url: "https://lunalake.nl/openingstijden/"
+  reopens_around: "2027-04"
   booking: required
   rules:
     - months:
