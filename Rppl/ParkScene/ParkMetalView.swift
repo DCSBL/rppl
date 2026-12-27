@@ -22,8 +22,8 @@ final class ParkMotion {
     @ObservationIgnored var flies = false
 }
 
-/// The park of a whole screen, straight from the GPU to the display. Weather moves for a moment; after that a frame is only
-/// drawn when the phone tilts, a finger turns the park or content scrolls over it.
+/// The park of a whole screen, straight from the GPU to the display. Weather and water keep moving while the screen shows.
+/// The ground, the costly half, gets half as many frames as rain and snow unless the park turns.
 struct ParkMetalView: UIViewRepresentable {
     let stage: ParkStage
     let motion: ParkMotion?
@@ -55,8 +55,6 @@ final class ParkDisplay: UIView {
     /// Frames the park has not moved.
     private var rested = 0
 
-    /// Seconds of weather shown; it stays used up when the view comes back.
-    private var played = 0.0
     private var time = 0.0
     /// Degrees the phone is tilted.
     private var leaned = SIMD2<Double>()
@@ -69,9 +67,12 @@ final class ParkDisplay: UIView {
     private struct Drawn: Equatable {
         var turn: SIMD2<Double>
         var time: Double
-        var blur: Double
+        var tilesTop: Double
         var dim: Double
     }
+
+    /// The moment the ground shows.
+    private var groundTime = -Double.infinity
 
     /// Furthest a finger turns the park, in degrees.
     private static let reach = 50.0
@@ -97,6 +98,7 @@ final class ParkDisplay: UIView {
         if self.stage?.request != stage.request {
             if self.stage == nil { time = stage.request.stillTime }
             drawn = nil
+            groundTime = -.infinity
         }
         self.stage = stage
         self.motion = motion
@@ -124,18 +126,17 @@ final class ParkDisplay: UIView {
         guard let stage else { return }
         let step = min(0.1, link.targetTimestamp - link.timestamp)
         let zones = stage.request.zones
-        let progress = min(1, max(0, (motion?.scrolled ?? 0) / max(zones.footerTop, 1)))
-        let isStill = reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled || !stage.request.hasPark || progress >= 0.5
-        if isStill {
+        let scrolled = max(0, motion?.scrolled ?? 0), progress = min(1, scrolled / max(zones.footerTop, 1))
+        let process = ProcessInfo.processInfo
+        let isStill = reduceMotion || process.isLowPowerModeEnabled || !stage.request.hasPark
+            || process.thermalState == .serious || process.thermalState == .critical
+        if !isStill { time += step }
+        if isStill || progress >= 0.5 {
             tilt = nil
         } else {
             let meter = tilt ?? TiltMeter(from: leaned)
             tilt = meter
             leaned = meter.read(orientation: window?.windowScene?.effectiveGeometry.interfaceOrientation)
-            // Eight seconds of weather, then it comes to rest.
-            let pace = min(1, max(0, (10.5 - played) / 2.5))
-            played += step
-            time += step * pace
             // Held still by a finger, the flight waits.
             if motion?.flies == true, motion?.drag == nil { flown += step }
         }
@@ -146,8 +147,10 @@ final class ParkDisplay: UIView {
             turned = abs(turned) < 0.02 ? 0 : turned * exp(-step * 5)
         }
         let flight = motion?.flies == true ? Self.sweep * sin(2 * .pi * flown / Self.sweepSeconds) : 0
-        // Not further out of focus: the park has to stay recognisable through the tiles.
-        draw(stage, Drawn(turn: leaned + SIMD2(turned + flight, 0), time: time, blur: reduceMotion ? 0 : 3 * progress, dim: 0.25 * progress))
+        draw(stage, Drawn(
+            turn: leaned + SIMD2(turned + flight, 0), time: time, tilesTop: reduceMotion ? .infinity : zones.footerTop - scrolled,
+            dim: 0.15 * progress
+        ))
     }
 
     /// Fewer pixels for the ground when a frame takes the GPU too long: on a moving park a stutter shows, those do not.
@@ -158,11 +161,14 @@ final class ParkDisplay: UIView {
     private func draw(_ stage: ParkStage, _ next: Drawn) {
         // A hand is never quite still: what nobody sees is not drawn.
         let change = drawn.map { abs($0.turn.x - next.turn.x) + abs($0.turn.y - next.turn.y) } ?? .infinity
-        let movesGround = change > 0.02 || drawn?.time != next.time
+        let isTurning = change > 0.02, isCovered = next.tilesTop <= 0
+        let movesGround = isTurning || (!isCovered && next.time - groundTime > 0.025)
+        let sky = stage.request.sky
+        let falls = (sky.rain > 0 || sky.snow > 0) && drawn?.time != next.time
         rested = movesGround ? 0 : rested + 1
         // Once it lies still it gets all its pixels.
         let settles = rested == 20 && sharpScale < ParkRequest.groundScale
-        guard movesGround || settles || drawn?.blur != next.blur || drawn?.dim != next.dim else { return }
+        guard movesGround || settles || falls || drawn?.tilesTop != next.tilesTop || drawn?.dim != next.dim else { return }
         guard let layer = layer as? CAMetalLayer, layer.drawableSize.width > 0, let renderer = ParkRenderer.shared else { return }
         let request = stage.request
         // The lap stays with ground that is not drawn again.
@@ -173,12 +179,13 @@ final class ParkDisplay: UIView {
         if sharp?.width != width || sharp?.height != height { sharp = renderer.groundCanvas(width: width, height: height) }
         guard let sharp, let commands = renderer.makeCommands(), let drawable = layer.nextDrawable() else { return }
         let moment = request.moment(
-            camera: stage.camera.turned(by: next.turn), time: next.time, scale: scale, ground: ground, blur: next.blur,
-            dim: next.dim
+            camera: stage.camera.turned(by: next.turn), time: next.time, scale: scale, ground: ground,
+            tilesTop: next.tilesTop, dim: next.dim
         )
         if movesGround || settles {
             renderer.drawGround(stage.ground, uniforms: moment.uniforms, to: sharp, in: commands)
             sharpScale = ground
+            groundTime = next.time
         }
         renderer.drawPicture(moment, ground: sharp, to: drawable.texture, in: commands)
         if movesGround {
@@ -195,6 +202,9 @@ final class ParkDisplay: UIView {
 
 /// How far the phone is tilted from the way it was held a moment ago, as degrees to turn the view. Asks for no permission.
 private final class TiltMeter {
+    /// Furthest a tilt turns the view, in degrees.
+    private static let reach = SIMD2(5.0, 6.0)
+
     private let manager = CMMotionManager()
     private var rest: SIMD2<Double>?
     private var turn: SIMD2<Double>
@@ -219,11 +229,14 @@ private final class TiltMeter {
             default: SIMD2(gravity.x, gravity.y)
             }
             let before = rest ?? now
-            // The rest position follows slowly, so any way of holding the phone becomes the straight view.
-            rest = before + (now - before) * 0.005
-            wanted = ((now - before) * SIMD2(50, 28)).clamped(lowerBound: SIMD2(-14, -7), upperBound: SIMD2(14, 7))
+            // The rest position follows slowly, so any way of holding the phone becomes the straight view. What lies
+            // beyond the reach follows fast: after a big move the park swings back instead of standing at its limit.
+            let moved = now - before, near = moved.clamped(lowerBound: SIMD2(repeating: -0.25), upperBound: SIMD2(repeating: 0.25))
+            rest = before + moved * 0.008 + (moved - near) * 0.06
+            // Gives way less and less. Forward and back looks further over the park or lower along it.
+            wanted = SIMD2(Self.reach.x * tanh(moved.x * 4), Self.reach.y * tanh(moved.y * 4))
         }
-        turn += (wanted - turn) * 0.14
+        turn += (wanted - turn) * 0.1
         return turn
     }
 }

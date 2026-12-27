@@ -163,8 +163,8 @@ struct ParkSceneTests {
 
     @Test func drawsWhatStandsInThePark() throws {
         let scene = ParkScene(place: Self.place, cables: [rectangle]), calm = sky()
-        func corners(_ scene: ParkScene, _ sky: SkyScene, blur: Double = 0) -> [SIMD4<Float>] {
-            ParkDrawing(scene: scene, sky: sky, camera: camera(scene, sky), zones: Self.zones, time: 3, blur: blur).corners
+        func corners(_ scene: ParkScene, _ sky: SkyScene, tilesTop: Double = .infinity) -> [SIMD4<Float>] {
+            ParkDrawing(scene: scene, sky: sky, camera: camera(scene, sky), zones: Self.zones, time: 3, tilesTop: tilesTop).corners
         }
         let dry = corners(scene, calm)
         #expect(!dry.isEmpty && dry.count.isMultiple(of: 9))
@@ -174,9 +174,10 @@ struct ParkSceneTests {
         rain.rain = 1
         snow.snow = 1
         #expect(corners(scene, rain).count > dry.count + 900 && corners(scene, snow).count > dry.count + 900)
-        // Out of focus every edge is at least that soft.
-        let soft = corners(scene, calm, blur: 3)
-        #expect(stride(from: 2, to: soft.count, by: 3).allSatisfy { soft[$0].y >= 3 })
+        // Behind tiles every edge is soft, above them nothing changes.
+        let covered = corners(scene, calm, tilesTop: -1_000)
+        #expect(stride(from: 2, to: covered.count, by: 3).allSatisfy { covered[$0].y >= 3 })
+        #expect(corners(scene, calm, tilesTop: 10_000) == dry)
     }
 
     @Test func staysClearOfButtonsAtTheSide() {

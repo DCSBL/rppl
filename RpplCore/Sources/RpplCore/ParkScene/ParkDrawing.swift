@@ -14,21 +14,22 @@ public struct ParkDrawing: Sendable {
     private let zones: ParkTextZones
     private let time: Double
     private let light: ParkLight
-    /// Points everything is out of focus.
-    private let blur: Double
+    /// Below this the park is out of focus, behind tiles.
+    private let tilesTop: Double
 
     /// Points a line reaches past its edge, for antialiasing.
     private static let margin = 0.75
 
     public init(
-        scene: ParkScene, sky: SkyScene, camera: ParkCamera, zones: ParkTextZones, time: Double, hasGround: Bool = true, blur: Double = 0
+        scene: ParkScene, sky: SkyScene, camera: ParkCamera, zones: ParkTextZones, time: Double, hasGround: Bool = true,
+        tilesTop: Double = .infinity
     ) {
         self.scene = scene
         self.sky = sky
         self.camera = camera
         self.zones = zones
         self.time = time
-        self.blur = blur
+        self.tilesTop = tilesTop
         light = ParkLight(sky)
         if hasGround { addShadows() }
         addLap()
@@ -41,12 +42,18 @@ public struct ParkDrawing: Sendable {
 
     // MARK: Lines
 
+    /// Points a line is out of focus at this height, at least `feather`.
+    private func softness(at point: SIMD2<Double>, feather: Double) -> Double {
+        let part = min(1, max(0, (point.y - tilesTop) / 40 + 0.5))
+        return max(feather, ParkTextZones.tileBlur * part * part * (3 - 2 * part))
+    }
+
     /// A line through `points`; one colour, or one for each point.
     private mutating func line(
         _ points: [SIMD2<Double>], width: Double, _ colors: [SIMD4<Double>], feather: Double = 0, closed: Bool = false
     ) {
         guard points.count > 1 else { return }
-        let count = points.count, half = width / 2, soft = max(feather, blur), reach = half + max(soft, Self.margin)
+        let count = points.count, half = width / 2, softs = points.map { softness(at: $0, feather: feather) }
         func normal(_ from: Int, _ to: Int) -> SIMD2<Double>? {
             let step = points[to] - points[from], length = hypot(step.x, step.y)
             return length > 0.001 ? SIMD2(-step.y, step.x) / length : nil
@@ -63,30 +70,33 @@ public struct ParkDrawing: Sendable {
         }
         for index in 0..<(closed ? count : count - 1) {
             let next = (index + 1) % count
+            func edge(_ index: Int, _ side: Double) -> (SIMD2<Double>, SIMD2<Double>) {
+                let reach = (half + max(softs[index], Self.margin)) * side
+                return (points[index] + asides[index] * reach, SIMD2(0, reach))
+            }
             quad(
-                (points[index] - asides[index] * reach, SIMD2(0, -reach)), (points[index] + asides[index] * reach, SIMD2(0, reach)),
-                (points[next] - asides[next] * reach, SIMD2(0, -reach)), (points[next] + asides[next] * reach, SIMD2(0, reach)),
-                colors[index % colors.count], colors[next % colors.count], half: half, soft: soft
+                edge(index, -1), edge(index, 1), edge(next, -1), edge(next, 1),
+                colors[index % colors.count], colors[next % colors.count], half: half, soft: SIMD2(softs[index], softs[next])
             )
         }
     }
 
     private mutating func dot(_ point: SIMD2<Double>, radius: Double, _ color: SIMD4<Double>, feather: Double = 0) {
-        let soft = max(feather, blur), reach = radius + max(soft, Self.margin)
+        let soft = softness(at: point, feather: feather), reach = radius + max(soft, Self.margin)
         func corner(_ x: Double, _ y: Double) -> (SIMD2<Double>, SIMD2<Double>) { (point + SIMD2(x, y) * reach, SIMD2(x, y) * reach) }
-        quad(corner(-1, -1), corner(1, -1), corner(-1, 1), corner(1, 1), color, color, half: radius, soft: soft)
+        quad(corner(-1, -1), corner(1, -1), corner(-1, 1), corner(1, 1), color, color, half: radius, soft: SIMD2(soft, soft))
     }
 
     private mutating func quad(
         _ first: (SIMD2<Double>, SIMD2<Double>), _ second: (SIMD2<Double>, SIMD2<Double>),
         _ third: (SIMD2<Double>, SIMD2<Double>), _ fourth: (SIMD2<Double>, SIMD2<Double>),
-        _ start: SIMD4<Double>, _ end: SIMD4<Double>, half: Double, soft: Double
+        _ start: SIMD4<Double>, _ end: SIMD4<Double>, half: Double, soft: SIMD2<Double>
     ) {
-        let shape = SIMD4<Float>(Float(half), Float(soft), 0, 0)
-        for (corner, color) in [(first, start), (second, start), (third, end), (second, start), (third, end), (fourth, end)] {
+        let near = SIMD4<Float>(Float(half), Float(soft.x), 0, 0), far = SIMD4<Float>(Float(half), Float(soft.y), 0, 0)
+        for (corner, isFar) in [(first, false), (second, false), (third, true), (second, false), (third, true), (fourth, true)] {
             corners.append(SIMD4<Float>(SIMD4(corner.0.x, corner.0.y, corner.1.x, corner.1.y)))
-            corners.append(SIMD4<Float>(color))
-            corners.append(shape)
+            corners.append(SIMD4<Float>(isFar ? end : start))
+            corners.append(isFar ? far : near)
         }
     }
 

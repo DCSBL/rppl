@@ -18,7 +18,8 @@ struct ParkSceneView: View {
     let sessionId: String
     /// Nil until the lap and the park are known.
     let park: ParkScene?
-    let sky: SkyScene
+    /// Nil while a screen loads: only an earlier picture shows.
+    let sky: SkyScene?
     /// Bottom of the header text, from the top of this view.
     let headerBottom: CGFloat
     /// Height of the open part between the header and the content below it.
@@ -28,37 +29,49 @@ struct ParkSceneView: View {
     /// What moves the park of a whole screen; a card without it is a still.
     var motion: ParkMotion?
 
-    /// A card's picture.
+    /// The picture of a card, or of a screen until its park moves.
     @State private var still: CGImage?
     /// The park of a whole screen.
     @State private var stage: ParkStage?
 
     var body: some View {
         GeometryReader { proxy in
-            let request = park.map { makeRequest($0, size: proxy.size) }
+            let request = park.flatMap { makeRequest($0, size: proxy.size) }, key = self.key(proxy.size)
             ZStack {
                 backdrop
                 if isPlain {
                     if let request, !dynamicTypeSize.hidesDecoration { ParkLapLine(camera: request.camera, lap: request.park.lap) }
-                } else if motion == nil {
-                    if let image = still ?? ParkStills.shared.known(key(proxy.size))?.image {
+                } else {
+                    if let image = still ?? ParkStills.shared.known(key)?.image {
                         Image(decorative: image, scale: displayScale).resizable().transition(.opacity)
+                    } else if motion != nil, let image = ParkStills.shared.anyKnown(sessionId: sessionId) {
+                        // The same place from the same side: the picture of its card, out of focus.
+                        Image(decorative: image, scale: displayScale).resizable().scaledToFill()
+                            .frame(width: proxy.size.width, height: proxy.size.height)
+                            .blur(radius: 24, opaque: true)
+                            .overlay(.black.opacity(0.25))
+                            .clipped()
                     }
-                } else if let stage {
-                    ParkMetalView(stage: stage, motion: motion, scale: displayScale, reduceMotion: reduceMotion)
-                        .transition(.opacity)
+                    if let stage {
+                        ParkMetalView(stage: stage, motion: motion, scale: displayScale, reduceMotion: reduceMotion)
+                            .transition(.opacity)
+                    }
                 }
             }
             .task(id: Run(request: request, size: proxy.size, isPlain: isPlain)) {
                 guard !isPlain, proxy.size.width > 0, proxy.size.height > 0 else { return }
                 if motion == nil {
-                    await loadStill(request, key: key(proxy.size))
+                    await loadStill(request, key: key)
                 } else if let request, stage?.request != request, let ground = await ParkPhotos.shared.ground(for: request.park) {
                     let camera = await request.preparedCamera()
                     guard !Task.isCancelled else { return }
                     withRpplAnimation(stage == nil ? .easeOut(duration: 0.3) : nil) {
                         stage = ParkStage(request: request, camera: camera, ground: ground)
                     }
+                    // For the next time this screen opens, once it has come to rest.
+                    try? await Task.sleep(for: .seconds(1.5))
+                    guard !Task.isCancelled else { return }
+                    _ = await ParkStills.shared.still(request, key: key)
                 }
             }
         }
@@ -75,6 +88,7 @@ struct ParkSceneView: View {
     private var isPlain: Bool { reduceTransparency || contrast == .increased }
 
     private var backdrop: Color {
+        guard let sky else { return .black }
         let color = ParkLight(sky).backdrop
         return Color(.sRGBLinear, red: color.x, green: color.y, blue: color.z)
     }
@@ -83,8 +97,9 @@ struct ParkSceneView: View {
         ParkStills.Key(sessionId: sessionId, width: Int(size.width * displayScale), height: Int(size.height * displayScale))
     }
 
-    private func makeRequest(_ park: ParkScene, size: CGSize) -> ParkRequest {
-        ParkRequest(
+    private func makeRequest(_ park: ParkScene, size: CGSize) -> ParkRequest? {
+        guard let sky else { return nil }
+        return ParkRequest(
             park: park, sky: sky, size: SIMD2(size.width.rounded(), size.height.rounded()),
             zones: ParkTextZones(
                 headerBottom: headerBottom.rounded(), footerTop: (headerBottom + parkHeight).rounded(),
@@ -142,16 +157,19 @@ nonisolated struct ParkRequest: Hashable, Sendable {
     /// The moment a still shows, another one for every session.
     var stillTime: Double { 40 + Double(sky.seed % 97) }
 
-    /// `ground` is how many pixels a point the ground gets. `blur` in points, `dim` 0...1: for content that scrolls over it.
+    /// `ground` is how many pixels a point the ground gets. Below `tilesTop` tiles cover the park; `dim` is 0...1.
     func moment(
-        camera: ParkCamera, time: Double, scale: Double, ground: Double = groundScale, blur: Double = 0, dim: Double = 0
+        camera: ParkCamera, time: Double, scale: Double, ground: Double = groundScale, tilesTop: Double = .infinity,
+        dim: Double = 0
     ) -> ParkRenderer.Moment {
         ParkRenderer.Moment(
             uniforms: ParkUniforms.values(
                 camera: camera, sky: sky, zones: zones, pixelsPerPoint: ground, time: time,
-                photoMeters: ParkPhotos.sideMeters, wideMeters: ParkPhotos.wideMeters, screenScale: scale, blur: blur, dim: dim
+                photoMeters: ParkPhotos.sideMeters, wideMeters: ParkPhotos.wideMeters, screenScale: scale,
+                tilesTop: tilesTop, dim: dim
             ),
-            corners: hasPark ? ParkDrawing(scene: park, sky: sky, camera: camera, zones: zones, time: time, blur: blur).corners : []
+            corners: hasPark
+                ? ParkDrawing(scene: park, sky: sky, camera: camera, zones: zones, time: time, tilesTop: tilesTop).corners : []
         )
     }
 
@@ -204,26 +222,27 @@ extension SkyScene {
     }
 }
 
-/// A scrolling screen in front of its session's park. The park stays put and blurs while content scrolls over it
-/// (no blur with Reduce Motion); the first `headerHeight` points of the content are the text above it. Content gives the
-/// open part `parkTurnArea()`, so a finger turns the park.
+/// A scrolling screen in front of its session's park. The park stays put and goes out of focus behind the tiles that
+/// scroll over it (not with Reduce Motion); the first `headerHeight` points of the content are the text above it. Content
+/// gives the open part `parkTurnArea()`, so a finger turns the park.
 struct ParkSceneScaffold<Content: View>: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var motion = ParkMotion()
     @State private var rest: Rest?
+    @State private var isScrolled = false
     let sessionId: String
-    /// Nil while loading: the backdrop shows.
+    /// Nil while loading: the park of last time shows, if there is one.
     let sky: SkyScene?
     let park: ParkScene?
     let headerHeight: CGFloat
     let parkHeight: CGFloat
-    /// The bar has its own title and is taller for it.
-    let isTitleShown: Bool
+    /// Shows at the top once the big title scrolled away. Not in the navigation bar, which jumps when it gets a title.
+    let title: String?
     /// The park slowly sweeps from side to side by itself, for a screen about the park rather than one of its sessions.
     var flies = false
     @ViewBuilder let content: Content
 
-    /// The screen before anything scrolled. A bar that grows halfway must not move the park.
+    /// The screen before anything scrolled.
     private struct Rest: Equatable {
         let size: CGSize
         let insets: EdgeInsets
@@ -233,11 +252,13 @@ struct ParkSceneScaffold<Content: View>: View {
         GeometryReader { proxy in
             let now = Rest(size: proxy.size, insets: proxy.safeAreaInsets)
             let rest = rest ?? now
-            ZStack {
-                if let sky, headerHeight > 0 {
+            let isOnPark = sky != nil || ParkStills.shared.anyKnown(sessionId: sessionId) != nil
+            ZStack(alignment: .top) {
+                if isOnPark {
                     ParkSceneView(
                         sessionId: sessionId,
-                        park: park,
+                        // Its place in the picture depends on the text above it.
+                        park: headerHeight > 0 ? park : nil,
                         sky: sky,
                         headerBottom: rest.insets.top + headerHeight,
                         parkHeight: parkHeight,
@@ -249,30 +270,72 @@ struct ParkSceneScaffold<Content: View>: View {
                 content
                     .environment(motion)
                     // White text and dark glass tiles, whatever the phone's own appearance.
-                    .environment(\.colorScheme, sky == nil ? colorScheme : .dark)
+                    .environment(\.colorScheme, isOnPark ? .dark : colorScheme)
+                    .modifier(ParkSceneBar(isOnPark: isOnPark))
                     .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, offset in
                         motion.scrolled = offset + rest.insets.top
+                        if isScrolled != (motion.scrolled > 6) { isScrolled.toggle() }
                     }
+                if isOnPark {
+                    ParkSceneTop(title: title, isScrolled: isScrolled, insets: rest.insets).ignoresSafeArea()
+                }
             }
             .onChange(of: flies, initial: true) { motion.flies = flies }
             .onChange(of: now, initial: true) {
-                if !isTitleShown || self.rest?.size != now.size { self.rest = now }
+                if !isScrolled || self.rest?.size != now.size { self.rest = now }
             }
         }
     }
 }
 
-/// The navigation bar over a park scene: white clock and title, and glass once the big title scrolled away.
-struct ParkSceneBar: ViewModifier {
+/// What scrolls away under the clock and the buttons fades out, and the title stands there in small.
+private struct ParkSceneTop: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    let title: String?
+    let isScrolled: Bool
+    let insets: EdgeInsets
+
+    var body: some View {
+        // Clock and buttons are above the content, or on iPhone Duo beside it.
+        let hasBar = insets.top > 60, middle = max(28, insets.top - 22)
+        ZStack(alignment: .top) {
+            Rectangle()
+                .fill(reduceTransparency ? AnyShapeStyle(Color.black.opacity(0.8)) : AnyShapeStyle(.ultraThinMaterial))
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.5), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                .frame(height: middle + 52)
+                .opacity(isScrolled ? 1 : 0)
+            Text(title ?? "")
+                .font(.headline)
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44, alignment: hasBar ? .center : .leading)
+                .padding(.leading, insets.leading + (hasBar ? 72 : 20))
+                .padding(.trailing, insets.trailing + (hasBar ? 72 : 20))
+                .padding(.top, middle - 22)
+                .opacity(title == nil ? 0 : 1)
+                .accessibilityHidden(title == nil)
+                .accessibilityAddTraits(.isHeader)
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .environment(\.colorScheme, .dark)
+        .allowsHitTesting(false)
+        .rpplAnimation(.easeOut(duration: 0.2), value: isScrolled)
+        .rpplAnimation(.easeOut(duration: 0.2), value: title == nil)
+    }
+}
+
+/// The navigation bar over a park scene: white clock and buttons, and no background or title of its own.
+private struct ParkSceneBar: ViewModifier {
     /// False while there is no scene: the bar stays as it is.
     let isOnPark: Bool
-    let isTitleShown: Bool
 
     func body(content: Content) -> some View {
         content
             // Without a visible background the system ignores the colour scheme, and the clock stays black.
             .toolbarBackgroundVisibility(isOnPark ? .visible : .automatic, for: .navigationBar)
-            .toolbarBackground(isTitleShown ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(.clear), for: .navigationBar)
+            .toolbarBackground(.clear, for: .navigationBar)
             .toolbarColorScheme(isOnPark ? .dark : nil, for: .navigationBar)
+            // `ParkSceneTop` does this without the jumps.
+            .scrollEdgeEffectHidden(isOnPark, for: .top)
     }
 }
