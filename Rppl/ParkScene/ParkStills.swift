@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 /// The pictures of the logbook cards, and the first moment of the screens behind them. Kept on disk too, so the logbook
 /// opens with its parks in place instead of drawing them one by one. A picture of another build of the app shows until
-/// its card has drawn a new one; what was not looked at for a month goes.
+/// its card has drawn a new one; what was not looked at on thirty days that the app was used goes.
 final class ParkStills {
     static let shared = ParkStills()
 
@@ -95,27 +95,49 @@ final class ParkStills {
         return String(Int(made?.timeIntervalSince1970 ?? 0))
     }()
 
-    /// Days a picture stays without being looked at. A session of months ago may take a moment when it is opened again.
-    private nonisolated static let keepDays = 30.0
+    /// Days of use a picture stays without being looked at. A session of months ago may take a moment when it is opened
+    /// again.
+    private nonisolated static let keepDays = 30
+
+    /// How many days the app has been used with park pictures, today included. Pictures age by these and not by the
+    /// calendar: after a month away nothing has been passed over, so nothing goes.
+    private nonisolated static let useDay: Int = {
+        let defaults = UserDefaults.standard, dayKey = "rppl.parkStills.useDay", dateKey = "rppl.parkStills.useDate"
+        let today = Calendar.current.startOfDay(for: .now).timeIntervalSinceReferenceDate
+        var day = defaults.integer(forKey: dayKey)
+        if day == 0 || defaults.double(forKey: dateKey) != today {
+            day += 1
+            defaults.set(day, forKey: dayKey)
+            defaults.set(today, forKey: dateKey)
+        }
+        return day
+    }()
+
+    /// The date a file gets for a day of use: files have no other place to keep a number.
+    private nonisolated static func date(ofUseDay day: Int) -> Date { Date(timeIntervalSinceReferenceDate: Double(day) * 86_400) }
     /// Sizes kept of one session: upright and on its side, folded and unfolded.
     private nonisolated static let keepSizes = 4
 
-    /// `<session>-<size>_<fingerprint>.heic`. Its date is when it was last looked at.
+    /// `<session>-<size>_<fingerprint>.heic`. Its date stands for the day of use it was last looked at.
     private nonisolated static let folder: URL = {
-        let caches = URL.cachesDirectory.appending(path: "ParkStills"), name = "stills", files = FileManager.default
-        // Earlier versions kept a folder for every build.
+        let caches = URL.cachesDirectory.appending(path: "ParkStills"), name = "kept", files = FileManager.default
+        // Earlier versions kept a folder for every build, or dated their files by the calendar.
         for old in (try? files.contentsOfDirectory(atPath: caches.path)) ?? [] where old != name {
             try? files.removeItem(at: caches.appending(path: old))
         }
         let folder = caches.appending(path: name)
         try? files.createDirectory(at: folder, withIntermediateDirectories: true)
-        let limit = Date.now.addingTimeInterval(-keepDays * 86_400)
+        let limit = date(ofUseDay: useDay - keepDays)
         for file in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         where lastLooked(file) < limit {
             try? files.removeItem(at: file)
         }
         return folder
     }()
+
+    private nonisolated static func markLooked(_ file: URL) {
+        try? FileManager.default.setAttributes([.modificationDate: date(ofUseDay: useDay)], ofItemAtPath: file.path)
+    }
 
     private nonisolated static func lastLooked(_ file: URL) -> Date {
         (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
@@ -150,7 +172,7 @@ final class ParkStills {
                   let source = CGImageSourceCreateWithURL(file as CFURL, nil),
                   let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
             else { return nil }
-            try? FileManager.default.setAttributes([.modificationDate: Date.now], ofItemAtPath: file.path)
+            markLooked(file)
             return Stored(fingerprint: String(fingerprint), image: image)
         }
     }
@@ -162,7 +184,9 @@ final class ParkStills {
         for old in sizes.dropFirst(keepSizes - 1) { try? FileManager.default.removeItem(at: old) }
         guard let data = heic(image) else { return }
         do {
-            try data.write(to: folder.appending(path: "\(key.name)_\(fingerprint).heic"), options: .atomic)
+            let file = folder.appending(path: "\(key.name)_\(fingerprint).heic")
+            try data.write(to: file, options: .atomic)
+            markLooked(file)
         } catch {
             WakeLog.debug(.ui, "park still: \(error.localizedDescription)")
         }
