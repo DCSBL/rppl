@@ -309,7 +309,7 @@ struct LogbookSessionDetailView: View {
             .padding(.bottom, 24)
             .readableWidth()
         }
-        .detailMargins(isEmbeddedInSplit ? LogbookLayout.wideInset : 20)
+        .detailMargins(isEmbeddedInSplit ? LogbookLayout.wideInset : LogbookLayout.horizontalInset)
         // UI tests find the open session by its park (RpplSplitNavigationTests).
         .accessibilityIdentifier("session-detail-\(manifest?.parkId ?? "loading")")
         .navigationTitle(barTitle(isOnPark: isOnPark))
