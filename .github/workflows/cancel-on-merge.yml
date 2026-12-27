@@ -6,13 +6,15 @@
 #   - changes to the project file, Info.plist, CI scripts, release workflows or Xcode Cloud scripts
 # Pushes to main are never cancelled by this workflow (and macos-ci.yml only cancels PR runs).
 #
-# pull_request_target runs the workflow from the base branch and checks out no PR code; the PR head
-# SHA and file list are only read through the API.
+# This uses `pull_request` (not `pull_request_target`): GitHub's default policy for public repos
+# rejects `pull_request_target` with a startup failure (seen since 2026-12-16), so nothing was ever
+# cancelled. The workflow checks out no PR code; the PR head SHA and file list are only read through
+# the API. PRs from forks and Dependabot get a read-only token, so cancelling is best effort there.
 
 name: Cancel CI on merge
 
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
 
 permissions:
