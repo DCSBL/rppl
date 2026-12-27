@@ -1,4 +1,3 @@
-import CoreMotion
 import Metal
 import RpplCore
 import SwiftUI
@@ -18,7 +17,7 @@ final class ParkMotion {
     @ObservationIgnored var scrolled: CGFloat = 0
     /// Points a finger has moved to the side since it came down, nil without one.
     @ObservationIgnored var drag: CGFloat?
-    /// Turns the park slowly from side to side without a finger or a tilt.
+    /// Turns the park slowly from side to side without a finger.
     @ObservationIgnored var flies = false
 }
 
@@ -45,7 +44,6 @@ final class ParkDisplay: UIView {
     private var scale = 1.0
     private var reduceMotion = false
     private var link: CADisplayLink?
-    private var tilt: TiltMeter?
     /// The ground of the last frame, before the lens.
     private var sharp: MTLTexture?
     private var drawn: Drawn?
@@ -56,8 +54,6 @@ final class ParkDisplay: UIView {
     private var rested = 0
 
     private var time = 0.0
-    /// Degrees the phone is tilted.
-    private var leaned = SIMD2<Double>()
     /// Degrees a finger turned the park; springs back.
     private var turned = 0.0
     /// Seconds of flight; only counts while the park is in view and nobody holds it.
@@ -65,7 +61,7 @@ final class ParkDisplay: UIView {
 
     /// What the picture on screen was made from.
     private struct Drawn: Equatable {
-        var turn: SIMD2<Double>
+        var turn: Double
         var time: Double
         var tilesTop: Double
         var dim: Double
@@ -105,17 +101,13 @@ final class ParkDisplay: UIView {
         self.scale = scale
         self.reduceMotion = reduceMotion
         (layer as? CAMetalLayer)?.drawableSize = CGSize(width: stage.request.size.x * scale, height: stage.request.size.y * scale)
-        if reduceMotion { tilt = nil }
     }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
         link?.invalidate()
         link = nil
-        guard window != nil else {
-            tilt = nil
-            return
-        }
+        guard window != nil else { return }
         let link = CADisplayLink(target: self, selector: #selector(tick))
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         link.add(to: .main, forMode: .common)
@@ -130,15 +122,10 @@ final class ParkDisplay: UIView {
         let process = ProcessInfo.processInfo
         let isStill = reduceMotion || process.isLowPowerModeEnabled || !stage.request.hasPark
             || process.thermalState == .serious || process.thermalState == .critical
-        if !isStill { time += step }
-        if isStill || progress >= 0.5 {
-            tilt = nil
-        } else {
-            let meter = tilt ?? TiltMeter(from: leaned)
-            tilt = meter
-            leaned = meter.read(orientation: window?.windowScene?.effectiveGeometry.interfaceOrientation)
+        if !isStill {
+            time += step
             // Held still by a finger, the flight waits.
-            if motion?.flies == true, motion?.drag == nil { flown += step }
+            if motion?.flies == true, motion?.drag == nil, progress < 0.5 { flown += step }
         }
         // The park gives way less and less, and swings back when it is let go.
         if let drag = motion?.drag {
@@ -148,7 +135,7 @@ final class ParkDisplay: UIView {
         }
         let flight = motion?.flies == true ? Self.sweep * sin(2 * .pi * flown / Self.sweepSeconds) : 0
         draw(stage, Drawn(
-            turn: leaned + SIMD2(turned + flight, 0), time: time, tilesTop: reduceMotion ? .infinity : zones.footerTop - scrolled,
+            turn: turned + flight, time: time, tilesTop: reduceMotion ? .infinity : zones.footerTop - scrolled,
             dim: 0.15 * progress
         ))
     }
@@ -159,9 +146,8 @@ final class ParkDisplay: UIView {
     }
 
     private func draw(_ stage: ParkStage, _ next: Drawn) {
-        // A hand is never quite still: what nobody sees is not drawn.
-        let change = drawn.map { abs($0.turn.x - next.turn.x) + abs($0.turn.y - next.turn.y) } ?? .infinity
-        let isTurning = change > 0.02, isCovered = next.tilesTop <= 0
+        // What nobody sees is not drawn.
+        let isTurning = drawn.map { abs($0.turn - next.turn) > 0.02 } ?? true, isCovered = next.tilesTop <= 0
         let movesGround = isTurning || (!isCovered && next.time - groundTime > 0.025)
         let sky = stage.request.sky
         let falls = (sky.rain > 0 || sky.snow > 0) && drawn?.time != next.time
@@ -179,7 +165,7 @@ final class ParkDisplay: UIView {
         if sharp?.width != width || sharp?.height != height { sharp = renderer.groundCanvas(width: width, height: height) }
         guard let sharp, let commands = renderer.makeCommands(), let drawable = layer.nextDrawable() else { return }
         let moment = request.moment(
-            camera: stage.camera.turned(by: next.turn), time: next.time, scale: scale, ground: ground,
+            camera: stage.camera.turned(by: SIMD2(next.turn, 0)), time: next.time, scale: scale, ground: ground,
             tilesTop: next.tilesTop, dim: next.dim
         )
         if movesGround || settles {
@@ -197,47 +183,6 @@ final class ParkDisplay: UIView {
         commands.present(drawable)
         commands.commit()
         drawn = next
-    }
-}
-
-/// How far the phone is tilted from the way it was held a moment ago, as degrees to turn the view. Asks for no permission.
-private final class TiltMeter {
-    /// Furthest a tilt turns the view, in degrees.
-    private static let reach = SIMD2(5.0, 6.0)
-
-    private let manager = CMMotionManager()
-    private var rest: SIMD2<Double>?
-    private var turn: SIMD2<Double>
-
-    /// Starts from the view that is shown, so it glides back to the middle instead of jumping.
-    init(from turn: SIMD2<Double>) {
-        self.turn = turn
-        manager.deviceMotionUpdateInterval = 1.0 / 60
-        manager.startDeviceMotionUpdates()
-    }
-
-    isolated deinit { manager.stopDeviceMotionUpdates() }
-
-    func read(orientation: UIInterfaceOrientation?) -> SIMD2<Double> {
-        var wanted = SIMD2<Double>()
-        if let gravity = manager.deviceMotion?.gravity {
-            // Right and up of the screen, whichever way it is held.
-            let now = switch orientation {
-            case .landscapeLeft: SIMD2(gravity.y, -gravity.x)
-            case .landscapeRight: SIMD2(-gravity.y, gravity.x)
-            case .portraitUpsideDown: SIMD2(-gravity.x, -gravity.y)
-            default: SIMD2(gravity.x, gravity.y)
-            }
-            let before = rest ?? now
-            // The rest position follows slowly, so any way of holding the phone becomes the straight view. What lies
-            // beyond the reach follows fast: after a big move the park swings back instead of standing at its limit.
-            let moved = now - before, near = moved.clamped(lowerBound: SIMD2(repeating: -0.25), upperBound: SIMD2(repeating: 0.25))
-            rest = before + moved * 0.008 + (moved - near) * 0.06
-            // Gives way less and less. Forward and back looks further over the park or lower along it.
-            wanted = SIMD2(Self.reach.x * tanh(moved.x * 4), Self.reach.y * tanh(moved.y * 4))
-        }
-        turn += (wanted - turn) * 0.1
-        return turn
     }
 }
 
