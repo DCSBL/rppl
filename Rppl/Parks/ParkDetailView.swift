@@ -1051,6 +1051,7 @@ struct ParkDetailView: View {
                         Link(destination: url) {
                             Label(ParkFormatting.linkKind(link.kind), systemImage: "link")
                         }
+                        .copyable(link.url)
                     }
                 }
             }
