@@ -212,9 +212,9 @@ struct ParkDetailView: View {
                 aboutCard
                 linksCard
                 footer
-                if isOnPark, ParkPhotos.covers(park), let license = ParkPhotos.license {
-                    Link(destination: license) {
-                        Text("Aerial photo, edited: \(ParkPhotos.credit)").multilineTextAlignment(.leading)
+                if isOnPark, let credit = ParkPhotos.credit(for: park) {
+                    Link(destination: credit.license) {
+                        Text("Aerial photo, edited: \(credit.owner)").multilineTextAlignment(.leading)
                     }
                     .font(.caption2)
                     .foregroundStyle(.white)

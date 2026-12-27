@@ -582,9 +582,9 @@ struct LogbookSessionDetailView: View {
                     AppleWeatherAttribution(info: weatherAttribution.info)
                         .task { await weatherAttribution.loadIfNeeded() }
                 }
-                if skyScene != nil, ParkPhotos.covers(matchedPark), let license = ParkPhotos.license {
-                    Link(destination: license) {
-                        Text("Aerial photo, edited: \(ParkPhotos.credit)").multilineTextAlignment(.leading)
+                if skyScene != nil, let credit = ParkPhotos.credit(for: matchedPark) {
+                    Link(destination: credit.license) {
+                        Text("Aerial photo, edited: \(credit.owner)").multilineTextAlignment(.leading)
                     }
                     .font(.caption2)
                     .foregroundStyle(.white)

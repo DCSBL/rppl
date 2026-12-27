@@ -55,18 +55,33 @@ final class ParkPhotos {
         return places.filter { $0.value.files.count == Pictures.kinds.count }
     }
 
-    /// Whose photos they are; the licence asks to say so, and that they were changed.
-    static let credit = "opendata.beeldmateriaal.nl, CC BY 4.0"
-    static let license = URL(string: "https://creativecommons.org/licenses/by/4.0/")
+    /// Whose photo a park has. The licences ask to say so, and that it was changed.
+    struct Credit: Equatable {
+        let owner: String
+        let license: URL
+    }
+
+    /// Nil for a park without a photo.
+    static func credit(for park: Park?) -> Credit? {
+        guard let park else { return nil }
+        let scene = ParkScene(place: park.location, cables: park.cables ?? [], photos: centers)
+        return scene.hasPhoto ? pictures[scene.center].flatMap { credit(in: $0.files["aerial"]) } : nil
+    }
+
+    /// The script writes it in the photo: the owner, a space, the link to the licence.
+    private static func credit(in file: URL?) -> Credit? {
+        let source = file.flatMap { CGImageSourceCreateWithURL($0 as CFURL, nil) }
+        let properties = source.flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) } as? [CFString: Any]
+        let tiff = properties?[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
+        guard let text = tiff?[kCGImagePropertyTIFFCopyright] as? String, let space = text.lastIndex(of: " "),
+              let license = URL(string: String(text[text.index(after: space)...])) else { return nil }
+        return Credit(owner: String(text[..<space]), license: license)
+    }
 
     /// By the middle of the photo, or by the line the land is drawn around.
     private var grounds: [(key: [SIMD2<Double>], task: Task<ParkGround?, Never>)] = []
 
     private init() {}
-
-    static func covers(_ park: Park?) -> Bool {
-        park.map { ParkScene(place: $0.location, cables: $0.cables ?? [], photos: centers).hasPhoto } ?? false
-    }
 
     private let thumbnails = NSCache<NSString, CGImage>()
 

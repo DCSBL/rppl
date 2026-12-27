@@ -1,7 +1,7 @@
 import XCTest
 
 extension XCUIApplication {
-    /// Scrolls (short drags, so it cannot overshoot) until `element` is hittable in the upper part of the
+    /// Scrolls (short, slow drags, so the list does not fling past it) until `element` is hittable in the upper part of the
     /// window. Lazy lists only build rows near the viewport (a small screen or big text pushes the cards
     /// off it), and a tap or swipe on a row at the screen edge misses. Stops once a drag no longer moves it.
     /// `container` is what to drag: the whole window by default; beside a detail column, the list itself.
@@ -12,7 +12,7 @@ extension XCUIApplication {
         func drag(up: Bool) {
             let start = area.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.7 : 0.35))
             let end = area.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.4 : 0.65))
-            start.press(forDuration: 0.05, thenDragTo: end)
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
         }
         var previousMinY: CGFloat?
         for _ in 0..<maxDrags {
@@ -21,8 +21,9 @@ extension XCUIApplication {
                 continue
             }
             let frame = element.frame
-            if frame.maxY <= top {
-                drag(up: false) // overshot: it is above the area
+            if frame.midY <= top {
+                // Overshot. `isHittable` fails the test when the middle is off screen.
+                drag(up: false)
             } else if element.isHittable && frame.midY < top + height * 0.7 {
                 return
             } else if frame.minY == previousMinY {
