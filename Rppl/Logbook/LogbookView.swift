@@ -689,6 +689,7 @@ private struct SessionCard: View {
         .background {
             if headerHeight > 0 {
                 ParkSceneView(
+                    sessionId: entry.id,
                     park: park,
                     sky: sky,
                     headerBottom: RpplDesign.tilePadding + headerHeight,

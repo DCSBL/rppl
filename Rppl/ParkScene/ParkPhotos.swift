@@ -14,8 +14,8 @@ final class ParkPhotos {
     private nonisolated static let photoPixels = 2_048
     private nonisolated static let groundPixels = 1_024
     private nonisolated static let widePixels = 1_024
-    /// Parks kept on the GPU, about 34 MB each. A logbook shows one or two at a time.
-    private static let keepOnGPU = 2
+    /// Parks kept on the GPU, about 34 MB each. Two panes show up to three at a time.
+    private static let keepOnGPU = 3
 
     /// File names without `aerial_` or `ground_`, by the middle of the photo they name.
     private static let names: [ParkCoordinate: String] = {

@@ -88,8 +88,6 @@ public struct ParkTower: Hashable, Sendable {
     /// Where the boom leaves the mast, and its free end above the wheel.
     public let joint: SIMD3<Double>
     public let tip: SIMD3<Double>
-    /// Where the stay wires reach the ground.
-    public let stays: [SIMD3<Double>]
 
     /// Taller than life: nobody measured the towers, and at true height they vanish on a card.
     public static let height = 26.0
@@ -98,16 +96,13 @@ public struct ParkTower: Hashable, Sendable {
     private static let arm = 16.3
 
     init(wheel: SIMD2<Double>, outward: SIMD2<Double>) {
-        func at(_ out: Double, _ height: Double, aside: Double = 0) -> SIMD3<Double> {
-            SIMD3(wheel + outward * out + SIMD2(-outward.y, outward.x) * aside, height)
-        }
+        func at(_ out: Double, _ height: Double) -> SIMD3<Double> { SIMD3(wheel + outward * out, height) }
         let jointHeight = Self.cableHeight + 2
         self.wheel = at(0, Self.cableHeight)
         foot = at(Self.arm, 0)
         top = at(Self.arm * 0.38, Self.height)
         joint = at(Self.arm * (1 - 0.62 * jointHeight / Self.height), jointHeight)
         tip = at(0, Self.cableHeight + 1)
-        stays = [at(Self.arm + 20, 0, aside: 10), at(Self.arm + 20, 0, aside: -10)]
     }
 
     /// A tower pulls its bend outward, so it stands on the bisector of the two cable stretches. That is within 5° of

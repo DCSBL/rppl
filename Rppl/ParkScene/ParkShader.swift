@@ -128,14 +128,14 @@ nonisolated enum ParkShader {
         float3 h = normalize(view + glint);
         float down = clamp((screen.y - headerBottom) / max(footerTop - headerBottom, 1.0), 0.0, 1.6);
         // The sun stays in the water of the park, not in what lies behind the header.
-        float near = smoothstep(headerBottom * 0.55, headerBottom * 1.05, screen.y);
+        float near = smoothstep(0.0, 0.22, down);
         float lobe = near * exp(-dot(h.xy / h.z, h.xy / h.z) / 0.12);
         // The glitter stands under the sun and widens toward the viewer.
-        if (sunX > 0.0) lobe *= exp(-pow((screen.x - sunX) / (width * (0.05 + 0.12 * down)), 2.0)) * (1.15 - 0.45 * down);
+        if (sunX > -9e4) lobe *= exp(-pow((screen.x - sunX) / (width * (0.05 + 0.12 * down)), 2.0)) * (1.15 - 0.45 * down);
         float sparkle = smoothstep(0.55, 0.80, noise(q * float2(0.85, 0.36) - float2(time * 0.8, 0.0)) * 0.55
             + noise(q * float2(1.7, 0.8) + float2(time * 0.5, 4.0)) * 0.45 + lobe * 0.10);
         water += sunColor * (lobe * lobe * 0.22 + sparkle * lobe * 0.62) * (1.0 - over) * shade * (1.0 - rain) * (1.0 - snow * 0.6);
-        if (sunX > 0.0) {
+        if (sunX > -9e4) {
             // Its reflection, broken up by the waves.
             float mirrored = near * exp(-pow((screen.x - sunX) / (width * (0.03 + 0.05 * down)), 2.0) - pow((down - 0.42) / 0.30, 2.0));
             water += sunColor * mirrored * (0.18 + 1.5 * smoothstep(0.42, 0.72, noise(q * float2(1.1, 0.4) - float2(time * 0.9, 0.0)))) * clear * shade;
@@ -174,23 +174,25 @@ nonisolated enum ParkShader {
         return float4(min(color, float3(1.0)), 1.0);
     }
 
-    // The tilt-shift lens, and what white text needs.
+    // The tilt-shift lens, and what white text needs. `u.v[12].w` blurs and `u.v[11].w` dims all of it for content on top.
     fragment float4 parkLens(float4 position [[position]],
                              constant Uniforms &u [[buffer(0)]],
                              texture2d<float> scene [[texture(0)]]) {
         float width = u.v[0].x, tall = u.v[0].y, ratio = u.v[0].z, headerBottom = u.v[12].x, footerTop = u.v[12].y;
-        float2 screen = position.xy / ratio, size = float2(width, tall);
+        float2 screen = position.xy / u.v[11].z, size = float2(width, tall);
         float band = footerTop - headerBottom;
 
         // Out of focus the further from the park: a disc of light for every point.
         float above = smoothstep(0.0, 1.0, (headerBottom + band * 0.22 - screen.y) / (headerBottom * 0.75));
         float below = smoothstep(0.0, 1.0, (screen.y - footerTop + band * 0.08) / max((tall - footerTop) * 0.8, 40.0));
-        float radius = 11.0 * max(above, below * 0.75);
+        float radius = max(11.0 * max(above, below * 0.75), u.v[12].w * 2.0);
+        // Most of the park is sharp: one look is enough there.
+        int looks = radius < 0.3 ? 1 : radius < 4.0 ? 16 : 40;
         float3 color = float3(0.0);
         float total = 0.0;
-        for (int i = 0; i < 40; i++) {
-            float2 at = screen + radius * sqrt((float(i) + 0.5) / 40.0) * float2(cos(float(i) * 2.39996), sin(float(i) * 2.39996));
-            float3 light = scene.sample(smooth, at / size, level(log2(1.0 + radius * ratio * 0.16))).rgb;
+        for (int i = 0; i < looks; i++) {
+            float2 at = screen + radius * sqrt((float(i) + 0.5) / float(looks)) * float2(cos(float(i) * 2.39996), sin(float(i) * 2.39996));
+            float3 light = scene.sample(smooth, at / size, level(log2(1.0 + radius * ratio * (looks == 40 ? 0.16 : 0.25)))).rgb;
             // Bright points win, as in a real lens.
             float weight = 1.0 + 3.0 * smoothstep(0.5, 1.0, luminance(light));
             color += light * weight;
@@ -211,7 +213,29 @@ nonisolated enum ParkShader {
         color /= 1.0 + luminance(color) / (0.17 * pow(14.0, open));
         // sRGB, with a little noise against banding.
         float3 coded = mix(1.055 * pow(color, float3(1.0 / 2.4)) - 0.055, color * 12.92, step(color, float3(0.0031308)));
-        return float4(coded + (hash(position.xy) - 0.5) / 200.0, 1.0);
+        return float4(coded * (1.0 - u.v[11].w) + (hash(position.xy) - 0.5) / 200.0, 1.0);
+    }
+
+    // `ParkDrawing`: lines and dots, softened by what `parkLens` does to the ground.
+    struct Stroke { float4 position [[position]]; float2 from; float4 color; float2 shape; };
+
+    vertex Stroke parkStroke(uint id [[vertex_id]], constant float4 *corners [[buffer(0)]], constant Uniforms &u [[buffer(1)]]) {
+        float4 place = corners[id * 3];
+        Stroke out;
+        out.position = float4(place.x / u.v[0].x * 2.0 - 1.0, 1.0 - place.y / u.v[0].y * 2.0, 0.0, 1.0);
+        out.from = place.zw;
+        out.color = corners[id * 3 + 1];
+        out.shape = corners[id * 3 + 2].xy;
+        return out;
+    }
+
+    fragment float4 parkStrokeColor(Stroke in [[stage_in]], constant Uniforms &u [[buffer(0)]]) {
+        float soft = max(in.shape.y, 0.5 / u.v[11].z);
+        float cover = clamp((in.shape.x + soft - length(in.from)) / (2.0 * soft), 0.0, 1.0);
+        // A thin line does not get wider by being out of focus, but fainter.
+        cover = mix(cover, cover * cover * (3.0 - 2.0 * cover), step(1.0, in.shape.y)) * min(1.0, (in.shape.x + 0.5) / soft + 0.15);
+        float alpha = in.color.a * cover;
+        return float4(in.color.rgb * alpha * (1.0 - u.v[11].w), alpha);
     }
     """
 }
