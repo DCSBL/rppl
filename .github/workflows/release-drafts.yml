@@ -1,4 +1,4 @@
-# Release drafts. Keeps two draft GitHub releases up to date (scripts/ci/draft_releases.py, Docs/Release.md):
+# Release drafts. Keeps two draft GitHub releases up to date with DCSBL/calver-release-drafter (Docs/Release.md):
 #
 # - the next beta, X.Y.Z-beta.N: changes since the previous beta
 # - the next final, X.Y.Z: changes since the previous final release
@@ -7,11 +7,11 @@
 # release published: the next drafts appear right away (a new beta number, or the next version once the
 #   final is out), with "No changes" notes when nothing was merged, so a build can be released early.
 #
-# With ANTHROPIC_API_KEY the notes are an AI-written changelog (the plain PR list folded underneath), regenerated
-# only when the merged PRs change.
+# With ANTHROPIC_API_KEY the notes are a changelog written by Claude (the plain PR list folded underneath),
+# regenerated only when the merged PRs change. A published release with <!-- not-shipped --> in its notes is skipped
+# as the start of the next notes.
 #
 # Drafts create no tag and start no build; only publishing one does. Runs a few seconds on Linux.
-# No Release Drafter: it keeps one draft per config and would let two configs overwrite each other.
 
 name: "Release: drafts"
 
@@ -28,21 +28,36 @@ concurrency:
 
 permissions:
   contents: write
+  pull-requests: read # PR descriptions for the changelog
 
 jobs:
   drafts:
     name: Update draft releases
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
       - name: Update drafts
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        uses: DCSBL/calver-release-drafter@477a8fdf474a67777e983b20a68f54653f987f70 # pre-release, DCSBL/calver-release-drafter#3
+        with:
+          drafts: final, beta
+          notes: claude
           # Optional: without it the drafts keep the plain PR list.
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: python3 scripts/ci/draft_releases.py
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          model: claude-sonnet-5-5
+          skip-marker: '<!-- not-shipped -->'
+          type-pattern: '^[a-z]+\(([a-z]+)\):\s*\S'
+          groups: |
+            New: feat
+            Fixed: fix
+            Under the hood: refactor, test, docs, chore
+          instructions: |
+            You write the changelog of a GitHub release of Rppl, a free cable park tracker for wakeboard and waterski
+            riders (Apple Watch records, iPhone shows). You get the pull requests merged since the previous release.
+
+            - Write in English, as markdown, for the maintainer and TestFlight testers ("What to Test").
+            - Start with a one or two sentence summary of the release, then bullet lists under "## New", "## Fixed"
+              and "## Under the hood" (leave out empty sections). Rider-facing changes first.
+            - One short, matter-of-fact line per change, in plain words, no hype, no emoji. Merge related PRs and drop
+              PRs that cancel each other. Dependency bumps and bot PRs go on one line under "Under the hood" at most.
+            - Keep wakeboard slang (session, set, lap, riding, cable, dock, rider, Water Lock). Say "tower", never "mast".
+            - Add the PR numbers in brackets at the end of each line, like (#12) or (#12, #15).
