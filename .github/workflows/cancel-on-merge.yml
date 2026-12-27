@@ -48,7 +48,7 @@ jobs:
             echo "Scary paths changed: runs keep going."; exit 0
           fi
           ids="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$SHA&event=pull_request&per_page=100" \
-            -q '.workflow_runs[] | select(.status != "completed") | .id')"
+            -q '.workflow_runs[] | select(.status != "completed" and .name != "Cancel CI on merge") | .id')"
           for id in $ids; do
             echo "Cancelling run $id"
             gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel" >/dev/null || true
