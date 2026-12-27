@@ -180,6 +180,23 @@ final class RpplSplitNavigationTests: XCTestCase {
         check(waitShown(parkDetail("lakeside-zwolle")), "park did not open a second time")
     }
 
+    /// Back from the full-screen map lands on the park, not on the list (reported on a folded Duo).
+    @MainActor
+    func testBackFromParkMapReturnsToPark() {
+        launch()
+        openParksTab()
+        openPark("Zwolle")
+        check(waitShown(parkDetail("lakeside-zwolle")), "park detail did not open")
+        let map = app.buttons["Map"].firstMatch
+        check(app.scrollToElement(map, in: nil), "no map button on the park")
+        map.tap()
+        sleep(1)
+        tapBack()
+        // Longer than the delay that confirms a back to the list.
+        sleep(2)
+        check(parkDetail("lakeside-zwolle").exists, "back from the map left the park")
+    }
+
     @MainActor
     func testPickingAnotherParkReplacesTheOpenOne() throws {
         launch()

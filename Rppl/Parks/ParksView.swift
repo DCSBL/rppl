@@ -55,6 +55,12 @@ struct ParksView: View {
     @State private var detailStackToken = 0
     /// The park `select(_:)` is about to push on a rebuilt detail stack.
     @State private var switchingToPark: String?
+    /// The window is compact, kept as state so that delayed work reads the current value (an `@Environment`
+    /// value captured by a closure is the one from when the closure was made).
+    @State private var isCompact = false
+    /// When the width class last changed (fold or unfold); the list reports a deselection around then.
+    @State private var sizeClassChangedAt = Date.distantPast
+    @State private var pendingBack: Task<Void, Never>?
     @AppStorage(AppSettingsKey.mapUsesSatellite) private var mapUsesSatellite = false
     @FocusState private var searchFieldFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
@@ -292,9 +298,33 @@ struct ParksView: View {
             guard id != nil, horizontalSizeClass == .compact else { return }
             withRpplAnimation { compactColumn = .detail }
         }
+        // Back to the list clears the selection, but only once the column has stayed there: while a screen
+        // pushed on the park pops (the full-screen map) or the window folds or unfolds, the column may pass
+        // through the list and the park must stay open.
         .onChange(of: compactColumn) { _, column in
-            guard column == .sidebar, horizontalSizeClass == .compact else { return }
-            selectedParkID = nil
+            pendingBack?.cancel()
+            WakeLog.debug(.ui, "compact column \(column == .sidebar ? "sidebar" : "detail"), compact \(isCompact)")
+            guard column == .sidebar, isCompact else { return }
+            pendingBack = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(450))
+                guard !Task.isCancelled, compactColumn == .sidebar, isCompact else { return }
+                selectedParkID = nil
+            }
+        }
+        // Fold and unfold keep the open park: beside the list it has to be pushed on a fresh stack, and
+        // collapsed the detail column has to be on top.
+        .onChange(of: horizontalSizeClass, initial: true) { old, new in
+            isCompact = new == .compact
+            guard old != nil, old != new else { return }
+            sizeClassChangedAt = Date()
+            pendingBack?.cancel()
+            WakeLog.debug(.ui, "width class \(String(describing: old)) to \(String(describing: new)), selected \(selectedParkID ?? "nil")")
+            guard let id = selectedParkID else { return }
+            if new == .compact {
+                compactColumn = .detail
+            } else {
+                reopenBesideList(id)
+            }
         }
         .sheet(isPresented: $showEditor, onDismiss: reloadDrafts) {
             ParkEditorView(original: nil)
@@ -546,6 +576,8 @@ struct ParksView: View {
     /// of it straight away, which closed it again.
     private func select(_ id: String?) {
         WakeLog.debug(.ui, "select park \(id ?? "nil") (was \(selectedParkID ?? "nil"))")
+        // Back has not cleared the selection yet: the park is still the one to show.
+        if let id, id == selectedParkID, horizontalSizeClass == .compact { compactColumn = .detail }
         guard let id, let current = selectedParkID, id != current, horizontalSizeClass != .compact else {
             switchingToPark = nil
             selectedParkID = id
@@ -561,9 +593,25 @@ struct ParksView: View {
         }
     }
 
-    /// The list's selection, through `select(_:)`.
+    /// Pushes the open park again on a fresh, empty detail stack (unfolded from the collapsed layout).
+    private func reopenBesideList(_ id: String) {
+        switchingToPark = id
+        detailStackToken += 1
+        selectedParkID = nil
+        DispatchQueue.main.async {
+            guard switchingToPark == id else { return }
+            switchingToPark = nil
+            selectedParkID = id
+        }
+    }
+
+    /// The list's selection, through `select(_:)`. A deselection right after the width class changed is the
+    /// list rebuilding itself, not the person closing the park.
     private var parkSelection: Binding<String?> {
-        Binding(get: { switchingToPark ?? selectedParkID }, set: { select($0) })
+        Binding(get: { switchingToPark ?? selectedParkID }, set: { id in
+            if id == nil, Date().timeIntervalSince(sizeClassChangedAt) < 1 { return }
+            select(id)
+        })
     }
 
     /// Park pushed on the detail column's stack beside the list; nil while collapsed, where the park is the
