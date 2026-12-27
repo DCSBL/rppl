@@ -2,16 +2,6 @@ import CoreMotion
 import RpplCore
 import SwiftUI
 
-// TEMP: removed before merge.
-@MainActor enum ParkTrace {
-    static var lines: [String] = []
-    static let start = ContinuousClock.now
-    static func add(_ text: String) {
-        let time = Double((ContinuousClock.now - start) / .milliseconds(1))
-        if lines.last?.hasSuffix(text) != true { lines.append("\(Int(time)) \(text)") }
-    }
-}
-
 extension EnvironmentValues {
     /// Content stands straight on a `ParkSceneView`: text and icons are white. `rpplTileChrome` switches it off again.
     @Entry var isOnParkScene = false
@@ -53,7 +43,6 @@ struct ParkSceneView: View {
                 )
             }
             let shown = frame ?? request.flatMap(ParkFrames.shared.cached)
-            let _ = isLive ? ParkTrace.add("body park \(park != nil) size \(proxy.size) header \(headerBottom) frame \(frame != nil) shown \(shown != nil) image \(shown?.image != nil) plain \(isPlain) moves \(moves)") : ()
             ZStack {
                 backdrop
                 if isPlain {
@@ -71,7 +60,6 @@ struct ParkSceneView: View {
                 }
             }
             .task(id: Run(request: isPlain ? nil : request, moves: moves)) {
-                if isLive { ParkTrace.add("task request \(request != nil)") }
                 guard !isPlain, let request, request.size.x > 0, request.size.y > 0 else { return }
                 await run(request)
             }
@@ -99,7 +87,6 @@ struct ParkSceneView: View {
     private func run(_ request: ParkFrameRequest) async {
         if frame?.request != request {
             let still = await ParkFrames.shared.still(request)
-            if isLive { ParkTrace.add("still image \(still.image != nil) cancelled \(Task.isCancelled)") }
             guard !Task.isCancelled else { return }
             withRpplAnimation(.easeOut(duration: 0.4)) { frame = still }
         }

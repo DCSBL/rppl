@@ -139,12 +139,6 @@ struct LogbookSessionDetailView: View {
     var body: some View {
         detailContainer
             .background(RpplBackdrop())
-            .overlay(alignment: .bottom) {
-                TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    Text(verbatim: ParkTrace.lines.joined(separator: "; ")).font(.system(size: 1)).lineLimit(1)
-                        .opacity(0.02).accessibilityIdentifier("park-trace")
-                }
-            }
             .confirmationDialog("Discard changes?", isPresented: $showsDiscardDialog, titleVisibility: .visible) {
                 Button("Discard changes", role: .destructive) { endFlagEditing() }
                 Button("Keep editing", role: .cancel) {}
@@ -514,8 +508,6 @@ struct LogbookSessionDetailView: View {
     /// Part of the session load, not a `.task` of the view: from the second session on SwiftUI cancels those while the
     /// screen slides in and never starts them again, which left every later session without its park.
     private func loadParkScene() async {
-        ParkTrace.add("load place \(place != nil) manifest \(manifest != nil)")
-        defer { ParkTrace.add("load done \(parkScene != nil) cancelled \(Task.isCancelled)") }
         guard parkSceneEnabled, let manifest else { return }
         if parks.isEmpty { await loadParks() }
         guard let place else { return }
@@ -588,10 +580,11 @@ struct LogbookSessionDetailView: View {
                         .task { await weatherAttribution.loadIfNeeded() }
                 }
                 if skyScene != nil, ParkPhotos.covers(matchedPark), let license = ParkPhotos.license {
-                    Link("Aerial photo, edited: \(ParkPhotos.credit)", destination: license)
-                        .multilineTextAlignment(.leading)
-                        .font(.caption2)
-                        .foregroundStyle(.white)
+                    Link(destination: license) {
+                        Text("Aerial photo, edited: \(ParkPhotos.credit)").multilineTextAlignment(.leading)
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.white)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1172,7 +1165,6 @@ struct LogbookSessionDetailView: View {
     /// Park YAML parsing stays off the main actor so the first frame does not wait for it.
     private func loadParks() async {
         parks = (try? await StoreIO.runOffMain { ParkCatalog.loadApp() }) ?? []
-        ParkTrace.add("parks \(parks.count) cancelled \(Task.isCancelled)")
     }
 
     /// Shows the session as soon as its summary is read; GPS tracks and the city name fill in after.
