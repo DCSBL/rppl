@@ -930,6 +930,34 @@ private struct ParkDraftCard: View {
     }
 }
 
+/// The aerial photo of a park, filling its frame, with the cables on it in white.
+private struct ParkThumbnailView: View {
+    let thumbnail: ParkThumbnail
+
+    var body: some View {
+        Image(decorative: thumbnail.image, scale: 1)
+            .resizable()
+            .scaledToFill()
+            .overlay {
+                Canvas { context, size in
+                    // The photo fills the frame from its middle, so metres scale with the longer side.
+                    let scale = max(size.width, size.height) / ParkPhotos.thumbnailMeters
+                    for line in thumbnail.lines {
+                        var path = Path()
+                        for (index, point) in line.points.enumerated() {
+                            let place = CGPoint(x: size.width / 2 + point.x * scale, y: size.height / 2 - point.y * scale)
+                            if index == 0 { path.move(to: place) } else { path.addLine(to: place) }
+                        }
+                        if line.isLoop { path.closeSubpath() }
+                        // A dark edge keeps the line visible on light roofs and fields.
+                        context.stroke(path, with: .color(.black.opacity(0.45)), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                        context.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                    }
+                }
+            }
+    }
+}
+
 private struct ParkCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let park: Park
@@ -943,7 +971,7 @@ private struct ParkCard: View {
 
     @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
     /// Aerial photo of the park, with "Park scene" on.
-    @State private var thumbnail: CGImage?
+    @State private var thumbnail: ParkThumbnail?
 
     private var statusBadge: (text: String, color: Color)? {
         ParkStatusBadge.text(for: park, filterDate: filterDate)
@@ -1050,7 +1078,7 @@ private struct ParkCard: View {
     /// Width of the aerial photo along the left edge of the card.
     private static let photoWidth: CGFloat = 92
 
-    private var photo: CGImage? { dynamicTypeSize.hidesDecoration ? nil : thumbnail }
+    private var photo: ParkThumbnail? { dynamicTypeSize.hidesDecoration ? nil : thumbnail }
 
     var body: some View {
         cardContent
@@ -1059,9 +1087,7 @@ private struct ParkCard: View {
             .logbookCardChrome()
             .overlay(alignment: .leading) {
                 if let photo {
-                    Image(decorative: photo, scale: 1)
-                        .resizable()
-                        .scaledToFill()
+                    ParkThumbnailView(thumbnail: photo)
                         .frame(width: Self.photoWidth)
                         .frame(maxHeight: .infinity)
                         .clipped()
