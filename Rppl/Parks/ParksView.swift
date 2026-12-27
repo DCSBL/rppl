@@ -970,7 +970,7 @@ private struct ParkStartMap: View {
     let park: Park
 
     var body: some View {
-        let place = (park.cables ?? []).lazy.compactMap { $0.starts.first?.point }.first ?? park.location
+        let place = (park.cables ?? []).lazy.compactMap { $0.starts.first?.point.coordinate }.first ?? park.location
         let coordinate = CLLocationCoordinate2D(latitude: place.lat, longitude: place.lon)
         Map(initialPosition: .camera(MapCamera(centerCoordinate: coordinate, distance: 900)), interactionModes: []) {
             Annotation("", coordinate: coordinate, anchor: .center) {
