@@ -120,7 +120,8 @@ extension ParkFormatting {
         from: String?,
         until: String?,
         dates: [String]?,
-        holidays: [String]? = nil
+        holidays: [String]? = nil,
+        schoolHolidays: [String]? = nil
     ) -> [String] {
         var parts: [String] = []
         if let months, !months.isEmpty { parts.append(monthsSummary(months)) }
@@ -129,6 +130,7 @@ extension ParkFormatting {
         if let until { parts.append(String(localized: "until \(ParkEditorDates.shortDate(until))")) }
         if let dates, !dates.isEmpty { parts.append(String(localized: "\(dates.count) dates")) }
         if holidays != nil { parts.append(String(localized: "Public holidays")) }
+        if schoolHolidays != nil { parts.append(String(localized: "School holidays")) }
         return parts
     }
 
@@ -137,7 +139,7 @@ extension ParkFormatting {
         var parts: [String] = []
         // "September" next to a month heading adds nothing, same rule as the park page.
         if let label = rule.label, !isMonthLabel(label) { parts.append(label) }
-        parts += selectorDetails(months: rule.months, days: rule.days, from: rule.from, until: rule.until, dates: rule.dates, holidays: rule.holidays)
+        parts += selectorDetails(months: rule.months, days: rule.days, from: rule.from, until: rule.until, dates: rule.dates, holidays: rule.holidays, schoolHolidays: rule.schoolHolidays)
         if parts.isEmpty { parts.append(String(localized: "Every day, all year")) }
         return ("\(rule.open) – \(close)", parts.joined(separator: " · "))
     }
@@ -149,7 +151,7 @@ extension ParkFormatting {
         } else if numbered != false, !slot.id.isEmpty {
             parts.append(String(localized: "Block \(slot.id)"))
         }
-        parts += selectorDetails(months: slot.months, days: slot.days, from: slot.from, until: slot.until, dates: slot.dates, holidays: slot.holidays)
+        parts += selectorDetails(months: slot.months, days: slot.days, from: slot.from, until: slot.until, dates: slot.dates, holidays: slot.holidays, schoolHolidays: slot.schoolHolidays)
         return (Self.slot(slot), parts.isEmpty ? nil : parts.joined(separator: " · "))
     }
 

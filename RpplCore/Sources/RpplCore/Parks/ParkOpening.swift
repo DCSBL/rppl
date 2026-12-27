@@ -13,6 +13,8 @@ public protocol ParkDateSelector {
     var dates: [String]? { get }
     /// Public holiday names (`easter_sunday`, `christmas_day`, …) or `any`, see `ParkHolidays`.
     var holidays: [String]? { get }
+    /// School holiday names (`easter`, `summer`, …) or `any`, see `ParkSchoolHolidays`.
+    var schoolHolidays: [String]? { get }
 }
 
 public struct ParkOpeningRule: Codable, Equatable, Sendable, ParkDateSelector {
@@ -23,6 +25,7 @@ public struct ParkOpeningRule: Codable, Equatable, Sendable, ParkDateSelector {
     public var until: String?
     public var dates: [String]?
     public var holidays: [String]?
+    public var schoolHolidays: [String]?
     /// `HH:mm`
     public var open: String
     public var close: String
@@ -36,6 +39,7 @@ public struct ParkOpeningRule: Codable, Equatable, Sendable, ParkDateSelector {
         until: String? = nil,
         dates: [String]? = nil,
         holidays: [String]? = nil,
+        schoolHolidays: [String]? = nil,
         open: String,
         close: String,
         note: String? = nil
@@ -47,6 +51,7 @@ public struct ParkOpeningRule: Codable, Equatable, Sendable, ParkDateSelector {
         self.until = until
         self.dates = dates
         self.holidays = holidays
+        self.schoolHolidays = schoolHolidays
         self.open = open
         self.close = close
         self.note = note
@@ -63,6 +68,7 @@ public struct ParkSlot: Codable, Equatable, Sendable, ParkDateSelector {
     public var until: String?
     public var dates: [String]?
     public var holidays: [String]?
+    public var schoolHolidays: [String]?
     public var start: String
     public var end: String
 
@@ -75,6 +81,7 @@ public struct ParkSlot: Codable, Equatable, Sendable, ParkDateSelector {
         until: String? = nil,
         dates: [String]? = nil,
         holidays: [String]? = nil,
+        schoolHolidays: [String]? = nil,
         start: String,
         end: String
     ) {
@@ -86,6 +93,7 @@ public struct ParkSlot: Codable, Equatable, Sendable, ParkDateSelector {
         self.until = until
         self.dates = dates
         self.holidays = holidays
+        self.schoolHolidays = schoolHolidays
         self.start = start
         self.end = end
     }
@@ -119,6 +127,7 @@ public struct ParkOpeningException: Codable, Equatable, Sendable, ParkDateSelect
     public var until: String?
     public var dates: [String]?
     public var holidays: [String]?
+    public var schoolHolidays: [String]?
     /// `HH:mm` or `sunset`. Used by `hours` and `extra`.
     public var open: String?
     public var close: String?
@@ -133,6 +142,7 @@ public struct ParkOpeningException: Codable, Equatable, Sendable, ParkDateSelect
         until: String? = nil,
         dates: [String]? = nil,
         holidays: [String]? = nil,
+        schoolHolidays: [String]? = nil,
         open: String? = nil,
         close: String? = nil,
         note: String? = nil
@@ -145,13 +155,14 @@ public struct ParkOpeningException: Codable, Equatable, Sendable, ParkDateSelect
         self.until = until
         self.dates = dates
         self.holidays = holidays
+        self.schoolHolidays = schoolHolidays
         self.open = open
         self.close = close
         self.note = note
     }
 
     /// `false` for an exception without any date bound; those are ignored.
-    var isDateBound: Bool { from != nil || until != nil || dates != nil || holidays != nil }
+    var isDateBound: Bool { from != nil || until != nil || dates != nil || holidays != nil || schoolHolidays != nil }
 
     var normalizedKind: String { kind.lowercased() }
 }
@@ -289,6 +300,7 @@ public struct ParkScheduleLine: Equatable, Sendable {
     public var until: String?
     public var dates: [String]?
     public var holidays: [String]?
+    public var schoolHolidays: [String]?
     public var open: String
     public var close: String
     public var note: String?
@@ -400,6 +412,7 @@ public enum ParkSchedule {
                 until: rule.until,
                 dates: rule.dates,
                 holidays: rule.holidays,
+                schoolHolidays: rule.schoolHolidays,
                 open: rule.open,
                 close: rule.close,
                 note: rule.note
@@ -481,10 +494,13 @@ public enum ParkSchedule {
         }
 
         let rules: [ParkOpeningRule] = opening.rules ?? []
-        // Rules that name a holiday replace the ordinary rules on that day.
+        // Rules that name a public holiday replace the ordinary rules on that day, then those that
+        // name a school holiday.
         let matching = rules.filter { context.matches($0) }
         let holidayRules = matching.filter { $0.holidays != nil }
-        let regular: [ParkTimeWindow] = (holidayRules.isEmpty ? matching : holidayRules).compactMap { rule in
+        let schoolRules = matching.filter { $0.schoolHolidays != nil }
+        let chosenRules = !holidayRules.isEmpty ? holidayRules : (!schoolRules.isEmpty ? schoolRules : matching)
+        let regular: [ParkTimeWindow] = chosenRules.compactMap { rule in
             makeWindow(open: rule.open, close: rule.close, label: rule.label, note: rule.note)
         }
         let replacing = windows(of: active, kind: ParkExceptionKind.hours)
@@ -493,7 +509,8 @@ public enum ParkSchedule {
 
         let matchingSlots = (opening.slots ?? []).filter { context.matches($0) }
         let holidaySlots = matchingSlots.filter { $0.holidays != nil }
-        let slots = holidaySlots.isEmpty ? matchingSlots : holidaySlots
+        let schoolSlots = matchingSlots.filter { $0.schoolHolidays != nil }
+        let slots = !holidaySlots.isEmpty ? holidaySlots : (!schoolSlots.isEmpty ? schoolSlots : matchingSlots)
         let available: [ParkSlot]
         if rules.isEmpty, replacing.isEmpty, extra.isEmpty {
             available = slots
@@ -677,6 +694,8 @@ public enum ParkSchedule {
         let weekday: Int
         /// Public holidays on this day (`ParkHolidays` tokens).
         let holidayNames: Set<String>
+        /// School holidays on this day (`ParkSchoolHolidays` tokens).
+        let schoolHolidayNames: Set<String>
 
         init?(date: Date, timeZone: TimeZone, holidayRegion: String? = nil) {
             var calendar = Calendar(identifier: .gregorian)
@@ -692,6 +711,9 @@ public enum ParkSchedule {
                 year: year, month: month, day: day,
                 country: ParkHolidays.country(for: timeZone), region: holidayRegion
             )
+            self.schoolHolidayNames = ParkSchoolHolidays.names(
+                isoDate: isoDate, country: ParkHolidays.country(for: timeZone), region: holidayRegion
+            )
         }
 
         func matches(_ selector: some ParkDateSelector) -> Bool {
@@ -703,6 +725,11 @@ public enum ParkSchedule {
             if let holidays = selector.holidays {
                 let wanted = Set(holidays.map { $0.lowercased() })
                 let hit = wanted.contains(ParkHolidays.any) ? !holidayNames.isEmpty : !wanted.isDisjoint(with: holidayNames)
+                if !hit { return false }
+            }
+            if let school = selector.schoolHolidays {
+                let wanted = Set(school.map { $0.lowercased() })
+                let hit = wanted.contains(ParkSchoolHolidays.any) ? !schoolHolidayNames.isEmpty : !wanted.isDisjoint(with: schoolHolidayNames)
                 if !hit { return false }
             }
             return true

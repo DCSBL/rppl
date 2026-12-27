@@ -55,17 +55,58 @@ final class ParkPhotos {
         return places.filter { $0.value.files.count == Pictures.kinds.count }
     }
 
-    /// Whose photos they are; the licence asks to say so, and that they were changed.
-    static let credit = "opendata.beeldmateriaal.nl, CC BY 4.0"
-    static let license = URL(string: "https://creativecommons.org/licenses/by/4.0/")
+    /// Whose photo a park has. The licences ask to say so, and that it was changed.
+    struct Credit: Equatable {
+        let owner: String
+        let license: URL
+    }
+
+    /// Nil for a park without a photo.
+    static func credit(for park: Park?) -> Credit? {
+        guard let park else { return nil }
+        let scene = ParkScene(place: park.location, cables: park.cables ?? [], photos: centers)
+        return scene.hasPhoto ? pictures[scene.center].flatMap { credit(in: $0.files["aerial"]) } : nil
+    }
+
+    /// The script writes it in the photo: the owner, a space, the link to the licence.
+    private static func credit(in file: URL?) -> Credit? {
+        let source = file.flatMap { CGImageSourceCreateWithURL($0 as CFURL, nil) }
+        let properties = source.flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) } as? [CFString: Any]
+        let tiff = properties?[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
+        guard let text = tiff?[kCGImagePropertyTIFFCopyright] as? String, let space = text.lastIndex(of: " "),
+              let license = URL(string: String(text[text.index(after: space)...])) else { return nil }
+        return Credit(owner: String(text[..<space]), license: license)
+    }
 
     /// By the middle of the photo, or by the line the land is drawn around.
     private var grounds: [(key: [SIMD2<Double>], task: Task<ParkGround?, Never>)] = []
 
     private init() {}
 
-    static func covers(_ park: Park?) -> Bool {
-        park.map { ParkScene(place: $0.location, cables: $0.cables ?? [], photos: centers).hasPhoto } ?? false
+    private let thumbnails = NSCache<NSString, CGImage>()
+
+    /// A small square of the aerial photo around the park, for rows of a list. Nil without a photo.
+    func thumbnail(for park: Park) async -> CGImage? {
+        let scene = ParkScene(place: park.location, cables: park.cables ?? [], photos: Self.centers)
+        guard scene.hasPhoto, let file = Self.pictures[scene.center]?.files["aerial"] else { return nil }
+        let key = file.lastPathComponent as NSString
+        if let known = thumbnails.object(forKey: key) { return known }
+        guard let image = try? await StoreIO.runOffMain({ Self.thumbnailImage(file) }) else { return nil }
+        thumbnails.setObject(image, forKey: key)
+        return image
+    }
+
+    /// The middle half of the photo: the park and its shore, not the streets around it.
+    private nonisolated static func thumbnailImage(_ file: URL) -> CGImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 480,
+        ]
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+              let full = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let side = min(full.width, full.height) / 2
+        return full.cropping(to: CGRect(x: (full.width - side) / 2, y: (full.height - side) / 2, width: side, height: side))
     }
 
     /// Nil without a GPU.

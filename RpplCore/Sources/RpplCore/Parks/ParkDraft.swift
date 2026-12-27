@@ -163,6 +163,7 @@ public enum ParkDraft {
                 rule.days = rule.days?.isEmpty == true ? nil : rule.days
                 rule.dates = tidyDates(rule.dates)
                 rule.holidays = tidyHolidays(rule.holidays)
+                rule.schoolHolidays = tidyHolidays(rule.schoolHolidays)
                 return rule
             }
             opening.rules = rules.isEmpty ? nil : rules
@@ -173,6 +174,7 @@ public enum ParkDraft {
                 slot.days = slot.days?.isEmpty == true ? nil : slot.days
                 slot.dates = tidyDates(slot.dates)
                 slot.holidays = tidyHolidays(slot.holidays)
+                slot.schoolHolidays = tidyHolidays(slot.schoolHolidays)
                 return slot
             }
             opening.slots = slots.isEmpty ? nil : slots
