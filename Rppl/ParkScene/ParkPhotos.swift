@@ -85,7 +85,7 @@ final class ParkPhotos {
 
     private let thumbnails = NSCache<NSString, CGImage>()
 
-    /// Side in metres of the square `thumbnail` shows.
+    /// Side in metres of the square `thumbnail` shows when no cable asks for more.
     nonisolated static let thumbnailMeters = sideMeters / 2
 
     /// A small square of the aerial photo around the park with its cables on it, for rows of a list. Nil without a photo.
@@ -120,17 +120,16 @@ final class ParkPhotos {
         return CGPoint(x: (place.lon - center.lon) * scale * perDegree, y: (place.lat - center.lat) * perDegree)
     }
 
-    /// The middle half of the photo: the park and its shore, not the streets around it.
+    /// The whole photo, small: rows turn and zoom it so the cable fits.
     private nonisolated static func thumbnailImage(_ file: URL) -> CGImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 480,
+            kCGImageSourceThumbnailMaxPixelSize: 900,
         ]
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
               let full = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        let side = min(full.width, full.height) / 2
-        return full.cropping(to: CGRect(x: (full.width - side) / 2, y: (full.height - side) / 2, width: side, height: side))
+        return full
     }
 
     /// Nil without a GPU.
