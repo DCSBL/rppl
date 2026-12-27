@@ -1,7 +1,7 @@
 version: 1
 id: wake-and-ski-blauer-see-garbsen
 created_at: 2026-10-25
-updated_at: 2026-11-16
+updated_at: 2026-12-27
 history:
   - date: 2026-10-25
     description: initial (from the park website)
@@ -9,6 +9,8 @@ history:
     description: trace cables on the map
   - date: 2026-11-16
     description: move the pin onto the park, using the traced cables
+  - date: 2026-12-27
+    description: 2027 season opening on 26 March 2027
 
 name: Wake & Ski Blauer See Garbsen
 short_name: Wake & Ski Blauer See
@@ -45,9 +47,18 @@ opening:
   source_url: "https://www.blauersee-garbsen.de/wake-ski/oeffnungszeiten"
   booking: none
   note: >-
-    Vom 3. bis 31. Oktober 2026 ist am Wochenende und an Feiertagen von 13 bis 17 Uhr
-    geöffnet. Die Nebensaison läuft vom 28. März bis 14. Mai und vom 16. September bis 31.
-    Oktober, die Hauptsaison vom 15. Mai bis 15. September.
+    Die Saison 2027 beginnt am Karfreitag, 26. März 2027, von 13 bis 17 Uhr. Weitere Zeiten
+    gibt der Park noch bekannt.
+  rules:
+    - dates:
+        - "2027-03-26"
+      open: "13:00"
+      close: "17:00"
+  exceptions:
+    - kind: closed
+      label: Winter break
+      from: "2026-11-01"
+      until: "2027-03-25"
 
 prices:
   - name: "1 hour"

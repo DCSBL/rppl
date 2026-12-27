@@ -1,4 +1,3 @@
-import CoreMotion
 import RpplCore
 import SwiftUI
 
@@ -14,8 +13,10 @@ struct ParkSceneView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.scenePhase) private var scenePhase
-    /// Nil until the lap and the park are known: the plain colour shows.
+    @Environment(\.displayScale) private var displayScale
+    /// The session whose park this is; its last picture shows until this one is ready.
+    let sessionId: String
+    /// Nil until the lap and the park are known.
     let park: ParkScene?
     let sky: SkyScene
     /// Bottom of the header text, from the top of this view.
@@ -24,193 +25,142 @@ struct ParkSceneView: View {
     let parkHeight: CGFloat
     /// Room at the sides that buttons and clock take.
     var insets = EdgeInsets()
-    /// Weather that moves for a moment, and a view that follows the tilt of the phone.
-    var isLive = false
+    /// What moves the park of a whole screen; a card without it is a still.
+    var motion: ParkMotion?
 
-    @State private var frame: ParkFrame?
-    /// Seconds of weather shown; it stays used up when the view scrolls back in.
-    @State private var played = 0.0
+    /// A card's picture.
+    @State private var still: CGImage?
+    /// The park of a whole screen.
+    @State private var stage: ParkStage?
 
     var body: some View {
         GeometryReader { proxy in
-            let request = park.map {
-                ParkFrameRequest(
-                    park: $0, sky: sky, size: SIMD2(proxy.size.width.rounded(), proxy.size.height.rounded()),
-                    zones: ParkTextZones(
-                        headerBottom: headerBottom.rounded(), footerTop: (headerBottom + parkHeight).rounded(),
-                        leading: insets.leading.rounded(), trailing: insets.trailing.rounded()
-                    )
-                )
-            }
-            let shown = frame ?? request.flatMap(ParkFrames.shared.cached)
+            let request = park.map { makeRequest($0, size: proxy.size) }
             ZStack {
                 backdrop
                 if isPlain {
-                    if let request, !dynamicTypeSize.hidesDecoration {
-                        Canvas { context, _ in ParkFrame(request: request).overlay.drawLap(in: context) }
+                    if let request, !dynamicTypeSize.hidesDecoration { ParkLapLine(camera: request.camera, lap: request.park.lap) }
+                } else if motion == nil {
+                    if let image = still ?? ParkStills.shared.known(key(proxy.size))?.image {
+                        Image(decorative: image, scale: displayScale).resizable().transition(.opacity)
                     }
-                } else if let shown {
-                    Canvas(opaque: shown.image != nil) { context, size in
-                        if let image = shown.image {
-                            context.draw(Image(decorative: image, scale: 1), in: CGRect(origin: .zero, size: size))
-                        }
-                        if !dynamicTypeSize.hidesDecoration { shown.overlay.draw(in: context, hasGround: shown.image != nil) }
-                    }
-                    .transition(.opacity)
+                } else if let stage {
+                    ParkMetalView(stage: stage, motion: motion, scale: displayScale, reduceMotion: reduceMotion)
+                        .transition(.opacity)
                 }
             }
-            .task(id: Run(request: isPlain ? nil : request, moves: moves)) {
-                guard !isPlain, let request, request.size.x > 0, request.size.y > 0 else { return }
-                await run(request)
+            .task(id: Run(request: request, size: proxy.size, isPlain: isPlain)) {
+                guard !isPlain, proxy.size.width > 0, proxy.size.height > 0 else { return }
+                if motion == nil {
+                    await loadStill(request, key: key(proxy.size))
+                } else if let request, stage?.request != request, let ground = await ParkPhotos.shared.ground(for: request.park) {
+                    let camera = await request.preparedCamera()
+                    guard !Task.isCancelled else { return }
+                    withRpplAnimation(stage == nil ? .easeOut(duration: 0.3) : nil) {
+                        stage = ParkStage(request: request, camera: camera, ground: ground)
+                    }
+                }
             }
         }
         .accessibilityHidden(true)
     }
 
     private struct Run: Equatable {
-        let request: ParkFrameRequest?
-        let moves: Bool
+        let request: ParkRequest?
+        let size: CGSize
+        let isPlain: Bool
     }
 
     /// One dark colour with only the lap, for whoever asked for less behind text.
     private var isPlain: Bool { reduceTransparency || contrast == .increased }
-
-    private var moves: Bool {
-        isLive && !reduceMotion && scenePhase == .active && !dynamicTypeSize.hidesDecoration
-    }
 
     private var backdrop: Color {
         let color = ParkLight(sky).backdrop
         return Color(.sRGBLinear, red: color.x, green: color.y, blue: color.z)
     }
 
-    private func run(_ request: ParkFrameRequest) async {
-        if frame?.request != request {
-            let still = await ParkFrames.shared.still(request)
+    private func key(_ size: CGSize) -> ParkStills.Key {
+        ParkStills.Key(sessionId: sessionId, width: Int(size.width * displayScale), height: Int(size.height * displayScale))
+    }
+
+    private func makeRequest(_ park: ParkScene, size: CGSize) -> ParkRequest {
+        ParkRequest(
+            park: park, sky: sky, size: SIMD2(size.width.rounded(), size.height.rounded()),
+            zones: ParkTextZones(
+                headerBottom: headerBottom.rounded(), footerTop: (headerBottom + parkHeight).rounded(),
+                leading: insets.leading.rounded(), trailing: insets.trailing.rounded()
+            ),
+            hasPark: !dynamicTypeSize.hidesDecoration
+        )
+    }
+
+    private func loadStill(_ request: ParkRequest?, key: ParkStills.Key) async {
+        // The picture of last time first: the lap takes a moment to work out.
+        if still == nil, ParkStills.shared.known(key) == nil, let stored = await ParkStills.shared.stored(key) {
             guard !Task.isCancelled else { return }
-            withRpplAnimation(.easeOut(duration: 0.4)) { frame = still }
+            // At once: the card should look as if it was always there.
+            still = stored
         }
-        guard moves, !ProcessInfo.processInfo.isLowPowerModeEnabled, var current = frame, current.image != nil,
-              let ground = await ParkPhotos.shared.ground(for: request.park) else { return }
-        let motion = TiltMeter()
-        defer { motion.stop() }
-        var last = ContinuousClock.now
-        while !Task.isCancelled {
-            do { try await Task.sleep(for: .milliseconds(33)) } catch { return }
-            let now = ContinuousClock.now
-            let step = min(0.1, (now - last) / .seconds(1))
-            last = now
-            // Eight seconds of weather, then it comes to rest. After that only a tilt costs a new picture.
-            let pace = min(1, max(0, (10.5 - played) / 2.5))
-            let tilt = motion.read()
-            guard pace > 0 || abs(tilt.x - current.tilt.x) + abs(tilt.y - current.tilt.y) > 0.03 else { continue }
-            played += step
-            current = await ParkFrames.draw(request, on: ground, tilt: tilt, time: current.time + step * pace)
-            guard !Task.isCancelled, current.image != nil else { return }
-            frame = current
-        }
+        guard let request, let image = await ParkStills.shared.still(request, key: key), !Task.isCancelled, image !== still else { return }
+        withRpplAnimation(.easeOut(duration: 0.3)) { still = image }
     }
 }
 
-struct ParkFrameRequest: Hashable {
+/// The lap alone, on a plain colour.
+private struct ParkLapLine: View {
+    let camera: ParkCamera
+    let lap: [SIMD2<Double>]
+
+    var body: some View {
+        Path { path in
+            path.addLines(lap.map { point in
+                let place = camera.project(SIMD3(point, 0)).point
+                return CGPoint(x: place.x, y: place.y)
+            })
+            path.closeSubpath()
+        }
+        .stroke(.white, style: StrokeStyle(lineWidth: 3, lineJoin: .round))
+    }
+}
+
+nonisolated struct ParkRequest: Hashable, Sendable {
     let park: ParkScene
     let sky: SkyScene
     let size: SIMD2<Double>
     let zones: ParkTextZones
-}
+    /// False at the largest text sizes: no lap, towers or weather in what little is open.
+    var hasPark = true
 
-/// One moment of a park: the ground as an image and all it takes to draw the rest over it.
-struct ParkFrame {
-    let request: ParkFrameRequest
-    let camera: ParkCamera
-    let tilt: SIMD2<Double>
-    let time: Double
-    /// Nil without a GPU; lap and towers then stand on the plain colour.
-    var image: CGImage?
+    /// The ground is a photo: more pixels than this show nothing new.
+    static let groundScale = 2.0
 
-    /// Without a time: the moment a still shows, another one for every session.
-    init(request: ParkFrameRequest, tilt: SIMD2<Double> = SIMD2(), time: Double? = nil) {
-        self.request = request
-        self.tilt = tilt
-        self.time = time ?? 40 + Double(request.sky.seed % 97)
-        camera = ParkCamera(scene: request.park, sky: request.sky, size: request.size, zones: request.zones).tilted(by: tilt)
-    }
+    /// The session's own view. Tries every side of the park, so work it out once.
+    var camera: ParkCamera { ParkCamera(scene: park, sky: sky, size: size, zones: zones) }
 
-    var overlay: ParkOverlay {
-        ParkOverlay(scene: request.park, sky: request.sky, camera: camera, zones: request.zones, time: time, tilt: tilt)
-    }
-}
+    @concurrent func preparedCamera() async -> ParkCamera { camera }
 
-/// Stills made so far, so a card that scrolls back does not draw its park again.
-final class ParkFrames {
-    static let shared = ParkFrames()
+    /// The moment a still shows, another one for every session.
+    var stillTime: Double { 40 + Double(sky.seed % 97) }
 
-    private final class Entry {
-        let frame: ParkFrame
-        init(_ frame: ParkFrame) { self.frame = frame }
-    }
-
-    private static let pixelsPerPoint = 2.0
-    private let cache = NSCache<NSNumber, Entry>()
-
-    private init() {
-        cache.totalCostLimit = 48 * 1_024 * 1_024
-    }
-
-    func cached(_ request: ParkFrameRequest) -> ParkFrame? {
-        cache.object(forKey: request.hashValue as NSNumber)?.frame
-    }
-
-    func still(_ request: ParkFrameRequest) async -> ParkFrame {
-        if let cached = cached(request) { return cached }
-        guard let ground = await ParkPhotos.shared.ground(for: request.park) else { return ParkFrame(request: request) }
-        let frame = await Self.draw(request, on: ground)
-        if let image = frame.image {
-            cache.setObject(Entry(frame), forKey: request.hashValue as NSNumber, cost: image.bytesPerRow * image.height)
-        }
-        return frame
-    }
-
-    static func draw(
-        _ request: ParkFrameRequest, on ground: ParkGround, tilt: SIMD2<Double> = SIMD2(), time: Double? = nil
-    ) async -> ParkFrame {
-        var frame = ParkFrame(request: request, tilt: tilt, time: time)
-        frame.image = await ParkRenderer.shared?.image(
-            ground,
+    /// `ground` is how many pixels a point the ground gets. `blur` in points, `dim` 0...1: for content that scrolls over it.
+    func moment(
+        camera: ParkCamera, time: Double, scale: Double, ground: Double = groundScale, blur: Double = 0, dim: Double = 0
+    ) -> ParkRenderer.Moment {
+        ParkRenderer.Moment(
             uniforms: ParkUniforms.values(
-                camera: frame.camera, sky: request.sky, zones: request.zones,
-                pixelsPerPoint: pixelsPerPoint, time: frame.time, photoMeters: ParkPhotos.sideMeters,
-                wideMeters: ParkPhotos.wideMeters
+                camera: camera, sky: sky, zones: zones, pixelsPerPoint: ground, time: time,
+                photoMeters: ParkPhotos.sideMeters, wideMeters: ParkPhotos.wideMeters, screenScale: scale, blur: blur, dim: dim
             ),
-            width: Int(request.size.x * pixelsPerPoint),
-            height: Int(request.size.y * pixelsPerPoint)
+            corners: hasPark ? ParkDrawing(scene: park, sky: sky, camera: camera, zones: zones, time: time, blur: blur).corners : []
         )
-        return frame
-    }
-}
-
-/// How far the phone is tilted from the way it was held a moment ago, -1...1 both ways. Asks for no permission.
-private final class TiltMeter {
-    private let manager = CMMotionManager()
-    private var rest: SIMD2<Double>?
-    private var tilt = SIMD2<Double>()
-
-    init() {
-        manager.deviceMotionUpdateInterval = 1.0 / 30
-        manager.startDeviceMotionUpdates()
     }
 
-    func stop() { manager.stopDeviceMotionUpdates() }
-
-    // ponytail: axes of an upright phone; in landscape a tilt moves the view the other way round.
-    func read() -> SIMD2<Double> {
-        guard let gravity = manager.deviceMotion?.gravity else { return tilt }
-        let now = SIMD2(gravity.x, gravity.y), before = rest ?? now
-        // The rest position follows slowly, so any way of holding the phone becomes the straight view.
-        rest = before + (now - before) * 0.01
-        let wanted = ((now - before) * 2.5).clamped(lowerBound: SIMD2(-1, -1), upperBound: SIMD2(1, 1))
-        tilt += (wanted - tilt) * 0.2
-        return tilt
+    @concurrent func image(on ground: ParkGround, scale: Double) async -> CGImage? {
+        await ParkRenderer.shared?.image(
+            ground, moment: moment(camera: camera, time: stillTime, scale: scale),
+            ground: SIMD2(Int(size.x * Self.groundScale), Int(size.y * Self.groundScale)),
+            width: Int(size.x * scale), height: Int(size.y * scale)
+        )
     }
 }
 
@@ -255,45 +205,55 @@ extension SkyScene {
 }
 
 /// A scrolling screen in front of its session's park. The park stays put and blurs while content scrolls over it
-/// (no blur with Reduce Motion); the first `headerHeight` points of the content are the text above it.
+/// (no blur with Reduce Motion); the first `headerHeight` points of the content are the text above it. Content gives the
+/// open part `parkTurnArea()`, so a finger turns the park.
 struct ParkSceneScaffold<Content: View>: View {
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var scrolled: CGFloat = 0
+    @State private var motion = ParkMotion()
+    @State private var rest: Rest?
+    let sessionId: String
     /// Nil while loading: the backdrop shows.
     let sky: SkyScene?
     let park: ParkScene?
     let headerHeight: CGFloat
     let parkHeight: CGFloat
+    /// The bar has its own title and is taller for it.
+    let isTitleShown: Bool
     @ViewBuilder let content: Content
+
+    /// The screen before anything scrolled. A bar that grows halfway must not move the park.
+    private struct Rest: Equatable {
+        let size: CGSize
+        let insets: EdgeInsets
+    }
 
     var body: some View {
         GeometryReader { proxy in
-            let progress = min(1, max(0, scrolled / max(headerHeight + parkHeight, 1)))
+            let now = Rest(size: proxy.size, insets: proxy.safeAreaInsets)
+            let rest = rest ?? now
             ZStack {
                 if let sky, headerHeight > 0 {
                     ParkSceneView(
+                        sessionId: sessionId,
                         park: park,
                         sky: sky,
-                        headerBottom: proxy.safeAreaInsets.top + headerHeight,
+                        headerBottom: rest.insets.top + headerHeight,
                         parkHeight: parkHeight,
-                        insets: proxy.safeAreaInsets,
-                        isLive: progress < 0.5
+                        insets: rest.insets,
+                        motion: motion
                     )
-                    // Not further: the park has to stay recognisable through the tiles.
-                    .blur(radius: reduceMotion ? 0 : 3 * progress, opaque: true)
-                    // Section titles pass over the lightest part of the park; the tiles bring their own dark tint.
-                    .overlay(Color.black.opacity(0.25 * progress))
                     .ignoresSafeArea()
                 }
                 content
+                    .environment(motion)
                     // White text and dark glass tiles, whatever the phone's own appearance.
                     .environment(\.colorScheme, sky == nil ? colorScheme : .dark)
-                    .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                        geometry.contentOffset.y + geometry.contentInsets.top
-                    } action: { _, offset in
-                        scrolled = offset
+                    .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, offset in
+                        motion.scrolled = offset + rest.insets.top
                     }
+            }
+            .onChange(of: now, initial: true) {
+                if !isTitleShown || self.rest?.size != now.size { self.rest = now }
             }
         }
     }
