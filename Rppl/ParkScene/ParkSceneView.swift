@@ -98,7 +98,8 @@ struct ParkSceneView: View {
         // The picture of last time first: the lap takes a moment to work out.
         if still == nil, ParkStills.shared.known(key) == nil, let stored = await ParkStills.shared.stored(key) {
             guard !Task.isCancelled else { return }
-            withRpplAnimation(.easeOut(duration: 0.15)) { still = stored }
+            // At once: the card should look as if it was always there.
+            still = stored
         }
         guard let request, let image = await ParkStills.shared.still(request, key: key), !Task.isCancelled, image !== still else { return }
         withRpplAnimation(.easeOut(duration: 0.3)) { still = image }
@@ -141,11 +142,13 @@ nonisolated struct ParkRequest: Hashable, Sendable {
     /// The moment a still shows, another one for every session.
     var stillTime: Double { 40 + Double(sky.seed % 97) }
 
-    /// `blur` in points, `dim` 0...1: for content that scrolls over it.
-    func moment(camera: ParkCamera, time: Double, scale: Double, blur: Double = 0, dim: Double = 0) -> ParkRenderer.Moment {
+    /// `ground` is how many pixels a point the ground gets. `blur` in points, `dim` 0...1: for content that scrolls over it.
+    func moment(
+        camera: ParkCamera, time: Double, scale: Double, ground: Double = groundScale, blur: Double = 0, dim: Double = 0
+    ) -> ParkRenderer.Moment {
         ParkRenderer.Moment(
             uniforms: ParkUniforms.values(
-                camera: camera, sky: sky, zones: zones, pixelsPerPoint: Self.groundScale, time: time,
+                camera: camera, sky: sky, zones: zones, pixelsPerPoint: ground, time: time,
                 photoMeters: ParkPhotos.sideMeters, wideMeters: ParkPhotos.wideMeters, screenScale: scale, blur: blur, dim: dim
             ),
             corners: hasPark ? ParkDrawing(scene: park, sky: sky, camera: camera, zones: zones, time: time, blur: blur).corners : []

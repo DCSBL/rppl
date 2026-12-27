@@ -47,6 +47,11 @@ final class ParkDisplay: UIView {
     /// The ground of the last frame, before the lens.
     private var sharp: MTLTexture?
     private var drawn: Drawn?
+    /// Pixels a point of `sharp`, and what the GPU can keep up with while the park moves.
+    private var sharpScale = 0.0
+    private var movingScale = ParkRequest.groundScale
+    /// Frames the park has not moved.
+    private var rested = 0
 
     /// Seconds of weather shown; it stays used up when the view comes back.
     private var played = 0.0
@@ -136,21 +141,43 @@ final class ParkDisplay: UIView {
         draw(stage, Drawn(turn: leaned + SIMD2(turned, 0), time: time, blur: reduceMotion ? 0 : 3 * progress, dim: 0.25 * progress))
     }
 
+    /// Fewer pixels for the ground when a frame takes the GPU too long: on a moving park a stutter shows, those do not.
+    private func adapt(_ seconds: Double) {
+        if seconds > 0.011 { movingScale = max(1, movingScale - 0.1) }
+    }
+
     private func draw(_ stage: ParkStage, _ next: Drawn) {
         // A hand is never quite still: what nobody sees is not drawn.
         let change = drawn.map { abs($0.turn.x - next.turn.x) + abs($0.turn.y - next.turn.y) } ?? .infinity
         let movesGround = change > 0.02 || drawn?.time != next.time
-        guard movesGround || drawn?.blur != next.blur || drawn?.dim != next.dim else { return }
+        rested = movesGround ? 0 : rested + 1
+        // Once it lies still it gets all its pixels.
+        let settles = rested == 20 && sharpScale < ParkRequest.groundScale
+        guard movesGround || settles || drawn?.blur != next.blur || drawn?.dim != next.dim else { return }
         guard let layer = layer as? CAMetalLayer, layer.drawableSize.width > 0, let renderer = ParkRenderer.shared else { return }
         let request = stage.request
-        let width = Int(request.size.x * ParkRequest.groundScale), height = Int(request.size.y * ParkRequest.groundScale)
+        // The lap stays with ground that is not drawn again.
+        var next = next
+        if !movesGround, !settles, let drawn { next.turn = drawn.turn }
+        let ground = movesGround ? movingScale : settles ? ParkRequest.groundScale : sharpScale
+        let width = Int(request.size.x * ground), height = Int(request.size.y * ground)
         if sharp?.width != width || sharp?.height != height { sharp = renderer.groundCanvas(width: width, height: height) }
         guard let sharp, let commands = renderer.makeCommands(), let drawable = layer.nextDrawable() else { return }
         let moment = request.moment(
-            camera: stage.camera.turned(by: next.turn), time: next.time, scale: scale, blur: next.blur, dim: next.dim
+            camera: stage.camera.turned(by: next.turn), time: next.time, scale: scale, ground: ground, blur: next.blur,
+            dim: next.dim
         )
-        if movesGround { renderer.drawGround(stage.ground, uniforms: moment.uniforms, to: sharp, in: commands) }
+        if movesGround || settles {
+            renderer.drawGround(stage.ground, uniforms: moment.uniforms, to: sharp, in: commands)
+            sharpScale = ground
+        }
         renderer.drawPicture(moment, ground: sharp, to: drawable.texture, in: commands)
+        if movesGround {
+            commands.addCompletedHandler { [weak self] done in
+                let seconds = done.gpuEndTime - done.gpuStartTime
+                Task { @MainActor in self?.adapt(seconds) }
+            }
+        }
         commands.present(drawable)
         commands.commit()
         drawn = next
