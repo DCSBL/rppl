@@ -19,6 +19,12 @@ public enum ActivityCodes {
         other,
     ]
 
+    /// Sports on a cable, so also at a park we do not know. Sessions from before the codes were all of that kind.
+    public static func isCableSport(_ code: String?) -> Bool {
+        guard let code, !code.isEmpty else { return true }
+        return code != other && pickerCodes.contains(code)
+    }
+
     /// Last-started picker card. Unknown / missing → `wakeboard`.
     public static func pickerLandingCode(store: UserDefaults = .standard) -> String {
         if let stored = store.string(forKey: AppConstants.lastActivityCodeDefaultsKey),

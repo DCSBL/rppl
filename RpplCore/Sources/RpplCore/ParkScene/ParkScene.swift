@@ -9,7 +9,7 @@ public struct ParkScene: Hashable, Sendable {
     /// Where the cable bends; empty when nobody traced it.
     public let cable: [SIMD2<Double>]
     public let towers: [ParkTower]
-    /// Whether `center` is the middle of an aerial photo; without one the plain colour shows.
+    /// Whether `center` is the middle of an aerial photo; without one the land is drawn.
     public let hasPhoto: Bool
 
     /// A cable further than this from the session belongs to another lake.
@@ -43,9 +43,22 @@ public struct ParkScene: Hashable, Sendable {
     /// Everything a picture of the park has to show.
     public var landmarks: [SIMD3<Double>] {
         let marks = lap.map { SIMD3($0, 0) } + towers.flatMap { [$0.wheel, $0.top] }
-        guard marks.isEmpty else { return marks }
-        return (0..<12).map { SIMD3(120 * sin(Double($0) * .pi / 6), 120 * cos(Double($0) * .pi / 6), 0) }
+        return marks.isEmpty ? Self.circle.map { SIMD3($0, 0) } : marks
     }
+
+    /// What drawn water has to lie around: the cable, else the lap (at most 48 points of it), else a circle.
+    public var waterline: [SIMD2<Double>] {
+        guard cable.isEmpty else { return cable }
+        guard lap.count > 2 else { return Self.circle }
+        return stride(from: 0, to: lap.count, by: (lap.count + 47) / 48).map { lap[$0] }
+    }
+
+    /// Picks the drawn land: the same for every session within about a kilometre.
+    public var landSeed: UInt32 {
+        UInt32(truncatingIfNeeded: Int((center.lat * 100).rounded()) &* 73_856 &+ Int((center.lon * 100).rounded()) &* 19_349)
+    }
+
+    private static let circle = (0..<12).map { SIMD2(120 * sin(Double($0) * .pi / 6), 120 * cos(Double($0) * .pi / 6)) }
 
     private static let metersPerDegree = 111_320.0
 

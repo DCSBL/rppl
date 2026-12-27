@@ -63,6 +63,10 @@ struct ParkSceneTests {
         #expect(scene.towers.count == 4)
         #expect(scene.lap.count == lap.points.count)
         #expect(abs((scene.lap.map(\.x).max() ?? 0) - 150) < 8)
+        // Drawn water lies around the cable, else the lap, else a circle.
+        #expect(scene.waterline == scene.cable)
+        #expect((20...48).contains(ParkScene(place: Self.place, lap: lap).waterline.count))
+        #expect(ParkScene(place: Self.place).waterline.count == 12)
         // A cable on another lake is not this session's.
         #expect(ParkScene(place: Self.place, cables: [cable([(5_000, 0), (5_200, 0)])]).towers.isEmpty)
     }
