@@ -9,11 +9,17 @@ public struct ParkScene: Hashable, Sendable {
     /// Where the cable bends; empty when nobody traced it.
     public let cable: [SIMD2<Double>]
     public let towers: [ParkTower]
+    /// The towers of the other cables on the photo.
+    public let otherCables: [[ParkTower]]
     /// Whether `center` is the middle of an aerial photo; without one the land is drawn.
     public let hasPhoto: Bool
 
-    /// A cable further than this from the session belongs to another lake.
-    private static let cableReachMeters = 400.0
+    /// A cable further than this from the lap belongs to another lake.
+    private static let lapReachMeters = 400.0
+    /// The same without a lap: the pin of a park can stand at its gate, on the other side of the lake.
+    private static let placeReachMeters = 1_500.0
+    /// The other cables of a park this close to the middle of the photo stand on it.
+    private static let photoHalfMeters = 420.0
     /// Same as in scripts/park-photos.py: the cable has to be about in the middle of a photo.
     private static let photoReachMeters = 100.0
 
@@ -22,13 +28,14 @@ public struct ParkScene: Hashable, Sendable {
         let anchor = lap.map { Self.middle($0.points.map { ParkCoordinate(lat: $0.latitude, lon: $0.longitude) }) } ?? place
         let traced = cables.compactMap { cable -> [ParkCoordinate]? in
             guard let points = cable.points, points.count >= 2 else { return nil }
-            let line = points.map(\.coordinate)
-            return Self.distance(Self.middle(line), anchor) < Self.cableReachMeters ? line : nil
+            return points.map(\.coordinate)
         }
+        let reach = lap == nil ? Self.placeReachMeters : Self.lapReachMeters
+        let near = traced.filter { Self.distance(Self.middle($0), anchor) < reach }
         // With a lap: the cable it was ridden on. Without: the big one.
         let line = lap == nil
-            ? traced.max { $0.count < $1.count }
-            : traced.min { Self.distance(Self.middle($0), anchor) < Self.distance(Self.middle($1), anchor) }
+            ? near.max { $0.count < $1.count }
+            : near.min { Self.distance(Self.middle($0), anchor) < Self.distance(Self.middle($1), anchor) }
         let middle = line.map(Self.middle) ?? place
         let photo = photos.min { Self.distance($0, middle) < Self.distance($1, middle) }
             .flatMap { Self.distance($0, middle) <= Self.photoReachMeters ? $0 : nil }
@@ -38,6 +45,11 @@ public struct ParkScene: Hashable, Sendable {
         self.lap = lap?.points.map { Self.meters(lat: $0.latitude, lon: $0.longitude, from: center) } ?? []
         cable = line?.map { Self.meters(lat: $0.lat, lon: $0.lon, from: center) } ?? []
         towers = ParkTower.towers(at: cable)
+        // Drawn land has only the water around the one cable.
+        otherCables = photo == nil ? [] : traced.filter { $0 != line }.compactMap { other in
+            let points = other.map { Self.meters(lat: $0.lat, lon: $0.lon, from: center) }
+            return points.allSatisfy { max(abs($0.x), abs($0.y)) < Self.photoHalfMeters } ? ParkTower.towers(at: points) : nil
+        }
     }
 
     /// Everything a picture of the park has to show.

@@ -65,6 +65,7 @@ struct LogbookSessionDetailView: View {
     /// Height of the text above the park; 0 until it is laid out.
     @State private var skyHeaderHeight: CGFloat = 0
     @State private var isTitleScrolledAway = false
+    @State private var isLoadingSlow = false
     @State private var parkScene: ParkScene?
     /// Peak g around each set end, by set index (needs the motion stream).
     @State private var setImpacts: [Int: Double] = [:]
@@ -132,6 +133,11 @@ struct LogbookSessionDetailView: View {
         manifest?.manual?.location
             ?? mapFrame.map { ParkCoordinate(lat: $0.centerLatitude, lon: $0.centerLongitude) }
             ?? matchedPark?.location
+    }
+
+    private var storedSessionId: String? {
+        if case .store(let sessionId) = source { return sessionId }
+        return nil
     }
 
     private var parkHeight: CGFloat { dynamicTypeSize.hidesDecoration ? 40 : 220 }
@@ -241,12 +247,11 @@ struct LogbookSessionDetailView: View {
         // Also while loading, so the scroll view is not rebuilt once the session is there.
         if skyScene != nil || (parkSceneEnabled && loadPhase == .loading) {
             ParkSceneScaffold(
-                sessionId: manifest?.sessionId ?? "", sky: skyScene, park: parkScene, headerHeight: skyHeaderHeight,
-                parkHeight: parkHeight, isTitleShown: isTitleScrolledAway
+                sessionId: storedSessionId ?? manifest?.sessionId ?? "", sky: skyScene, park: parkScene,
+                headerHeight: skyHeaderHeight, parkHeight: parkHeight, title: isTitleScrolledAway ? placeTitle : nil
             ) {
                 detailScroll(metrics: nil, isOnPark: skyScene != nil)
                     .environment(\.isOnParkScene, skyScene != nil)
-                    .modifier(ParkSceneBar(isOnPark: skyScene != nil, isTitleShown: isTitleScrolledAway))
             }
         } else if showsImmersiveMap {
             ImmersiveMapScaffold { metrics in
@@ -266,6 +271,12 @@ struct LogbookSessionDetailView: View {
                 case .loading:
                     ProgressView("Loading session…")
                         .frame(maxWidth: .infinity, minHeight: 240)
+                        .opacity(isLoadingSlow ? 1 : 0)
+                        .task {
+                            // Most sessions are there sooner: no text that flashes by.
+                            try? await Task.sleep(for: .milliseconds(400))
+                            withRpplAnimation(.easeOut(duration: 0.2)) { isLoadingSlow = true }
+                        }
                 case .failed:
                     ContentUnavailableView(
                         "Could not load session",
@@ -276,7 +287,6 @@ struct LogbookSessionDetailView: View {
                 case .ready:
                     if isOnPark {
                         parkHeader
-                        if isManual { parkFallbackMap } else { sessionMap }
                     } else if let metrics {
                         immersiveMapSpacer(metrics)
                         immersiveTitleBlock
@@ -289,6 +299,10 @@ struct LogbookSessionDetailView: View {
                     parkLink
                         .disabled(isEditingFlags)
                     sessionStatsCard
+                    if isOnPark {
+                        // The park is already up there.
+                        if isManual { parkFallbackMap } else { sessionMap }
+                    }
                     if isManual { manualSetsSection } else { setsSection }
                 }
             }
@@ -311,11 +325,10 @@ struct LogbookSessionDetailView: View {
         .onChange(of: customFlags) { _, flags in UserDefaults.standard.set(flags, forKey: AppSettingsKey.customSetFlags) }
     }
 
-    /// The date is in the title block under the map; a bar title over the map would sit on it. On a park the place
-    /// moves into the bar once the big title scrolled away, and nothing flashes there while the session loads.
+    /// The date is in the title block under the map; a bar title over the map would sit on it. `ParkSceneScaffold`
+    /// has a title of its own, and nothing flashes there while the session loads.
     private func barTitle(isOnPark: Bool) -> String {
-        if isOnPark { return isTitleScrolledAway ? placeTitle : "" }
-        if loadPhase == .loading, parkSceneEnabled { return "" }
+        if isOnPark || (loadPhase == .loading && parkSceneEnabled) { return "" }
         return showsImmersiveMap && loadPhase == .ready ? "" : navigationTitle
     }
 

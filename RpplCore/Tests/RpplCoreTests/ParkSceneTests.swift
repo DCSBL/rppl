@@ -71,6 +71,19 @@ struct ParkSceneTests {
         #expect(ParkScene(place: Self.place, cables: [cable([(5_000, 0), (5_200, 0)])]).towers.isEmpty)
     }
 
+    @Test func showsTheOtherCablesOnThePhoto() {
+        let short = cable([(300, 0), (300, 150)]), away = cable([(700, 0), (900, 0)])
+        let scene = ParkScene(place: Self.place, cables: [short, rectangle, away], photos: [Self.place])
+        #expect(scene.towers.count == 4 && scene.otherCables.map(\.count) == [2])
+        #expect(ParkScene(place: Self.place, cables: [short, rectangle]).otherCables.isEmpty)
+    }
+
+    @Test func findsTheCableOfAParkWithItsPinAtTheGate() {
+        for park in ParkCatalog.loadBundled() where park.hasCableGeo {
+            #expect(!ParkScene(place: park.location, cables: park.cables ?? []).towers.isEmpty, "\(park.id)")
+        }
+    }
+
     @Test func standsInTheMiddleOfANearbyPhoto() {
         let near = ParkCoordinate(lat: 52.0003, lon: 5), far = ParkCoordinate(lat: 52.002, lon: 5)
         let scene = ParkScene(place: Self.place, cables: [rectangle], photos: [far, near])
@@ -163,8 +176,8 @@ struct ParkSceneTests {
 
     @Test func drawsWhatStandsInThePark() throws {
         let scene = ParkScene(place: Self.place, cables: [rectangle]), calm = sky()
-        func corners(_ scene: ParkScene, _ sky: SkyScene, blur: Double = 0) -> [SIMD4<Float>] {
-            ParkDrawing(scene: scene, sky: sky, camera: camera(scene, sky), zones: Self.zones, time: 3, blur: blur).corners
+        func corners(_ scene: ParkScene, _ sky: SkyScene, tilesTop: Double = .infinity) -> [SIMD4<Float>] {
+            ParkDrawing(scene: scene, sky: sky, camera: camera(scene, sky), zones: Self.zones, time: 3, tilesTop: tilesTop).corners
         }
         let dry = corners(scene, calm)
         #expect(!dry.isEmpty && dry.count.isMultiple(of: 9))
@@ -174,9 +187,10 @@ struct ParkSceneTests {
         rain.rain = 1
         snow.snow = 1
         #expect(corners(scene, rain).count > dry.count + 900 && corners(scene, snow).count > dry.count + 900)
-        // Out of focus every edge is at least that soft.
-        let soft = corners(scene, calm, blur: 3)
-        #expect(stride(from: 2, to: soft.count, by: 3).allSatisfy { soft[$0].y >= 3 })
+        // Behind tiles every edge is soft, above them nothing changes.
+        let covered = corners(scene, calm, tilesTop: -1_000)
+        #expect(stride(from: 2, to: covered.count, by: 3).allSatisfy { covered[$0].y >= 3 })
+        #expect(corners(scene, calm, tilesTop: 10_000) == dry)
     }
 
     @Test func staysClearOfButtonsAtTheSide() {
