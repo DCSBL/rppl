@@ -83,7 +83,7 @@ supieria-rostock:
 turncable-thannhausen:
   present: ["die saison 2026 startet am 11.04.2026"]
 wakepark-pfullendorf:
-  present: ["saisonstart 29. märz 2026"]
+  present: ["unsere öffnungszeiten 2026"]
 wasserski-hamm:
   present: ["saisonstart 2027 28.3.27"]
 wasserski-jagel:
@@ -96,3 +96,7 @@ wasserskilift-zachun:
   present: ["saison 2026 01.05. – 03.10.2026"]
 wasserskipark-damp:
   present: ["öffnungszeiten 2026"]
+wasserski-wakeboard-hamburg:
+  present: ["öffnungszeiten 2026"]
+wasserski-kirchheim-seepark:
+  present: ["öffnungszeiten saison 2027 folgen in kürze"]
