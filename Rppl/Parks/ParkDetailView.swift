@@ -302,6 +302,11 @@ struct ParkDetailView: View {
                     mapButton
                 }
             }
+            VStack(spacing: 8) {
+                navigateButton
+                bookButton
+                mapButton
+            }
         }
         .padding(.top, 4)
     }
@@ -322,8 +327,8 @@ struct ParkDetailView: View {
         if let bookingURL {
             Link(destination: bookingURL) {
                 Label("Book online", systemImage: "ticket")
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
@@ -337,7 +342,7 @@ struct ParkDetailView: View {
         } label: {
             Label("Map", systemImage: "map")
                 .lineLimit(1)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity)
         }
         .buttonStyle(.bordered)
         .controlSize(.large)

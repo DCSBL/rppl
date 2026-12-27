@@ -1072,6 +1072,21 @@ private struct ParkThumbnailView: View {
                 context.stroke(path, with: .color(.black.opacity(0.45)), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
                 context.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
             }
+            // The same start marker as on the park map: an arrow in the direction of travel.
+            var arrow = context.resolve(Image(systemName: "location.north.fill"))
+            arrow.shading = .color(.white)
+            for start in thumbnail.starts {
+                let place = fit.place(start.point, in: size)
+                let turn = Angle.degrees((start.bearing ?? 0) + fit.angle * 180 / .pi)
+                let disc = Path(ellipseIn: CGRect(x: -11, y: -11, width: 22, height: 22))
+                context.drawLayer { layer in
+                    layer.translateBy(x: place.x, y: place.y)
+                    layer.rotate(by: turn)
+                    layer.fill(disc, with: .color(Color.rpplAccent))
+                    layer.stroke(disc, with: .color(.white), lineWidth: 1.5)
+                    layer.draw(arrow, in: CGRect(x: -6, y: -6, width: 12, height: 12))
+                }
+            }
             if let pin = thumbnail.pin {
                 let place = fit.place(pin, in: size)
                 let dot = Path(ellipseIn: CGRect(x: place.x - 7, y: place.y - 7, width: 14, height: 14))
@@ -1223,29 +1238,29 @@ private struct ParkCard: View {
         .contentShape(Rectangle())
     }
 
-    /// Width of the aerial photo along the left edge of the card.
-    private static let photoWidth: CGFloat = 92
+    /// Height of the aerial photo along the bottom edge of the card. It spans the card, so the name keeps its whole width.
+    private static let pictureHeight: CGFloat = 150
 
-    private var photo: ParkThumbnail? { dynamicTypeSize.hidesDecoration ? nil : thumbnail }
+    private var photo: ParkThumbnail? { thumbnail }
 
-    private var showsStartMap: Bool { hasNoPhoto && photo == nil && !dynamicTypeSize.hidesDecoration }
+    private var showsStartMap: Bool { hasNoPhoto }
 
     var body: some View {
         cardContent
-            // Room for the photo, which lies over the card's own padding.
-            .padding(.leading, photo == nil && !showsStartMap ? 0 : Self.photoWidth)
+            // Room for the picture, which lies over the card's own padding.
+            .padding(.bottom, photo == nil && !showsStartMap ? 0 : Self.pictureHeight)
             .logbookCardChrome()
-            .overlay(alignment: .leading) {
+            .overlay(alignment: .bottom) {
                 if let photo {
                     ParkThumbnailView(thumbnail: photo)
-                        .frame(width: Self.photoWidth)
-                        .frame(maxHeight: .infinity)
+                        .frame(height: Self.pictureHeight)
+                        .frame(maxWidth: .infinity)
                         .clipped()
                         .accessibilityHidden(true)
                 } else if showsStartMap {
                     ParkStartMap(park: park)
-                        .frame(width: Self.photoWidth)
-                        .frame(maxHeight: .infinity)
+                        .frame(height: Self.pictureHeight)
+                        .frame(maxWidth: .infinity)
                         .clipped()
                         .accessibilityHidden(true)
                 }
