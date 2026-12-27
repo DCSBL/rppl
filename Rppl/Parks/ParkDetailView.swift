@@ -17,6 +17,8 @@ struct ParkDetailView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     @State private var weatherProvider = ParksWeatherProvider.shared
+    /// Only read for the distance in the header; `refresh()` never asks for permission.
+    @State private var location = ParksLocationProvider()
     @State private var weather: ParkWeather?
     @State private var plannedForecast: ParkDayForecast?
     @State private var waterTemperatureProvider = ParkWaterTemperatureProvider.shared
@@ -126,6 +128,7 @@ struct ParkDetailView: View {
             }
             .task {
                 drafts.reload()
+                location.refresh()
                 async let weatherResult = weatherProvider.weather(for: park)
                 async let waterTemperatureResult = waterTemperatureProvider.temperature(for: park)
                 weather = await weatherResult
@@ -193,9 +196,12 @@ struct ParkDetailView: View {
     private func detailScroll(_ day: ParkDaySchedule, isOnPark: Bool) -> some View {
         ScrollView {
             VStack(spacing: 12) {
-                if isOnPark { parkHeader(day) }
+                if isOnPark {
+                    parkHeader(day)
+                    actionRow
+                }
                 updateCard
-                mapCard
+                if !isOnPark { mapCard }
                 if let plannedDay {
                     plannedDayCard(plannedDay)
                 }
@@ -206,8 +212,15 @@ struct ParkDetailView: View {
                 ForEach(Array((park.cables ?? []).enumerated()), id: \.offset) { _, cable in
                     cableCard(cable)
                 }
-                contactCard
-                pricesCard
+                if isOnPark {
+                    // Cable and prices first, then where it is, then who to call.
+                    pricesCard
+                    mapCard
+                    contactCard
+                } else {
+                    contactCard
+                    pricesCard
+                }
                 aboutCard
                 linksCard
                 footer
@@ -231,12 +244,23 @@ struct ParkDetailView: View {
     private func parkHeader(_ day: ParkDaySchedule) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
+                if let place = placeLine {
+                    Text(place)
+                        .font(.subheadline)
+                        .foregroundStyle(.white)
+                }
                 Text(park.compactName)
                     .font(.largeTitle.bold())
                     .foregroundStyle(.white)
-                Text(headerStatus(day))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Circle()
+                        .fill(statusColor(day))
+                        .frame(width: 8, height: 8)
+                        .accessibilityHidden(true)
+                    Text(headerStatus(day))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                }
             }
             .padding(.top, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -248,6 +272,75 @@ struct ParkDetailView: View {
             // The stack's own spacing follows the gap.
             Color.clear.frame(height: parkHeight - 20).parkTurnArea()
         }
+    }
+
+    /// "Nieuwegein · 6,9 km": the town, and how far when the phone knows where it is.
+    private var placeLine: String? {
+        let parts = [park.cityName, location.coordinate.map { DistanceFormat.kilometers(park.location.meters(to: $0)) }]
+        let line = parts.compactMap { $0 }.joined(separator: " · ")
+        return line.isEmpty ? nil : line
+    }
+
+    /// The text says the state; the dot only repeats it.
+    private func statusColor(_ day: ParkDaySchedule) -> Color {
+        if !day.isScheduleKnown { return .gray }
+        return day.isOpen ? .green : .red
+    }
+
+    /// Navigate, book and the full-screen map, right under the name; the map tile further down keeps the address.
+    private var actionRow: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                navigateButton
+                bookButton
+                mapButton
+            }
+            VStack(spacing: 8) {
+                navigateButton
+                HStack(spacing: 8) {
+                    bookButton
+                    mapButton
+                }
+            }
+        }
+        .padding(.top, 4)
+    }
+
+    private var navigateButton: some View {
+        Button {
+            ParkNavigation.openDirections(to: park)
+        } label: {
+            Label("Navigate", systemImage: "location.fill")
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+    }
+
+    @ViewBuilder private var bookButton: some View {
+        if let bookingURL {
+            Link(destination: bookingURL) {
+                Label("Book online", systemImage: "ticket")
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+        }
+    }
+
+    private var mapButton: some View {
+        NavigationLink {
+            ParkMapScreen(park: park, weather: weather)
+        } label: {
+            Label("Map", systemImage: "map")
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
     }
 
     private func headerStatus(_ day: ParkDaySchedule) -> String {
@@ -377,22 +470,10 @@ struct ParkDetailView: View {
                     .foregroundStyle(Color.rpplMuted)
             }
 
-            Button {
-                ParkNavigation.openDirections(to: park)
-            } label: {
-                Label("Navigate", systemImage: "location.fill")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-
-            if let bookingURL {
-                Link(destination: bookingURL) {
-                    Label("Book online", systemImage: "ticket")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
+            // On the park scene these stand under the name.
+            if !parkSceneEnabled {
+                navigateButton
+                bookButton
             }
 
             if park.wakesys == true {
