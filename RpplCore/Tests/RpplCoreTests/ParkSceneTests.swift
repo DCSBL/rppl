@@ -45,10 +45,26 @@ struct ParkSceneTests {
         #expect(abs((corner.foot.x - corner.wheel.x) - (corner.foot.y - corner.wheel.y)) < 0.5)
     }
 
-    @Test func aCableWithTwoTowersPullsThemApart() {
+    @Test func aCableWithTwoTowersStandsOnLadders() throws {
         let scene = ParkScene(place: Self.place, cables: [cable([(-80, 0), (80, 0)])])
-        #expect(scene.towers.map { $0.foot.x < 0 } == [true, false])
-        #expect(scene.towers.allSatisfy { abs($0.foot.x) > 90 && abs($0.foot.y) < 0.01 })
+        #expect(scene.towers.map(\.wheel.x).map { $0.rounded() } == [-80, 80])
+        let frames = try scene.towers.map { try #require($0.frame) }
+        // The ladders stand across the cable, the floats outside it.
+        #expect(frames.allSatisfy { $0.feet.map { $0.y.rounded() }.sorted() == [-4, 4] })
+        #expect(frames.map { $0.float.x.rounded() } == [-87, 87])
+    }
+
+    @Test func aTowerOnLandHasNoFloat() {
+        let scene = ParkScene(place: Self.place, cables: [cable([(-80, 0), (80, 0)])]), sky = SkyScene(sunAltitude: 40)
+        // Water in the west half of the photo only.
+        let side = 64, terrain = (0..<side * side * 4).map { UInt8($0 % 4 == 0 && $0 / 4 % side < side / 2 ? 255 : 0) }
+        let half = ParkWater(terrain: terrain, side: side, meters: 900)
+        #expect(half.contains(SIMD2(-87, 0)) && !half.contains(SIMD2(87, 0)) && !half.contains(SIMD2(-500, 0)))
+        func corners(_ water: ParkWater?) -> Int {
+            ParkDrawing(scene: scene, sky: sky, camera: camera(scene, sky), zones: Self.zones, time: 0, water: water).corners.count
+        }
+        let dry = ParkWater(terrain: terrain.map { _ in 0 }, side: side, meters: 900)
+        #expect(corners(nil) > corners(half) && corners(half) > corners(dry))
     }
 
     @Test func picksTheCableOfTheSession() throws {

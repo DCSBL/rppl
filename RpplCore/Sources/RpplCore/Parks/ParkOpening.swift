@@ -31,6 +31,11 @@ public struct ParkOpeningRule: Codable, Equatable, Sendable, ParkDateSelector {
     public var close: String
     public var note: String?
 
+    enum CodingKeys: String, CodingKey {
+        case label, months, days, from, until, dates, holidays, open, close, note
+        case schoolHolidays = "school_holidays"
+    }
+
     public init(
         label: String? = nil,
         months: [Int]? = nil,
@@ -71,6 +76,11 @@ public struct ParkSlot: Codable, Equatable, Sendable, ParkDateSelector {
     public var schoolHolidays: [String]?
     public var start: String
     public var end: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, label, months, days, from, until, dates, holidays, start, end
+        case schoolHolidays = "school_holidays"
+    }
 
     public init(
         id: String,
@@ -132,6 +142,11 @@ public struct ParkOpeningException: Codable, Equatable, Sendable, ParkDateSelect
     public var open: String?
     public var close: String?
     public var note: String?
+
+    enum CodingKeys: String, CodingKey {
+        case kind, label, months, days, from, until, dates, holidays, open, close, note
+        case schoolHolidays = "school_holidays"
+    }
 
     public init(
         kind: String,
