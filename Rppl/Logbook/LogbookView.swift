@@ -34,6 +34,8 @@ struct LogbookView: View {
     @State private var detailStackToken = 0
     /// The session `select(_:)` is about to push on a rebuilt detail stack.
     @State private var switchingToSession: String?
+    /// When the width class last changed (fold or unfold); the list reports a deselection around then.
+    @State private var sizeClassChangedAt = Date.distantPast
     /// Collapsed (narrow), the list is the root; opening a session shows the detail on top.
     @State private var compactColumn = NavigationSplitViewColumn.sidebar
     @Environment(\.showAppSettings) private var showAppSettings
@@ -126,6 +128,26 @@ struct LogbookView: View {
         }
         // A reload also looks up the clouds of older sessions (`SessionBackfill`).
         .onChange(of: parkSceneEnabled) { _, _ in reloadCatalog() }
+        // Fold and unfold keep the open session: beside the list it has to be pushed on a fresh stack, and
+        // collapsed the detail column has to be on top.
+        .onChange(of: horizontalSizeClass) { old, new in
+            guard old != nil, old != new else { return }
+            sizeClassChangedAt = Date()
+            WakeLog.debug(.ui, "width class \(String(describing: old)) to \(String(describing: new)), selected \(selectedSessionId ?? "nil")")
+            guard let id = selectedSessionId else { return }
+            if new == .compact {
+                compactColumn = .detail
+            } else {
+                switchingToSession = id
+                detailStackToken += 1
+                selectedSessionId = nil
+                DispatchQueue.main.async {
+                    guard switchingToSession == id else { return }
+                    switchingToSession = nil
+                    selectedSessionId = id
+                }
+            }
+        }
         // Back from a session (narrow) or deselected: flash its row, maybe ask for a review.
         .onChange(of: selectedSessionId) { old, new in
             guard let old, new == nil, switchingToSession == nil else { return }
@@ -330,7 +352,11 @@ struct LogbookView: View {
 
     /// The list's selection, through `select(_:)`.
     private var sessionSelection: Binding<String?> {
-        Binding(get: { switchingToSession ?? selectedSessionId }, set: { select($0) })
+        Binding(get: { switchingToSession ?? selectedSessionId }, set: { id in
+            // A deselection right after the width class changed is the list rebuilding itself.
+            if id == nil, Date().timeIntervalSince(sizeClassChangedAt) < 1 { return }
+            select(id)
+        })
     }
 
     /// Session pushed on the detail column's stack beside the list; nil while collapsed, where the session
