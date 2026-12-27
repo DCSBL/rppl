@@ -11,6 +11,7 @@ Only open data, credited inside every photo (`ParkPhotos` shows it) and in `LEGA
 - German and Belgian parks: the aerial photo of the state or region (`SOURCES`), the water of OpenStreetMap by way of
   Overture Maps, and the heights of trees estimated from satellite photos (CHMv2 of Meta and WRI; no buildings).
 - English parks: the Environment Agency has no usable open photo of any of them. The app draws the land there.
+- Not in the app: Pinneberg (cablesport-arena-pinneberg), whose photo is older than its lake. Try again now and then.
 Never use Apple Maps images: its terms do not allow it. Some servers only answer in Europe.
 
 Run again after a cable was traced or moved more than 100 m, and look at the water in the result:
