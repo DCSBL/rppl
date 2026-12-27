@@ -11,6 +11,8 @@ struct SeasonTotals: View {
 
     let season: SeasonStats
     let isLoading: Bool
+    /// See `LogbookLayout.titleInset`.
+    let inset: CGFloat
 
     var body: some View {
         // Side by side when it fits on one line, else below each other. Never scaled, so the text size stays the
@@ -20,7 +22,7 @@ struct SeasonTotals: View {
             VStack(alignment: .leading, spacing: 0) { totals }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, LogbookLayout.titleInset)
+        .padding(.horizontal, inset)
         .sensoryFeedback(.selection, trigger: countTotal)
         .sensoryFeedback(.selection, trigger: speedTotal)
         .sensoryFeedback(.selection, trigger: distanceTotal)

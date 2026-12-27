@@ -175,8 +175,8 @@ struct LogbookView: View {
             }
 
             Section {
-                SeasonTotals(season: catalog.season, isLoading: catalog.isLoading)
-                    .listRowInsets(LogbookLayout.rowInsets(top: 4, bottom: 12))
+                SeasonTotals(season: catalog.season, isLoading: catalog.isLoading, inset: titleInset)
+                    .listRowInsets(LogbookLayout.rowInsets(top: 0, bottom: 0))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
@@ -232,24 +232,26 @@ struct LogbookView: View {
                 }
             } else {
                 ForEach(MonthGroup.groups(catalog.entries) { $0.manifest.startedAt }) { month in
-                    Section {
-                        ForEach(month.elements) { entry in
-                            sessionRow(entry)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                Button(role: .destructive) {
-                                    WakeLog.debug(.ui, "swipe delete \(entry.manifest.sessionId.prefix(8))…")
-                                    pendingDeleteSessionId = entry.manifest.sessionId
-                                    showDeleteConfirmation = true
-                                } label: {
-                                    Label("Delete", systemImage: "trash")
-                                }
+                    // A row and not a section header: a pinned one would lie over the park of the card under it.
+                    monthHeader(month)
+                        .listRowInsets(LogbookLayout.rowInsets(top: 8, bottom: 2))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .selectionDisabled()
+                    ForEach(month.elements) { entry in
+                        sessionRow(entry)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(role: .destructive) {
+                                WakeLog.debug(.ui, "swipe delete \(entry.manifest.sessionId.prefix(8))…")
+                                pendingDeleteSessionId = entry.manifest.sessionId
+                                showDeleteConfirmation = true
+                            } label: {
+                                Label("Delete", systemImage: "trash")
                             }
-                            .listRowInsets(LogbookLayout.rowInsets(top: 6, bottom: 6))
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
                         }
-                    } header: {
-                        monthHeader(month)
+                        .listRowInsets(LogbookLayout.rowInsets(top: 6, bottom: 6))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                     }
                 }
             }
@@ -257,7 +259,6 @@ struct LogbookView: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .contentMargins(.horizontal, layout == .twoPane ? LogbookLayout.wideInset : LogbookLayout.horizontalInset, for: .scrollContent)
-            .contentMargins(.top, 8, for: .scrollContent)
             .background(RpplBackdrop())
             .navigationTitle("Logbook")
             .navigationBarTitleDisplayMode(.large)
@@ -431,6 +432,8 @@ struct LogbookView: View {
         )
     }
 
+    private var titleInset: CGFloat { LogbookLayout.titleInset(layout, width: windowWidth) }
+
     private func monthHeader(_ month: MonthGroup<SessionEntry>) -> some View {
         // The numbers sit under the month at accessibility sizes, where the two no longer share a line.
         AdaptiveStack(rowAlignment: .firstTextBaseline, columnAlignment: .leading, spacing: useAccessibilityLayout ? 2 : nil) {
@@ -445,8 +448,7 @@ struct LogbookView: View {
                 .font(.subheadline)
                 .foregroundStyle(Color.rpplMuted)
         }
-        .textCase(nil)
-        .listRowInsets(EdgeInsets(top: 8, leading: LogbookLayout.titleInset, bottom: 6, trailing: LogbookLayout.titleInset))
+        .padding(.horizontal, titleInset)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
@@ -767,12 +769,19 @@ private struct SessionCard: View {
             .font(.footnote)
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            // No breaks inside a part, so a narrow column (iPhone Duo unfolded) wraps at a dot.
-            Text(sessionMetaParts.map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: " · "))
-                .font(.footnote)
-                .lineLimit(2)
-                .minimumScaleFactor(0.85)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            // When it does not fit on one line, the activity gets its own.
+            ViewThatFits(in: .horizontal) {
+                Text(sessionMetaParts.joined(separator: " · "))
+                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(sessionMetaParts[0])
+                    Text(sessionMetaParts.dropFirst().joined(separator: " · "))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.85)
+                }
+            }
+            .font(.footnote)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
