@@ -142,7 +142,25 @@ The wakeboard, waterski, kneeboard, wakeskate and monoski symbols are adapted fr
 
 ### Aerial photos of parks
 
-The aerial photos of Dutch parks come from Beeldmateriaal Nederland, [opendata.beeldmateriaal.nl](https://opendata.beeldmateriaal.nl), licensed under Creative Commons Attribution 4.0. We changed them: waves and cable towers were taken out of the water, and the app blurs their edges and draws light and weather over them. You can read the license at [creativecommons.org/licenses/by/4.0](https://creativecommons.org/licenses/by/4.0/). The water (TOP10NL, Kadaster) and the heights (AHN) are public domain. The photos come with the app; nothing is requested to show them.
+The aerial photos of the parks are open data. We changed all of them: waves and cable towers were taken out of the water, and the app blurs their edges and draws light and weather over them. The photos come with the app and with park data updates; nothing else is requested to show them.
+
+- Netherlands: Beeldmateriaal Nederland, [opendata.beeldmateriaal.nl](https://opendata.beeldmateriaal.nl), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The water (TOP10NL, Kadaster) and the heights (AHN) are public domain.
+- Baden-Württemberg: LGL-BW (2026), [www.lgl-bw.de](https://www.lgl-bw.de), [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0).
+- Bavaria: Bayerische Vermessungsverwaltung, [www.geodaten.bayern.de](https://www.geodaten.bayern.de), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Brandenburg: © GeoBasis-DE/LGB, [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0).
+- Hamburg: Freie und Hansestadt Hamburg, Landesbetrieb Geoinformation und Vermessung, [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0).
+- Hesse: Hessische Verwaltung für Bodenmanagement und Geoinformation, [dl-de/zero-2-0](https://www.govdata.de/dl-de/zero-2-0).
+- Lower Saxony: LGLN (2026), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Mecklenburg-Vorpommern: © GeoBasis-DE/M-V 2026, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- North Rhine-Westphalia: Geobasis NRW, [dl-de/zero-2-0](https://www.govdata.de/dl-de/zero-2-0).
+- Rhineland-Palatinate: © GeoBasis-DE/LVermGeoRP (2026), [www.lvermgeo.rlp.de](https://www.lvermgeo.rlp.de), [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0).
+- Saxony: Geodaten Sachsen, [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0).
+- Saxony-Anhalt: © GeoBasis-DE/LVermGeo ST, [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0).
+- Schleswig-Holstein: © GeoBasis-DE/LVermGeo SH, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Flanders: Bron: Luchtopnamen Digitaal Vlaanderen, [Modellicentie Gratis Hergebruik](https://data.vlaanderen.be/id/licentie/modellicentie-gratis-hergebruik/v1.0).
+- Wallonia: Service public de Wallonie (SPW), Orthophotos, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+In Germany and Belgium the shape of the water comes from © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, by way of the Overture Maps Foundation, under the [Open Database License](https://opendatacommons.org/licenses/odbl/). The heights of the trees come from Canopy Height Maps v2, © 2026 Meta and World Resources Institute, source imagery © 2016 Vantor, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ### Poppins
 
