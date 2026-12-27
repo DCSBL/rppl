@@ -2,7 +2,7 @@ import Foundation
 
 /// On-disk home of downloaded park data: `<root>/v<dataVersion>/<id>.yaml` plus an atomically
 /// replaced `current.json` pointer. The pointer only moves after a full, validated install, so a
-/// failed or interrupted download never touches the data in use.
+/// failed or interrupted download never touches the data in use. Photos the app did not come with are in `<root>/photos`.
 public struct ParkDataStore: Sendable {
     public struct Pointer: Codable, Equatable, Sendable {
         public var dataVersion: Int
@@ -41,6 +41,26 @@ public struct ParkDataStore: Sendable {
     /// Directory the park catalog should read, or nil when there is none or the kill switch is on.
     public func activeDirectory() -> URL? {
         pointer()?.enabled == true ? installedDirectory() : nil
+    }
+
+    /// Photos to use on top of the app's own, or nil when there are none or the kill switch is on.
+    public func activePhotosDirectory() -> URL? {
+        activeDirectory() != nil && FileManager.default.fileExists(atPath: photosDirectory.path) ? photosDirectory : nil
+    }
+
+    private var photosDirectory: URL { root.appendingPathComponent("photos", isDirectory: true) }
+
+    func photo(_ name: String) -> Data? { try? Data(contentsOf: photosDirectory.appendingPathComponent(name)) }
+
+    func save(photo data: Data, as name: String) throws {
+        try FileManager.default.createDirectory(at: photosDirectory, withIntermediateDirectories: true)
+        try data.write(to: photosDirectory.appendingPathComponent(name), options: .atomic)
+    }
+
+    func removePhotos(except names: Set<String>) {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: photosDirectory.path)) ?? [] where !names.contains(name) {
+            try? FileManager.default.removeItem(at: photosDirectory.appendingPathComponent(name))
+        }
     }
 
     public func installedFile(_ name: String) -> Data? {

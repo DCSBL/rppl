@@ -42,13 +42,13 @@ final class RpplUITests: XCTestCase {
 
     @MainActor
     func testLogbookListsSeededSessions() {
+        XCTAssertTrue(app.waitForSessionCount(4))
         XCTAssertTrue(app.scrollToElement(card("Project 7 Cablepark, Wakeboard")))
         // Lazy list: on a small screen the lower cards are not built until scrolled into view.
         let zwolle = card("Lakeside Zwolle, Wakeboard")
         XCTAssertTrue(app.scrollToElement(zwolle))
         let groningen = card("Wakepark Groningen, Wakeboard")
         XCTAssertTrue(app.scrollToElement(groningen))
-        XCTAssertTrue(app.staticTexts["4 total"].exists)
     }
 
     @MainActor
@@ -74,14 +74,13 @@ final class RpplUITests: XCTestCase {
     func testParkSceneCardOpensDetail() {
         app.terminate()
         launch(parkScene: true)
-        // In the open park: lower down are the badges, which explain themselves when tapped.
-        assertSessionDetailTitleClearOfBarButtons(tapAt: CGVector(dx: 0.5, dy: 0.5))
+        assertSessionDetailTitleClearOfBarButtons(tapsName: true)
         XCTAssertTrue(app.descendants(matching: .any)["Session map"].firstMatch.exists)
         attachScreenshot(named: "park-scene-detail", of: app)
         XCTAssertTrue(waitForPark(), "no park behind the first session")
         // The next session finds everything still in memory, which once left it on a plain colour.
         app.navigationBars.buttons.firstMatch.tap()
-        assertSessionDetailTitleClearOfBarButtons(tapAt: CGVector(dx: 0.5, dy: 0.5))
+        assertSessionDetailTitleClearOfBarButtons(tapsName: true)
         XCTAssertTrue(waitForPark(), "no park behind the second session")
         app.swipeUp()
         attachScreenshot(named: "park-scene-tiles", of: app)
@@ -121,11 +120,21 @@ final class RpplUITests: XCTestCase {
     }
 
     @MainActor
-    private func assertSessionDetailTitleClearOfBarButtons(tapAt spot: CGVector = CGVector(dx: 0.85, dy: 0.8)) {
+    private func assertSessionDetailTitleClearOfBarButtons(tapsName: Bool = false) {
         let project7 = card("Project 7 Cablepark, Wakeboard")
         XCTAssertTrue(app.scrollToElement(project7))
-        // By default low on the card's right: the middle may hold a link (as in RpplSplitNavigationTests).
-        project7.coordinate(withNormalizedOffset: spot).tap()
+        if tapsName {
+            // On a park the badges, which explain themselves when tapped, end up anywhere below the name.
+            let name = project7.staticTexts["Project 7 Cablepark"].firstMatch
+            if name.frame.minY < app.navigationBars.firstMatch.frame.maxY {
+                let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 150)))
+            }
+            name.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        } else {
+            // Low on the card's right: the middle may hold a link (as in RpplSplitNavigationTests).
+            project7.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.8)).tap()
+        }
         let title = app.descendants(matching: .any)["session-title"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 20))
         let bar = app.navigationBars.firstMatch
@@ -145,8 +154,11 @@ final class RpplUITests: XCTestCase {
         groningen.swipeLeft()
         app.buttons["Delete"].tap()
         app.alerts.buttons["Delete from Rppl"].tap()
-        XCTAssertTrue(app.staticTexts["3 total"].waitForExistence(timeout: 15))
-        XCTAssertFalse(groningen.exists)
+        XCTAssertTrue(groningen.waitForNonExistence(timeout: 15))
+        // Back up to the totals.
+        app.swipeDown()
+        app.swipeDown()
+        XCTAssertTrue(app.waitForSessionCount(3))
     }
 
     @MainActor
@@ -156,7 +168,7 @@ final class RpplUITests: XCTestCase {
         let save = app.buttons["Save"]
         XCTAssertTrue(save.waitForExistence(timeout: 15))
         save.tap()
-        // The totals tile is one combined button; its label reads "5, Sessions".
+        // The totals tile is one combined button; its label reads "5 sessions".
         let sessions = total("logbook-total-sessions")
         XCTAssertTrue(sessions.waitForExistence(timeout: 15))
         expectation(for: NSPredicate(format: "label BEGINSWITH '5'"), evaluatedWith: sessions)
@@ -267,13 +279,13 @@ final class RpplUITests: XCTestCase {
         let sessions = total("logbook-total-sessions")
         XCTAssertTrue(sessions.waitForExistence(timeout: 30))
         app.scrollTo(sessions)
-        XCTAssertTrue(sessions.label.contains("Sessions"), sessions.label)
+        XCTAssertTrue(sessions.label.contains("sessions"), sessions.label)
         sessions.tap()
-        XCTAssertTrue(sessions.label.contains("Sets"), sessions.label)
+        XCTAssertTrue(sessions.label.contains("sets"), sessions.label)
         sessions.tap()
-        XCTAssertTrue(sessions.label.contains("Laps"), sessions.label)
+        XCTAssertTrue(sessions.label.contains("laps"), sessions.label)
         sessions.tap()
-        XCTAssertTrue(sessions.label.contains("Sessions"), sessions.label)
+        XCTAssertTrue(sessions.label.contains("sessions"), sessions.label)
     }
 
     @MainActor

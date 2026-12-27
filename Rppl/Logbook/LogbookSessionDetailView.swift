@@ -240,7 +240,10 @@ struct LogbookSessionDetailView: View {
         let skyScene = skyScene
         // Also while loading, so the scroll view is not rebuilt once the session is there.
         if skyScene != nil || (parkSceneEnabled && loadPhase == .loading) {
-            ParkSceneScaffold(sky: skyScene, park: parkScene, headerHeight: skyHeaderHeight, parkHeight: parkHeight) {
+            ParkSceneScaffold(
+                sessionId: manifest?.sessionId ?? "", sky: skyScene, park: parkScene, headerHeight: skyHeaderHeight,
+                parkHeight: parkHeight, isTitleShown: isTitleScrolledAway
+            ) {
                 detailScroll(metrics: nil, isOnPark: skyScene != nil)
                     .environment(\.isOnParkScene, skyScene != nil)
                     .modifier(ParkSceneBar(isOnPark: skyScene != nil, isTitleShown: isTitleScrolledAway))
@@ -501,7 +504,7 @@ struct LogbookSessionDetailView: View {
                 proxy.frame(in: .scrollView).minY < -proxy.size.height * 0.4
             } action: { isTitleScrolledAway = $0 }
             // The stack's own spacing follows the gap.
-            Color.clear.frame(height: parkHeight - 20)
+            Color.clear.frame(height: parkHeight - 20).parkTurnArea()
         }
     }
 

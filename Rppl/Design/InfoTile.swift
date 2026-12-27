@@ -121,7 +121,8 @@ private struct TileChrome: ViewModifier {
                 }
             }
             .overlay {
-                shape.strokeBorder(Color.rpplText.opacity(contrast == .increased ? 0.5 : isOnParkScene ? 0.2 : 0.08), lineWidth: 1)
+                // On a park the smoked glass stands out by itself.
+                shape.strokeBorder(Color.rpplText.opacity(contrast == .increased ? 0.5 : isOnParkScene ? 0 : 0.08), lineWidth: 1)
             }
             .containerShape(shape)
     }

@@ -15,17 +15,21 @@ public struct ParkTextZones: Hashable, Sendable {
         self.trailing = trailing
     }
 
-    /// Room for lap and towers (minX, minY, maxX, maxY): clear of the text, with some of the far shore above it.
+    /// Room for lap and towers (minX, minY, maxX, maxY): clear of the text, with some of the far shore above it and of
+    /// the water below it.
     public func frame(width: Double) -> SIMD4<Double> {
-        SIMD4(leading + 20, headerBottom + (footerTop - headerBottom) * 0.22, width - trailing - 20, footerTop - 10)
+        let room = footerTop - headerBottom
+        return SIMD4(leading + 20, headerBottom + room * 0.2, width - trailing - 20, footerTop - min(24, room * 0.11))
     }
 }
 
 /// What the ground shader (`ParkShader` in the app) reads, in its order.
 public enum ParkUniforms {
+    /// `pixelsPerPoint` is for the ground, `screenScale` for the picture that is shown. `blur` (points) and `dim` (0...1)
+    /// are for content that scrolls over it.
     public static func values(
         camera: ParkCamera, sky: SkyScene, zones: ParkTextZones, pixelsPerPoint: Double, time: Double, photoMeters: Double,
-        wideMeters: Double
+        wideMeters: Double, screenScale: Double, blur: Double = 0, dim: Double = 0
     ) -> [SIMD4<Float>] {
         let light = ParkLight(sky)
         let shine = shineDirection(sky)
@@ -46,12 +50,12 @@ public enum ParkUniforms {
             SIMD4(camera.right, sky.snow),
             SIMD4(camera.up, sky.fog),
             SIMD4(shine, Double(sky.seed % 100) * 7.31),
-            SIMD4(glint, sunX == nil ? -1 : sunPoint),
+            SIMD4(glint, sunX == nil ? -1e5 : sunPoint),
             SIMD4(light.sun, light.exposure),
             SIMD4(light.zenith, flash(sky, time: time)),
             SIMD4(light.low, wideMeters),
-            SIMD4(sin(toward) * speed, cos(toward) * speed, 0, 0),
-            SIMD4(zones.headerBottom, zones.footerTop, clear, 0),
+            SIMD4(sin(toward) * speed, cos(toward) * speed, screenScale, dim),
+            SIMD4(zones.headerBottom, zones.footerTop, clear, blur),
         ]
         return values.map { SIMD4<Float>($0) }
     }

@@ -20,7 +20,7 @@ struct StatisticsView: View {
             List {
                 // One row, so everything exists at once (a List builds rows lazily, offscreen ones included).
                 VStack(spacing: RpplDesign.tileSpacing) {
-                    SeasonTotalsCard(season: catalog.season, isLoading: catalog.isLoading)
+                    SeasonTotals(season: catalog.season, isLoading: catalog.isLoading, inset: LogbookLayout.titleInset(layout, width: windowWidth))
                     if catalog.season.showsCharts {
                         SeasonCharts(season: catalog.season)
                     } else if !catalog.isLoading {
@@ -34,14 +34,13 @@ struct StatisticsView: View {
                     }
                 }
                 .readableWidth()
-                .listRowInsets(LogbookLayout.rowInsets(top: 4, bottom: 12))
+                .listRowInsets(LogbookLayout.rowInsets(top: 0, bottom: 12))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .contentMargins(.horizontal, layout == .twoPane ? LogbookLayout.wideInset : LogbookLayout.horizontalInset, for: .scrollContent)
-            .contentMargins(.top, 8, for: .scrollContent)
             .background(RpplBackdrop())
             .navigationTitle("Statistics")
             .navigationBarTitleDisplayMode(.large)

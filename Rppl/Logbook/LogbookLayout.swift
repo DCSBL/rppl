@@ -1,3 +1,4 @@
+import RpplCore
 import SwiftUI
 
 enum LogbookLayout {
@@ -5,6 +6,13 @@ enum LogbookLayout {
 
     /// Side margin in a wide window, where the cards should use more of the width.
     static let wideInset: CGFloat = 8
+
+    /// How far text that stands loose between the cards (totals, months) sits in from their edge, to line up with
+    /// the large title. The system puts that title 16 pt from the edge, 20 pt in a stack of 414 pt and wider.
+    static func titleInset(_ layout: WindowLayout, width: CGFloat) -> CGFloat {
+        if layout == .twoPane { return 16 - wideInset }
+        return (width >= 414 ? 20 : 16) - horizontalInset
+    }
 
     /// Widest a detail column of cards gets before it is centered; wider lines of tiles and text read worse.
     static let readableMaxWidth: CGFloat = 720

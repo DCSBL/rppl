@@ -19,6 +19,9 @@ public struct ParkDataManifest: Codable, Equatable, Sendable {
     public static let maxManifestBytes = 512 * 1024
     public static let maxParkFileBytes = 256 * 1024
     public static let maxParks = 500
+    public static let maxPhotoBytes = 4 * 1024 * 1024
+    /// Four pictures for every traced cable.
+    public static let maxPhotos = 4 * maxParks
 
     public struct Entry: Codable, Equatable, Sendable {
         public var id: String
@@ -28,6 +31,17 @@ public struct ParkDataManifest: Codable, Equatable, Sendable {
 
         public init(id: String, file: String, sha256: String) {
             self.id = id
+            self.file = file
+            self.sha256 = sha256
+        }
+    }
+
+    /// One picture of `scripts/park-photos.py`; its name says of which place.
+    public struct Photo: Codable, Equatable, Sendable {
+        public var file: String
+        public var sha256: String
+
+        public init(file: String, sha256: String) {
             self.file = file
             self.sha256 = sha256
         }
@@ -45,6 +59,8 @@ public struct ParkDataManifest: Codable, Equatable, Sendable {
     public var minAppSchema: Int
     public var maxAppSchema: Int
     public var parks: [Entry]
+    /// Nil in data from before the photos came along.
+    public var photos: [Photo]?
 
     public init(
         format: Int = ParkDataManifest.currentFormat,
@@ -53,7 +69,8 @@ public struct ParkDataManifest: Codable, Equatable, Sendable {
         enabled: Bool = true,
         minAppSchema: Int = 1,
         maxAppSchema: Int = 1,
-        parks: [Entry]
+        parks: [Entry],
+        photos: [Photo]? = nil
     ) {
         self.format = format
         self.dataVersion = dataVersion
@@ -62,6 +79,7 @@ public struct ParkDataManifest: Codable, Equatable, Sendable {
         self.minAppSchema = minAppSchema
         self.maxAppSchema = maxAppSchema
         self.parks = parks
+        self.photos = photos
     }
 
     public static func decode(_ data: Data) throws -> ParkDataManifest {
@@ -85,6 +103,10 @@ public struct ParkDataManifest: Codable, Equatable, Sendable {
                 throw ParkDataError.invalidManifest("bad entry \(entry.id)")
             }
             guard ids.insert(entry.id).inserted else { throw ParkDataError.invalidManifest("duplicate \(entry.id)") }
+        }
+        guard (photos ?? []).count <= Self.maxPhotos else { throw ParkDataError.tooLarge("photos") }
+        for photo in photos ?? [] where !Self.isSafePhoto(photo.file) {
+            throw ParkDataError.invalidManifest("bad photo \(photo.file)")
         }
     }
 
@@ -115,6 +137,11 @@ public struct ParkDataManifest: Codable, Equatable, Sendable {
             result.append(park)
         }
         return result
+    }
+
+    private static func isSafePhoto(_ file: String) -> Bool {
+        file.count <= 80 && file.hasSuffix(".webp") && !file.hasPrefix(".") && !file.contains("..")
+            && file.unicodeScalars.allSatisfy { ($0.isASCII && CharacterSet.alphanumerics.contains($0)) || "_-.".unicodeScalars.contains($0) }
     }
 
     private static func isSafeId(_ id: String) -> Bool {
