@@ -85,15 +85,35 @@ final class ParkPhotos {
 
     private let thumbnails = NSCache<NSString, CGImage>()
 
-    /// A small square of the aerial photo around the park, for rows of a list. Nil without a photo.
-    func thumbnail(for park: Park) async -> CGImage? {
+    /// Side in metres of the square `thumbnail` shows.
+    nonisolated static let thumbnailMeters = sideMeters / 2
+
+    /// A small square of the aerial photo around the park with its cables on it, for rows of a list. Nil without a photo.
+    func thumbnail(for park: Park) async -> ParkThumbnail? {
         let scene = ParkScene(place: park.location, cables: park.cables ?? [], photos: Self.centers)
         guard scene.hasPhoto, let file = Self.pictures[scene.center]?.files["aerial"] else { return nil }
         let key = file.lastPathComponent as NSString
-        if let known = thumbnails.object(forKey: key) { return known }
-        guard let image = try? await StoreIO.runOffMain({ Self.thumbnailImage(file) }) else { return nil }
-        thumbnails.setObject(image, forKey: key)
-        return image
+        let image: CGImage
+        if let known = thumbnails.object(forKey: key) {
+            image = known
+        } else {
+            guard let made = try? await StoreIO.runOffMain({ Self.thumbnailImage(file) }) else { return nil }
+            thumbnails.setObject(made, forKey: key)
+            image = made
+        }
+        return ParkThumbnail(image: image, lines: Self.lines(of: park, around: scene.center))
+    }
+
+    /// Every traced cable of the park, in metres east and north of the middle of the photo.
+    private static func lines(of park: Park, around center: ParkCoordinate) -> [ParkThumbnail.Line] {
+        let perDegree = 111_320.0, scale = cos(center.lat * .pi / 180)
+        return (park.cables ?? []).compactMap { cable in
+            guard let points = cable.points, points.count >= 2 else { return nil }
+            return ParkThumbnail.Line(
+                points: points.map { CGPoint(x: ($0.lon - center.lon) * scale * perDegree, y: ($0.lat - center.lat) * perDegree) },
+                isLoop: cable.direction?.isLoop == true
+            )
+        }
     }
 
     /// The middle half of the photo: the park and its shore, not the streets around it.
@@ -169,4 +189,15 @@ final class ParkPhotos {
             bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
         )
     }
+}
+
+/// The picture of a park for a row of a list, and where its cables run on it.
+struct ParkThumbnail {
+    struct Line {
+        let points: [CGPoint]
+        let isLoop: Bool
+    }
+
+    let image: CGImage
+    let lines: [Line]
 }
