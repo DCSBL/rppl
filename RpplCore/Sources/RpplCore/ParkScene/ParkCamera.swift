@@ -16,19 +16,28 @@ public struct ParkCamera: Equatable, Sendable {
     public let up: SIMD3<Double>
     /// Points per metre at one metre distance.
     public let focal: Double
+    /// Degrees this view is turned to the side (x) and leaned over (y) from the session's own view.
+    public let turn: SIMD2<Double>
 
     private let target: SIMD2<Double>
     private let distance: Double
 
     private static let fieldOfView = 28.0
+    /// About the open part of a card and of the detail (minX, minY, maxX, maxY). The angle is picked for this frame and
+    /// not the real one, so a session looks the same way on its card and on its detail.
+    private static let usualFrame = SIMD4(20.0, 0, 350, 110)
 
-    init(size: SIMD2<Double>, middle: SIMD2<Double>, target: SIMD2<Double>, heading: Double, pitch: Double, distance: Double) {
+    init(
+        size: SIMD2<Double>, middle: SIMD2<Double>, target: SIMD2<Double>, heading: Double, pitch: Double, distance: Double,
+        turn: SIMD2<Double> = SIMD2()
+    ) {
         self.size = size
         self.middle = middle
         self.target = target
         self.heading = heading
         self.pitch = pitch
         self.distance = distance
+        self.turn = turn
         let turn = heading * .pi / 180, lean = pitch * .pi / 180
         forward = SIMD3(sin(turn) * sin(lean), cos(turn) * sin(lean), -cos(lean))
         right = SIMD3(cos(turn), -sin(turn), 0)
@@ -40,23 +49,27 @@ public struct ParkCamera: Equatable, Sendable {
     /// The view that shows the scene largest between the text. Facing the sun wins from a
     /// little larger, and `seed` picks between views that are about as good, so sessions at one park differ.
     public init(scene: ParkScene, sky: SkyScene, size: SIMD2<Double>, zones: ParkTextZones) {
-        let frame = zones.frame(width: size.x)
         let marks = scene.landmarks, pitch = 52 + Double(sky.seed % 9)
         let views = stride(from: 0.0, to: 360, by: 15).map { heading in
-            let camera = Self.fitted(marks, size: size, frame: frame, heading: heading, pitch: pitch)
+            let frame = Self.usualFrame
+            let camera = Self.fitted(marks, size: SIMD2(370, 110), frame: frame, heading: heading, pitch: pitch)
             let box = Self.bounds(marks, in: camera)
             let fill = (box.z - box.x) / (frame.z - frame.x) + 0.6 * (box.w - box.y) / (frame.w - frame.y)
-            return (camera: camera, score: fill + (camera.sunX(sky) == nil ? 0 : 0.6))
+            return (heading: heading, score: fill + (camera.sunX(sky) == nil ? 0 : 0.6))
         }
         let best = views.map(\.score).max() ?? 0
         let good = views.filter { $0.score > best - 0.2 }
-        self = good[Int(sky.seed) % good.count].camera
+        self = Self.fitted(
+            marks, size: size, frame: zones.frame(width: size.x), heading: good[Int(sky.seed) % good.count].heading, pitch: pitch
+        )
     }
 
-    /// The same view from a little to the side, for when the phone tilts. -1...1 both ways.
-    public func tilted(by tilt: SIMD2<Double>) -> ParkCamera {
+    /// The session's view, seen from this many degrees further round the park and further over it.
+    public func turned(by turn: SIMD2<Double>) -> ParkCamera {
         ParkCamera(
-            size: size, middle: middle, target: target, heading: heading + tilt.x * 5, pitch: pitch + tilt.y * 4, distance: distance
+            size: size, middle: middle, target: target, heading: heading - self.turn.x + turn.x,
+            // Lower would bring a horizon into view.
+            pitch: min(63, max(30, pitch - self.turn.y + turn.y)), distance: distance, turn: turn
         )
     }
 
@@ -68,11 +81,12 @@ public struct ParkCamera: Equatable, Sendable {
     }
 
     /// How far right the sunlight comes in, as a share of the width; nil when the sun is behind the camera, set, or behind clouds.
-    /// It moves with the real direction but keeps to the trailing side, clear of the text.
+    /// It moves with the real direction but keeps to the trailing side, clear of the text. A turn moves it like everything
+    /// else that far away; whether there is a sun depends on the session's own view, so it never pops up or goes out.
     public func sunX(_ sky: SkyScene) -> Double? {
-        let side = (sky.sunAzimuth - heading + 540).truncatingRemainder(dividingBy: 360) - 180
+        let side = (sky.sunAzimuth - heading + turn.x + 540).truncatingRemainder(dividingBy: 360) - 180
         guard sky.sunAltitude > -3, sky.cloud < 0.95, (-25...80).contains(side) else { return nil }
-        return 0.72 + 0.2 * min(1, max(0, (side + 10) / 80))
+        return 0.72 + 0.2 * min(1, max(0, (side + 10) / 80)) - tan(turn.x * .pi / 180) * focal / size.x
     }
 
     private static func fitted(

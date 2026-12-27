@@ -945,7 +945,7 @@ private struct ParkCard: View {
         ParkStatusBadge.text(for: park, filterDate: filterDate)
     }
 
-    @ViewBuilder private var statusChips: some View {
+    @ViewBuilder private var chips: some View {
         if let statusBadge {
             ParkChip(
                 text: statusBadge.text,
@@ -953,12 +953,6 @@ private struct ParkCard: View {
                 fill: statusBadge.color.opacity(0.14)
             )
         }
-        if let distanceMeters {
-            ParkChip(text: DistanceFormat.kilometers(distanceMeters), systemImage: "location")
-        }
-    }
-
-    @ViewBuilder private var countChips: some View {
         if visitCount > 0 {
             ParkChip(text: ParkFormatting.visits(visitCount))
         }
@@ -1018,6 +1012,16 @@ private struct ParkCard: View {
                         }
                     }
                 }
+                if let distanceMeters {
+                    if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 6) }
+                    // Right-aligned beside the name, so a scan down the list compares distances.
+                    Text(DistanceFormat.kilometers(distanceMeters))
+                        .font(.subheadline)
+                        .monospacedDigit()
+                        .foregroundStyle(Color.rpplMuted)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
             }
             // The detail has the address; at the largest sizes the list keeps to name and status.
             if let address = park.address, !dynamicTypeSize.hidesDecoration {
@@ -1027,22 +1031,11 @@ private struct ParkCard: View {
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
             }
-            // Two explicit rows when one row overflows: a wrapping Layout inside a List
-            // row reported one row of height, so the card did not grow with the chips.
-            // One chip per row when two no longer share one (accessibility sizes).
+            // One chip per row when one row overflows: a wrapping Layout inside a List row reported one row
+            // of height, so the card did not grow with the chips.
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) {
-                    statusChips
-                    countChips
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 6) { statusChips }
-                    HStack(spacing: 6) { countChips }
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    statusChips
-                    countChips
-                }
+                HStack(spacing: 6) { chips }
+                VStack(alignment: .leading, spacing: 6) { chips }
             }
             cableBadges
         }

@@ -77,14 +77,29 @@ enum LogbookFormatting {
         String(localized: "\(count) laps")
     }
 
+    static func sessionCount(_ count: Int) -> String {
+        String(localized: "\(count) sessions")
+    }
+
     static func setsAndLaps(sets: Int?, laps: Int?) -> String {
         let setsText = sets.map(setCount) ?? unknownCount
         let lapsText = laps.map(lapCount) ?? unknownCount
         return String(localized: "\(setsText) · \(lapsText)")
     }
 
-    static func sessionCount(_ count: Int) -> String {
-        String(localized: "\(count) total")
+    /// "October", with the year when it is not this one.
+    static func month(_ start: Date) -> String {
+        let isThisYear = Calendar.current.isDate(start, equalTo: AppClock.now, toGranularity: .year)
+        let style = Date.FormatStyle.dateTime.month(.wide)
+        var titled = isThisYear ? style : style.year()
+        titled.capitalizationContext = .beginningOfSentence
+        return start.formatted(titled)
+    }
+
+    /// "3 sessions · 48 km"; without the distance when no session has one.
+    static func sessionsAndDistance(sessions: Int, meters: Double) -> String {
+        let count = sessionCount(sessions)
+        return meters > 0 ? "\(count) · \(DistanceFormat.kilometers(meters))" : count
     }
 
     static func sessionDate(_ date: Date) -> String {

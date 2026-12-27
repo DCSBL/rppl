@@ -90,10 +90,10 @@ struct ParkSceneTests {
         let scene = ParkScene(place: Self.place, cables: [rectangle])
         let camera = camera(scene, sky(seed: seed))
         let points = scene.landmarks.map { camera.project($0).point }
-        #expect(points.allSatisfy { (19...351).contains($0.x) && (119...221).contains($0.y) })
+        #expect(points.allSatisfy { (19...351).contains($0.x) && (117...215).contains($0.y) })
         let width = (points.map(\.x).max() ?? 0) - (points.map(\.x).min() ?? 0)
         let height = (points.map(\.y).max() ?? 0) - (points.map(\.y).min() ?? 0)
-        #expect(width > 325 || height > 96)
+        #expect(width > 325 || height > 92)
         // No horizon: even the top of the picture looks down at the ground.
         #expect(camera.forward.z + camera.up.z * camera.middle.y / camera.focal < -0.1)
     }
@@ -127,13 +127,56 @@ struct ParkSceneTests {
         #expect(facing.sunX(sky(azimuth: shown.sunAzimuth + 180)) == nil)
     }
 
-    @Test func aTiltMovesTowerTopsMoreThanTheirFeet() throws {
+    @Test func aTurnMovesTowerTopsMoreThanTheirFeet() throws {
         let scene = ParkScene(place: Self.place, cables: [rectangle])
-        let straight = camera(scene, sky()), tilted = straight.tilted(by: SIMD2(1, 0))
+        let straight = camera(scene, sky()), turned = straight.turned(by: SIMD2(5, 0))
         let tower = try #require(scene.towers.first)
         func lean(_ camera: ParkCamera) -> Double { camera.project(tower.top).point.x - camera.project(tower.foot).point.x }
-        #expect(abs(lean(tilted) - lean(straight)) > 0.2)
-        #expect(straight.tilted(by: SIMD2()) == straight)
+        #expect(abs(lean(turned) - lean(straight)) > 0.2)
+        #expect(straight.turned(by: SIMD2()) == straight)
+        // Back to the middle is the same view again.
+        #expect(abs(turned.turned(by: SIMD2()).heading - straight.heading) < 0.001)
+    }
+
+    @Test func aTurnNeverSwitchesTheSunOnOrOff() throws {
+        let scene = ParkScene(place: Self.place, cables: [rectangle])
+        for azimuth in stride(from: 0.0, to: 360, by: 20) {
+            let sky = sky(azimuth: azimuth), straight = camera(scene, sky)
+            var last = straight.sunX(sky)
+            for degrees in stride(from: 0.0, through: 50, by: 1) {
+                let now = straight.turned(by: SIMD2(degrees, 0)).sunX(sky)
+                #expect((now == nil) == (last == nil))
+                if let now, let before = last { #expect(now <= before && before - now < 0.09) }
+                last = now
+            }
+        }
+    }
+
+    @Test func aSessionLooksTheSameWayOnItsCardAndItsDetail() {
+        let detail = ParkTextZones(headerBottom: 300, footerTop: 520, trailing: 110)
+        for park in ParkCatalog.loadBundled() where park.hasCableGeo {
+            let scene = ParkScene(place: park.location, cables: park.cables ?? []), sky = sky(seed: 11)
+            let large = ParkCamera(scene: scene, sky: sky, size: SIMD2(664, 951), zones: detail)
+            #expect(large.heading == camera(scene, sky).heading && large.pitch == camera(scene, sky).pitch, "\(park.id)")
+        }
+    }
+
+    @Test func drawsWhatStandsInThePark() throws {
+        let scene = ParkScene(place: Self.place, cables: [rectangle]), calm = sky()
+        func corners(_ scene: ParkScene, _ sky: SkyScene, blur: Double = 0) -> [SIMD4<Float>] {
+            ParkDrawing(scene: scene, sky: sky, camera: camera(scene, sky), zones: Self.zones, time: 3, blur: blur).corners
+        }
+        let dry = corners(scene, calm)
+        #expect(!dry.isEmpty && dry.count.isMultiple(of: 9))
+        #expect(dry.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite && $0.w.isFinite })
+        #expect(corners(ParkScene(place: Self.place), calm).isEmpty)
+        var rain = calm, snow = calm
+        rain.rain = 1
+        snow.snow = 1
+        #expect(corners(scene, rain).count > dry.count + 900 && corners(scene, snow).count > dry.count + 900)
+        // Out of focus every edge is at least that soft.
+        let soft = corners(scene, calm, blur: 3)
+        #expect(stride(from: 2, to: soft.count, by: 3).allSatisfy { soft[$0].y >= 3 })
     }
 
     @Test func staysClearOfButtonsAtTheSide() {
@@ -161,7 +204,7 @@ struct ParkSceneTests {
     @Test func tellsTheShaderWhereTheSunIs() {
         let scene = ParkScene(place: Self.place, cables: [rectangle])
         func values(_ sky: SkyScene, time: Double = 0) -> [SIMD4<Float>] {
-            ParkUniforms.values(camera: camera(scene, sky), sky: sky, zones: Self.zones, pixelsPerPoint: 2, time: time, photoMeters: 900, wideMeters: 4_500)
+            ParkUniforms.values(camera: camera(scene, sky), sky: sky, zones: Self.zones, pixelsPerPoint: 2, time: time, photoMeters: 900, wideMeters: 4_500, screenScale: 3)
         }
         let day = values(sky())
         #expect(day.count == 13 && day[10].w == 4_500)

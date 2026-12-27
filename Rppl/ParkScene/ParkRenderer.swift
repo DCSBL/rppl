@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Metal
 import RpplCore
 
@@ -11,30 +12,43 @@ nonisolated struct ParkGround: @unchecked Sendable {
     let around: MTLTexture
 }
 
-/// Runs `ParkShader` and hands back a normal image, so SwiftUI can cache, fade and blur it.
+/// Runs `ParkShader`: into a normal image for a card, or straight onto the screen for `ParkMetalView`.
 nonisolated final class ParkRenderer: @unchecked Sendable {
     /// Nil without a usable GPU: the scene then stays a plain colour. The first use compiles the shader.
     static let shared = ParkRenderer()
 
-    private let device: MTLDevice
+    /// The format the screen takes.
+    static let pictureFormat = MTLPixelFormat.bgra8Unorm
+
+    let device: MTLDevice
     private let queue: MTLCommandQueue
     private let park: MTLRenderPipelineState
     private let lens: MTLRenderPipelineState
+    private let strokes: MTLRenderPipelineState
     private let land: MTLRenderPipelineState
 
     private init?() {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { return nil }
         do {
             let library = try device.makeLibrary(source: ParkShader.source + ParkLandShader.source, options: nil)
-            func pipeline(_ fragment: String, _ format: MTLPixelFormat) throws -> MTLRenderPipelineState {
+            func pipeline(
+                _ fragment: String, _ format: MTLPixelFormat, vertex: String = "parkVertex", blends: Bool = false
+            ) throws -> MTLRenderPipelineState {
                 let descriptor = MTLRenderPipelineDescriptor()
-                descriptor.vertexFunction = library.makeFunction(name: "parkVertex")
+                descriptor.vertexFunction = library.makeFunction(name: vertex)
                 descriptor.fragmentFunction = library.makeFunction(name: fragment)
                 descriptor.colorAttachments[0].pixelFormat = format
+                if blends {
+                    // The shader has already multiplied its colour by its opacity.
+                    descriptor.colorAttachments[0].isBlendingEnabled = true
+                    descriptor.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
+                    descriptor.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
+                }
                 return try device.makeRenderPipelineState(descriptor: descriptor)
             }
             park = try pipeline("parkFragment", .rgba16Float)
-            lens = try pipeline("parkLens", .rgba8Unorm)
+            lens = try pipeline("parkLens", Self.pictureFormat)
+            strokes = try pipeline("parkStrokeColor", Self.pictureFormat, vertex: "parkStroke", blends: true)
             land = try pipeline("parkLand", .rgba8Unorm)
         } catch {
             WakeLog.error(.ui, "park shader: \(error.localizedDescription)")
@@ -79,20 +93,50 @@ nonisolated final class ParkRenderer: @unchecked Sendable {
         return ParkGround(photo: photo, terrain: terrain, around: around)
     }
 
-    /// Nil when the GPU refused, such as in the background.
-    func image(_ ground: ParkGround, uniforms: [SIMD4<Float>], width: Int, height: Int) async -> CGImage? {
-        let bytesPerRow = width * 4
-        guard width > 0, height > 0,
-              let sharp = canvas(.rgba16Float, width: width, height: height, mipmapped: true),
-              let target = canvas(.rgba8Unorm, width: width, height: height),
-              let output = device.makeBuffer(length: bytesPerRow * height, options: .storageModeShared),
-              let commands = queue.makeCommandBuffer() else { return nil }
+    /// One moment of a park, everything of it that the GPU needs.
+    struct Moment: Sendable {
+        let uniforms: [SIMD4<Float>]
+        /// `ParkDrawing.corners`
+        let corners: [SIMD4<Float>]
+    }
+
+    /// The ground alone, before the lens: the costly half, which stays the same while only the lens changes.
+    func drawGround(_ ground: ParkGround, uniforms: [SIMD4<Float>], to sharp: MTLTexture, in commands: MTLCommandBuffer) {
         draw(park, reading: [ground.photo, ground.terrain, ground.around], uniforms: uniforms, to: sharp, in: commands)
-        if let blit = commands.makeBlitCommandEncoder() {
-            blit.generateMipmaps(for: sharp)
-            blit.endEncoding()
+        guard let blit = commands.makeBlitCommandEncoder() else { return }
+        blit.generateMipmaps(for: sharp)
+        blit.endEncoding()
+    }
+
+    /// The ground through the lens, with the park and its weather on it.
+    func drawPicture(_ moment: Moment, ground sharp: MTLTexture, to target: MTLTexture, in commands: MTLCommandBuffer) {
+        draw(lens, reading: [sharp], uniforms: moment.uniforms, to: target, in: commands) { encoder in
+            let stride = MemoryLayout<SIMD4<Float>>.stride
+            guard !moment.corners.isEmpty,
+                  let corners = device.makeBuffer(bytes: moment.corners, length: moment.corners.count * stride) else { return }
+            encoder.setRenderPipelineState(strokes)
+            encoder.setVertexBuffer(corners, offset: 0, index: 0)
+            encoder.setVertexBytes(moment.uniforms, length: moment.uniforms.count * stride, index: 1)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: moment.corners.count / 3)
         }
-        draw(lens, reading: [sharp], uniforms: uniforms, to: target, in: commands)
+    }
+
+    func groundCanvas(width: Int, height: Int) -> MTLTexture? {
+        canvas(.rgba16Float, width: width, height: height, mipmapped: true)
+    }
+
+    func makeCommands() -> MTLCommandBuffer? { queue.makeCommandBuffer() }
+
+    /// Nil when the GPU refused, such as in the background.
+    func image(_ ground: ParkGround, moment: Moment, ground size: SIMD2<Int>, width: Int, height: Int) async -> CGImage? {
+        let bytesPerRow = width * 4
+        guard width > 0, height > 0, size.x > 0, size.y > 0,
+              let sharp = groundCanvas(width: size.x, height: size.y),
+              let target = canvas(Self.pictureFormat, width: width, height: height),
+              let output = device.makeBuffer(length: bytesPerRow * height, options: .storageModeShared),
+              let commands = makeCommands() else { return nil }
+        drawGround(ground, uniforms: moment.uniforms, to: sharp, in: commands)
+        drawPicture(moment, ground: sharp, to: target, in: commands)
         guard let copy = commands.makeBlitCommandEncoder() else { return nil }
         copy.copy(
             from: target, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(),
@@ -109,7 +153,7 @@ nonisolated final class ParkRenderer: @unchecked Sendable {
               let provider = CGDataProvider(data: Data(bytes: output.contents(), count: output.length) as CFData) else { return nil }
         return CGImage(
             width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: bytesPerRow, space: space,
-            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+            bitmapInfo: CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue),
             provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
         )
     }
@@ -126,7 +170,7 @@ nonisolated final class ParkRenderer: @unchecked Sendable {
 
     private func draw(
         _ pipeline: MTLRenderPipelineState, reading textures: [MTLTexture], uniforms: [SIMD4<Float>], to target: MTLTexture,
-        in commands: MTLCommandBuffer
+        in commands: MTLCommandBuffer, then more: (MTLRenderCommandEncoder) -> Void = { _ in }
     ) {
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = target
@@ -137,6 +181,7 @@ nonisolated final class ParkRenderer: @unchecked Sendable {
         encoder.setFragmentBytes(uniforms, length: uniforms.count * MemoryLayout<SIMD4<Float>>.stride, index: 0)
         for (index, texture) in textures.enumerated() { encoder.setFragmentTexture(texture, index: index) }
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        more(encoder)
         encoder.endEncoding()
     }
 }

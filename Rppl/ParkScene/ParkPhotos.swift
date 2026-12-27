@@ -2,8 +2,8 @@ import Foundation
 import ImageIO
 import RpplCore
 
-/// The aerial photos that come with the app, with a picture of what the ground is made of. Made by
-/// `scripts/park-photos.py`; nothing is downloaded. A park without a photo gets drawn land.
+/// The aerial photos of the parks, with a picture of what the ground is made of. Made by `scripts/park-photos.py`; they
+/// come with the app and with park data updates. A park without a photo gets drawn land.
 final class ParkPhotos {
     static let shared = ParkPhotos()
 
@@ -14,20 +14,46 @@ final class ParkPhotos {
     private nonisolated static let photoPixels = 2_048
     private nonisolated static let groundPixels = 1_024
     private nonisolated static let widePixels = 1_024
-    /// Parks kept on the GPU, about 34 MB each. A logbook shows one or two at a time.
-    private static let keepOnGPU = 2
+    /// Parks kept on the GPU, about 34 MB each. Two panes show up to three at a time.
+    private static let keepOnGPU = 3
 
-    /// File names without `aerial_` or `ground_`, by the middle of the photo they name.
-    private static let names: [ParkCoordinate: String] = {
-        let files = Bundle.main.urls(forResourcesWithExtension: "webp", subdirectory: nil) ?? []
-        return files.reduce(into: [:]) { names, file in
+    /// The four pictures of every place, by the middle of its photo: the app's own, and on top of them what came with a
+    /// park data update.
+    private static var pictures = findPictures()
+
+    static var centers: [ParkCoordinate] { Array(pictures.keys) }
+
+    /// After a park data update.
+    static func reload() {
+        pictures = findPictures()
+        // Files keep their name when a photo is replaced.
+        shared.grounds = []
+    }
+
+    nonisolated static func bundled(_ file: String) -> Data? {
+        Bundle.main.url(forResource: file, withExtension: nil).flatMap { try? Data(contentsOf: $0) }
+    }
+
+    /// One place on the disk: `<kind>_<latitude>_<longitude>.webp`.
+    private nonisolated struct Pictures: Sendable {
+        var files: [String: URL] = [:]
+
+        static let kinds = ["aerial", "ground", "wide", "widewater"]
+    }
+
+    private static func findPictures() -> [ParkCoordinate: Pictures] {
+        var places: [ParkCoordinate: Pictures] = [:]
+        let own = Bundle.main.urls(forResourcesWithExtension: "webp", subdirectory: nil) ?? []
+        let downloaded = ParkDataStore.app.activePhotosDirectory()
+            .flatMap { try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil) } ?? []
+        for file in own + downloaded {
             let parts = file.deletingPathExtension().lastPathComponent.split(separator: "_")
-            guard parts.count == 3, parts[0] == "aerial", let lat = Double(parts[1]), let lon = Double(parts[2]) else { return }
-            names[ParkCoordinate(lat: lat, lon: lon)] = "\(parts[1])_\(parts[2])"
+            guard parts.count == 3, Pictures.kinds.contains(String(parts[0])),
+                  let lat = Double(parts[1]), let lon = Double(parts[2]) else { continue }
+            places[ParkCoordinate(lat: lat, lon: lon), default: Pictures()].files[String(parts[0])] = file
         }
-    }()
-
-    static var centers: [ParkCoordinate] { Array(names.keys) }
+        return places.filter { $0.value.files.count == Pictures.kinds.count }
+    }
 
     /// Whose photos they are; the licence asks to say so, and that they were changed.
     static let credit = "opendata.beeldmateriaal.nl, CC BY 4.0"
@@ -44,22 +70,22 @@ final class ParkPhotos {
 
     /// Nil without a GPU.
     func ground(for park: ParkScene) async -> ParkGround? {
-        let name = Self.names[park.center]
-        let key = [SIMD2(park.center.lat, park.center.lon)] + (name == nil ? park.waterline : [])
+        let pictures = Self.pictures[park.center]
+        let key = [SIMD2(park.center.lat, park.center.lon)] + (pictures == nil ? park.waterline : [])
         if let known = grounds.first(where: { $0.key == key }) { return await known.task.value }
-        let task = Task { await Self.load(name, for: park) }
+        let task = Task { await Self.load(pictures, for: park) }
         grounds.append((key, task))
         if grounds.count > Self.keepOnGPU { grounds.removeFirst() }
         return await task.value
     }
 
-    private static func load(_ name: String?, for park: ParkScene) async -> ParkGround? {
+    private static func load(_ pictures: Pictures?, for park: ParkScene) async -> ParkGround? {
         do {
             return try await StoreIO.runOffMain {
                 guard let renderer = ParkRenderer.shared else { return nil }
-                guard let name else { return renderer.ground(for: park) }
-                guard let aerial = image("aerial_" + name), let ground = image("ground_" + name),
-                      let wide = image("wide_" + name), let wideWater = image("widewater_" + name),
+                guard let files = pictures?.files else { return renderer.ground(for: park) }
+                guard let aerial = image(files["aerial"]), let ground = image(files["ground"]),
+                      let wide = image(files["wide"]), let wideWater = image(files["widewater"]),
                       let photo = renderer.texture(pixels(aerial, side: photoPixels), side: photoPixels),
                       let terrain = renderer.texture(pixels(ground, side: groundPixels), side: groundPixels),
                       let around = renderer.texture(pixels(wide, water: wideWater, side: widePixels), side: widePixels) else { return nil }
@@ -71,8 +97,8 @@ final class ParkPhotos {
         }
     }
 
-    private nonisolated static func image(_ name: String) -> CGImage? {
-        Bundle.main.url(forResource: name, withExtension: "webp")
+    private nonisolated static func image(_ file: URL?) -> CGImage? {
+        file
             .flatMap { CGImageSourceCreateWithURL($0 as CFURL, nil) }
             .flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
     }
