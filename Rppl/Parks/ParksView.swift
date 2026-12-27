@@ -1024,6 +1024,21 @@ private struct ParkThumbnailView: View {
                 context.stroke(path, with: .color(.black.opacity(0.45)), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
                 context.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
             }
+            // The same start marker as on the park map: an arrow in the direction of travel.
+            var arrow = context.resolve(Image(systemName: "location.north.fill"))
+            arrow.shading = .color(.white)
+            for start in thumbnail.starts {
+                let place = fit.place(start.point, in: size)
+                let turn = Angle.degrees((start.bearing ?? 0) + fit.angle * 180 / .pi)
+                let disc = Path(ellipseIn: CGRect(x: -11, y: -11, width: 22, height: 22))
+                context.drawLayer { layer in
+                    layer.translateBy(x: place.x, y: place.y)
+                    layer.rotate(by: turn)
+                    layer.fill(disc, with: .color(Color.rpplAccent))
+                    layer.stroke(disc, with: .color(.white), lineWidth: 1.5)
+                    layer.draw(arrow, in: CGRect(x: -6, y: -6, width: 12, height: 12))
+                }
+            }
             if let pin = thumbnail.pin {
                 let place = fit.place(pin, in: size)
                 let dot = Path(ellipseIn: CGRect(x: place.x - 7, y: place.y - 7, width: 14, height: 14))

@@ -104,7 +104,10 @@ final class ParkPhotos {
         let lines = Self.lines(of: park, around: scene.center)
         // Without a traced cable the pin of the park is all there is to show.
         let pin = lines.isEmpty ? Self.metres(park.location, from: scene.center) : nil
-        return ParkThumbnail(image: image, lines: lines, pin: pin)
+        let starts = (park.cables ?? []).flatMap(\.starts).map {
+            ParkThumbnail.Start(point: Self.metres($0.point.coordinate, from: scene.center), bearing: $0.bearingDegrees)
+        }
+        return ParkThumbnail(image: image, lines: lines, starts: starts, pin: pin)
     }
 
     /// Every traced cable of the park, in metres east and north of the middle of the photo.
@@ -210,8 +213,16 @@ struct ParkThumbnail {
         let isLoop: Bool
     }
 
+    /// Where a cable starts and which way it travels, as the park map marks it.
+    struct Start {
+        let point: CGPoint
+        /// Degrees clockwise from north, when the next traced point is known.
+        let bearing: Double?
+    }
+
     let image: CGImage
     let lines: [Line]
+    let starts: [Start]
     /// The park's pin in metres from the middle of the photo, when no cable is traced.
     let pin: CGPoint?
 }
