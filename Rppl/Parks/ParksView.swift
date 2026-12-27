@@ -931,36 +931,106 @@ private struct ParkDraftCard: View {
 }
 
 /// The aerial photo of a park, filling its frame, with the cables on it in white.
+/// How a thumbnail frame looks at the photo: turned, zoomed and centred so every traced cable fits.
+struct ParkThumbnailFit {
+    /// Clockwise turn of the photo in radians.
+    var angle = 0.0
+    /// Points per metre.
+    var scale: Double
+    /// The photo's point, in metres east and north of its middle, that lies in the middle of the frame.
+    var center = CGPoint.zero
+
+    /// Space kept free around the cable, in points.
+    private static let margin = 12.0
+    /// Never closer than this many metres across the longer side, so a short cable does not blow up the picture.
+    private static let closestMeters = 260.0
+
+    /// Turns the photo first (the long cable along the long side of the frame), then zooms only as far as the cable needs.
+    init(lines: [ParkThumbnail.Line], pin: CGPoint?, size: CGSize) {
+        let half = ParkPhotos.sideMeters / 2
+        let longSide = max(size.width, size.height)
+        let points = lines.flatMap(\.points)
+        let standard = longSide / ParkPhotos.thumbnailMeters
+        guard points.count > 1, size.width > 0, size.height > 0 else {
+            scale = standard
+            center = pin ?? .zero
+            return
+        }
+        // Metres with y down, as the view draws them.
+        let down = points.map { CGPoint(x: $0.x, y: -$0.y) }
+        func extent(_ turn: Double) -> (box: CGRect, scale: Double) {
+            let (sine, cosine) = (sin(turn), cos(turn))
+            let turned = down.map { CGPoint(x: $0.x * cosine - $0.y * sine, y: $0.x * sine + $0.y * cosine) }
+            let xs = turned.map(\.x), ys = turned.map(\.y)
+            let box = CGRect(x: xs.min() ?? 0, y: ys.min() ?? 0, width: (xs.max() ?? 0) - (xs.min() ?? 0), height: (ys.max() ?? 0) - (ys.min() ?? 0))
+            let fit = min((size.width - 2 * Self.margin) / max(box.width, 1), (size.height - 2 * Self.margin) / max(box.height, 1))
+            return (box, fit)
+        }
+        // Quarter turns either way are enough: a photo upside down is no better than one turned back.
+        let turns = stride(from: -90.0, through: 90.0, by: 3.0).map { $0 * .pi / 180 }
+        let best = turns.map { extent($0).scale }.max() ?? standard
+        // The smallest turn that is nearly as good as the best one.
+        let turn = turns.filter { extent($0).scale >= best * 0.92 }.min { abs($0) < abs($1) } ?? 0
+        let found = extent(turn)
+        angle = turn
+        var wanted = min(found.scale, longSide / Self.closestMeters)
+        // The middle of the box, back in the photo's own axes.
+        let middle = CGPoint(x: found.box.midX, y: found.box.midY)
+        let (sine, cosine) = (sin(turn), cos(turn))
+        let seen = CGPoint(x: middle.x * cosine + middle.y * sine, y: -middle.x * sine + middle.y * cosine)
+        center = CGPoint(x: seen.x, y: -seen.y)
+        // Zoom in at least as far as keeps the frame inside the photo, so no empty corners show.
+        let (frameWidth, frameHeight) = (Double(size.width), Double(size.height))
+        let reach = (width: abs(frameWidth / 2 * cosine) + abs(frameHeight / 2 * sine), height: abs(frameWidth / 2 * sine) + abs(frameHeight / 2 * cosine))
+        let room = (width: max(half - Double(abs(center.x)), 20), height: max(half - Double(abs(center.y)), 20))
+        wanted = max(wanted, reach.width / room.width, reach.height / room.height)
+        scale = wanted
+    }
+
+    /// Where a place, in metres east and north of the photo's middle, lies in a frame of this size.
+    func place(_ point: CGPoint, in size: CGSize) -> CGPoint {
+        let (sine, cosine) = (sin(angle), cos(angle))
+        let x = point.x - center.x, y = -(point.y - center.y)
+        return CGPoint(
+            x: size.width / 2 + (x * cosine - y * sine) * scale,
+            y: size.height / 2 + (x * sine + y * cosine) * scale
+        )
+    }
+}
+
 private struct ParkThumbnailView: View {
     let thumbnail: ParkThumbnail
 
     var body: some View {
-        Image(decorative: thumbnail.image, scale: 1)
-            .resizable()
-            .scaledToFill()
-            .overlay {
-                Canvas { context, size in
-                    // The photo fills the frame from its middle, so metres scale with the longer side.
-                    let scale = max(size.width, size.height) / ParkPhotos.thumbnailMeters
-                    for line in thumbnail.lines {
-                        var path = Path()
-                        for (index, point) in line.points.enumerated() {
-                            let place = CGPoint(x: size.width / 2 + point.x * scale, y: size.height / 2 - point.y * scale)
-                            if index == 0 { path.move(to: place) } else { path.addLine(to: place) }
-                        }
-                        if line.isLoop { path.closeSubpath() }
-                        // A dark edge keeps the line visible on light roofs and fields.
-                        context.stroke(path, with: .color(.black.opacity(0.45)), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-                        context.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                    }
-                    if let pin = thumbnail.pin {
-                        let place = CGPoint(x: size.width / 2 + pin.x * scale, y: size.height / 2 - pin.y * scale)
-                        let dot = Path(ellipseIn: CGRect(x: place.x - 7, y: place.y - 7, width: 14, height: 14))
-                        context.fill(dot, with: .color(Color.rpplAccent))
-                        context.stroke(dot, with: .color(.white), lineWidth: 2)
-                    }
-                }
+        Canvas { context, size in
+            let fit = ParkThumbnailFit(lines: thumbnail.lines, pin: thumbnail.pin, size: size)
+            let half = ParkPhotos.sideMeters / 2
+            // The photo, turned and zoomed with the cable on it.
+            context.drawLayer { layer in
+                layer.translateBy(x: size.width / 2, y: size.height / 2)
+                layer.rotate(by: .radians(fit.angle))
+                layer.scaleBy(x: fit.scale, y: fit.scale)
+                layer.translateBy(x: -fit.center.x, y: fit.center.y)
+                layer.draw(Image(decorative: thumbnail.image, scale: 1), in: CGRect(x: -half, y: -half, width: half * 2, height: half * 2))
             }
+            for line in thumbnail.lines {
+                var path = Path()
+                for (index, point) in line.points.enumerated() {
+                    let place = fit.place(point, in: size)
+                    if index == 0 { path.move(to: place) } else { path.addLine(to: place) }
+                }
+                if line.isLoop { path.closeSubpath() }
+                // A dark edge keeps the line visible on light roofs and fields.
+                context.stroke(path, with: .color(.black.opacity(0.45)), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                context.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            }
+            if let pin = thumbnail.pin {
+                let place = fit.place(pin, in: size)
+                let dot = Path(ellipseIn: CGRect(x: place.x - 7, y: place.y - 7, width: 14, height: 14))
+                context.fill(dot, with: .color(Color.rpplAccent))
+                context.stroke(dot, with: .color(.white), lineWidth: 2)
+            }
+        }
     }
 }
 
