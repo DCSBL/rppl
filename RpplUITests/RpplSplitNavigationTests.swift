@@ -114,10 +114,7 @@ final class RpplSplitNavigationTests: XCTestCase {
     private func openSession(_ park: String) {
         let card = card("\(park), Wakeboard")
         revealList(app.collectionViews.firstMatch)
-        check(app.scrollToElement(card, in: isTwoPane ? app.collectionViews.firstMatch : nil), "no card for \(park)")
-        // Low on the card's right: the middle may hold a link, the trailing edge sits under the list's scroll
-        // indicator (which takes the tap), and the top may still be under the bar or the pinned section header.
-        card.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.8)).tap()
+        check(app.openCard(card, named: park, in: isTwoPane ? app.collectionViews.firstMatch : nil), "no card for \(park)")
     }
 
     @MainActor

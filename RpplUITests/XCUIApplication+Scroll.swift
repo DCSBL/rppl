@@ -46,6 +46,19 @@ extension XCUIApplication {
         return false
     }
 
+    /// Scrolls to a logbook card and taps its park name: everything below it may be a badge, which explains itself
+    /// when tapped.
+    func openCard(_ card: XCUIElement, named name: String, in container: XCUIElement? = nil) -> Bool {
+        guard scrollToElement(card, in: container) else { return false }
+        let title = card.staticTexts[name].firstMatch
+        if title.frame.minY < navigationBars.firstMatch.frame.maxY {
+            let start = (container ?? windows.firstMatch).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 150)))
+        }
+        title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        return true
+    }
+
     /// Waits until the logbook totals tile reads `count` sessions. In a short, narrow list column (landscape at
     /// the largest text size) the header can push the tile off the viewport, so the list scrolls to it.
     func waitForSessionCount(_ count: Int, timeout: TimeInterval = 45) -> Bool {

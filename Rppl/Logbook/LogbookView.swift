@@ -9,7 +9,6 @@ struct LogbookView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.requestReview) private var requestReview
     @State private var connectivity = PhoneConnectivityService.shared
-    @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
     @State private var iCloud = PhoneICloudDriveController.shared
     /// Owned by `ContentView`, which the Statistics tab reads too; this view reloads it.
     let catalog: SessionCatalog
@@ -126,8 +125,6 @@ struct LogbookView: View {
         .onChange(of: iCloud.acceptedSessionIDs) { _, _ in
             reloadCatalog()
         }
-        // A reload also looks up the clouds of older sessions (`SessionBackfill`).
-        .onChange(of: parkSceneEnabled) { _, _ in reloadCatalog() }
         // Fold and unfold keep the open session: beside the list it has to be pushed on a fresh stack, and
         // collapsed the detail column has to be on top.
         .onChange(of: horizontalSizeClass) { old, new in
@@ -620,7 +617,6 @@ extension SetHighlight {
 
 private struct SessionCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
     @State private var headerHeight: CGFloat = 0
     @State private var park: ParkScene?
     @State private var needsPark = false
@@ -636,7 +632,7 @@ private struct SessionCard: View {
     }
 
     var body: some View {
-        if parkSceneEnabled, entry.park != nil || ActivityCodes.isCableSport(entry.manifest.activityCode),
+        if entry.park != nil || ActivityCodes.isCableSport(entry.manifest.activityCode),
            let sky = SkyScene(manifest: entry.manifest, endedAt: entry.stats?.endedAt, place: place) {
             parkCard(sky)
         } else {

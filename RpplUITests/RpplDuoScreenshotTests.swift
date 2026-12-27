@@ -46,9 +46,7 @@ final class RpplDuoScreenshotTests: XCTestCase {
         launch(.landscapeLeft, [])
         let tracked = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Project 7 Cablepark, Wakeboard")).firstMatch
         // Two panes: the middle of the window is the detail column, so drag the list itself.
-        XCTAssertTrue(app.scrollToElement(tracked, in: app.collectionViews.firstMatch))
-        // right edge: the card centre can land on a highlight chip
-        tracked.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        XCTAssertTrue(app.openCard(tracked, named: "Project 7 Cablepark", in: app.collectionViews.firstMatch))
         let loading = app.staticTexts["Loading GPS..."]
         _ = loading.waitForNonExistence(timeout: 30)
         sleep(4) // detail and map tiles

@@ -1130,8 +1130,7 @@ private struct ParkCard: View {
     /// Two-pane: the park open beside the list. Tapping the card selects its list row, which opens it.
     var isSelected = false
 
-    @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
-    /// Aerial photo of the park, with "Park scene" on.
+    /// Aerial photo of the park.
     @State private var thumbnail: ParkThumbnail?
     /// The park has no aerial photo of our own: its row shows the Apple Maps satellite at the start instead.
     @State private var hasNoPhoto = false
@@ -1267,7 +1266,6 @@ private struct ParkCard: View {
             }
             .clipShape(.rect(cornerRadius: RpplDesign.tileCornerRadius, style: .continuous))
             .task(id: park.id) {
-                guard parkSceneEnabled else { return }
                 thumbnail = await ParkPhotos.shared.thumbnail(for: park)
                 hasNoPhoto = thumbnail == nil
             }

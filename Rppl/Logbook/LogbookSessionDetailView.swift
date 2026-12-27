@@ -61,7 +61,6 @@ struct LogbookSessionDetailView: View {
     @AppStorage(AppSettingsKey.didUnderstandExport) private var didUnderstandExport = false
     @AppStorage(AppSettingsKey.debugSetCharts) private var setChartsEnabled = false
     @AppStorage(AppSettingsKey.debugSetFlags) private var flagsEnabled = false
-    @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
     /// Height of the text above the park; 0 until it is laid out.
     @State private var skyHeaderHeight: CGFloat = 0
     @State private var isTitleScrolledAway = false
@@ -122,9 +121,9 @@ struct LogbookSessionDetailView: View {
     /// A session with a map of its own: a manual one has none and keeps the card layout.
     private var showsImmersiveMap: Bool { !isManual }
 
-    /// The weather of the park behind the whole screen (debug); nil without stored weather or a place.
+    /// The weather of the park behind the whole screen; nil without stored weather or a place.
     private var skyScene: SkyScene? {
-        guard parkSceneEnabled, loadPhase == .ready, let manifest,
+        guard loadPhase == .ready, let manifest,
               matchedPark != nil || ActivityCodes.isCableSport(manifest.activityCode) else { return nil }
         return SkyScene(manifest: manifest, endedAt: sessionStats?.endedAt, place: place)
     }
@@ -245,7 +244,7 @@ struct LogbookSessionDetailView: View {
     private var detailContainer: some View {
         let skyScene = skyScene
         // Also while loading, so the scroll view is not rebuilt once the session is there.
-        if skyScene != nil || (parkSceneEnabled && loadPhase == .loading) {
+        if skyScene != nil || loadPhase == .loading {
             ParkSceneScaffold(
                 sessionId: storedSessionId ?? manifest?.sessionId ?? "", sky: skyScene, park: parkScene,
                 headerHeight: skyHeaderHeight, parkHeight: parkHeight, title: isTitleScrolledAway ? placeTitle : nil
@@ -328,7 +327,7 @@ struct LogbookSessionDetailView: View {
     /// The date is in the title block under the map; a bar title over the map would sit on it. `ParkSceneScaffold`
     /// has a title of its own, and nothing flashes there while the session loads.
     private func barTitle(isOnPark: Bool) -> String {
-        if isOnPark || (loadPhase == .loading && parkSceneEnabled) { return "" }
+        if isOnPark || loadPhase == .loading { return "" }
         return showsImmersiveMap && loadPhase == .ready ? "" : navigationTitle
     }
 
@@ -524,7 +523,7 @@ struct LogbookSessionDetailView: View {
     /// Part of the session load, not a `.task` of the view: from the second session on SwiftUI cancels those while the
     /// screen slides in and never starts them again, which left every later session without its park.
     private func loadParkScene() async {
-        guard parkSceneEnabled, let manifest else { return }
+        guard let manifest else { return }
         if parks.isEmpty { await loadParks() }
         guard let place else { return }
         let locations = allLocations, cables = matchedPark?.cables ?? []
