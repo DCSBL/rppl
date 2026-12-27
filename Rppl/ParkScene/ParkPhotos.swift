@@ -101,19 +101,23 @@ final class ParkPhotos {
             thumbnails.setObject(made, forKey: key)
             image = made
         }
-        return ParkThumbnail(image: image, lines: Self.lines(of: park, around: scene.center))
+        let lines = Self.lines(of: park, around: scene.center)
+        // Without a traced cable the pin of the park is all there is to show.
+        let pin = lines.isEmpty ? Self.metres(park.location, from: scene.center) : nil
+        return ParkThumbnail(image: image, lines: lines, pin: pin)
     }
 
     /// Every traced cable of the park, in metres east and north of the middle of the photo.
     private static func lines(of park: Park, around center: ParkCoordinate) -> [ParkThumbnail.Line] {
-        let perDegree = 111_320.0, scale = cos(center.lat * .pi / 180)
-        return (park.cables ?? []).compactMap { cable in
+        (park.cables ?? []).compactMap { cable in
             guard let points = cable.points, points.count >= 2 else { return nil }
-            return ParkThumbnail.Line(
-                points: points.map { CGPoint(x: ($0.lon - center.lon) * scale * perDegree, y: ($0.lat - center.lat) * perDegree) },
-                isLoop: cable.direction?.isLoop == true
-            )
+            return ParkThumbnail.Line(points: points.map { metres($0.coordinate, from: center) }, isLoop: cable.direction?.isLoop == true)
         }
+    }
+
+    private static func metres(_ place: ParkCoordinate, from center: ParkCoordinate) -> CGPoint {
+        let perDegree = 111_320.0, scale = cos(center.lat * .pi / 180)
+        return CGPoint(x: (place.lon - center.lon) * scale * perDegree, y: (place.lat - center.lat) * perDegree)
     }
 
     /// The middle half of the photo: the park and its shore, not the streets around it.
@@ -209,4 +213,6 @@ struct ParkThumbnail {
 
     let image: CGImage
     let lines: [Line]
+    /// The park's pin in metres from the middle of the photo, when no cable is traced.
+    let pin: CGPoint?
 }
