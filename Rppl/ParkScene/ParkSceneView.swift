@@ -184,7 +184,7 @@ nonisolated struct ParkRequest: Hashable, Sendable {
 
     @concurrent func image(on ground: ParkGround, scale: Double) async -> CGImage? {
         await ParkRenderer.shared?.image(
-            ground, moment: moment(camera: camera, time: stillTime, scale: scale),
+            ground, moment: moment(camera: camera, time: stillTime, scale: scale), points: size,
             ground: SIMD2(Int(size.x * Self.groundScale), Int(size.y * Self.groundScale)),
             width: Int(size.x * scale), height: Int(size.y * scale)
         )
