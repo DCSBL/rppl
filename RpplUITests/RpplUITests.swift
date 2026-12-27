@@ -109,6 +109,16 @@ final class RpplUITests: XCTestCase {
         app.tabBars.buttons["Parks"].tap()
         sleep(3)
         dump(5)
+        app.tabBars.buttons["Logbook"].tap()
+        assertSessionDetailTitleClearOfBarButtons(tapsName: true)
+        sleep(3)
+        dump(6)
+        let open = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.45))
+        open.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.45)))
+        dump(7)
+        app.swipeUp()
+        sleep(1)
+        dump(8)
     }
 
     @MainActor
