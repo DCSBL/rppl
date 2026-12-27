@@ -195,6 +195,16 @@
         "dates": {
           "type": "array",
           "items": { "$ref": "#/$defs/date" }
+        },
+        "holidays": {
+          "description": "Public holidays of the park's country (from its time zone): any, new_year, good_friday, easter_sunday, easter_monday, ascension, pentecost_sunday, pentecost_monday, labour_day, kings_day, national_day, assumption, all_saints, armistice_day, german_unity_day, epiphany, corpus_christi, reformation_day, repentance_day, early_may_bank_holiday, spring_bank_holiday, summer_bank_holiday, christmas_day, boxing_day. Rules with holidays replace the ordinary rules on those days.",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z_]+$" }
+        },
+        "school_holidays": {
+          "description": "School holidays of the park's country and region (opening.holiday_region): any, autumn, christmas, spring, easter, may, summer. Only the school years in ParkSchoolHolidays have dates. Rules with school_holidays replace the ordinary rules on those days; public holiday rules win over them.",
+          "type": "array",
+          "items": { "enum": ["any", "autumn", "christmas", "spring", "easter", "may", "summer"] }
         }
       }
     },
@@ -237,6 +247,8 @@
             "from": true,
             "until": true,
             "dates": true,
+            "holidays": true,
+            "school_holidays": true,
             "open": { "$ref": "#/$defs/timeOrSunset" },
             "close": { "$ref": "#/$defs/timeOrSunset" },
             "note": { "type": "string" }
@@ -254,7 +266,9 @@
           "anyOf": [
             { "required": ["from"] },
             { "required": ["until"] },
-            { "required": ["dates"] }
+            { "required": ["dates"] },
+            { "required": ["holidays"] },
+            { "required": ["school_holidays"] }
           ],
           "properties": {
             "kind": {
@@ -268,6 +282,8 @@
             "from": true,
             "until": true,
             "dates": true,
+            "holidays": true,
+            "school_holidays": true,
             "open": { "$ref": "#/$defs/timeOrSunset" },
             "close": { "$ref": "#/$defs/timeOrSunset" },
             "note": { "type": "string" }
@@ -290,6 +306,8 @@
             "from": true,
             "until": true,
             "dates": true,
+            "holidays": true,
+            "school_holidays": true,
             "start": { "$ref": "#/$defs/time" },
             "end": { "$ref": "#/$defs/time" }
           }
@@ -323,6 +341,16 @@
           "items": { "type": "integer", "exclusiveMinimum": 0 }
         },
         "note": { "type": "string" },
+        "holiday_region": {
+          "description": "Region for holidays that differ inside a country: a German state code (BY, NW, …) for public holidays; north, middle or south for Dutch school holidays; VLG for Flanders school holidays.",
+          "type": "string",
+          "pattern": "^[A-Za-z]{2,6}$"
+        },
+        "reopens_around": {
+          "description": "Month (yyyy-MM) the park says it reopens around, when no exact date or hours are published yet. Shown as 'Reopens around March 2027'; the date filter treats the park as probably open from that month until hours are filled in.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+        },
         "hours_unknown": { "type": "boolean", "description": "Deprecated and ignored: a park without rules or slots has unknown hours." }
       }
     }

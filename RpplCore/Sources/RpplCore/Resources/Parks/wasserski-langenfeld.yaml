@@ -1,7 +1,7 @@
 version: 1
 id: wasserski-langenfeld
 created_at: 2026-10-25
-updated_at: 2026-11-16
+updated_at: 2026-12-27
 history:
   - date: 2026-10-25
     description: initial (from the park website)
@@ -9,6 +9,8 @@ history:
     description: trace cables on the map
   - date: 2026-11-16
     description: move the pin onto the park, using the traced cables
+  - date: 2026-12-27
+    description: winter break and reopens_around 2027-03
 
 name: Wasserski Langenfeld
 short_name: Wasserski Langenfeld
@@ -91,6 +93,13 @@ opening:
   note: >-
     Die Saison 2026 endet am 6. Dezember, die Saison 2027 startet am 13. März. Die Zeiten
     pro Bahn stehen in einem Kalender auf der Website.
+  reopens_around: "2027-03"
+  exceptions:
+    - kind: closed
+      label: Winter break
+      from: "2026-12-07"
+      until: "2027-03-12"
+      note: Season 2027 starts on Saturday 13 March.
 
 prices:
   - name: "2 hours"

@@ -162,6 +162,8 @@ public enum ParkDraft {
                 rule.months = rule.months?.isEmpty == true ? nil : rule.months
                 rule.days = rule.days?.isEmpty == true ? nil : rule.days
                 rule.dates = tidyDates(rule.dates)
+                rule.holidays = tidyHolidays(rule.holidays)
+                rule.schoolHolidays = tidyHolidays(rule.schoolHolidays)
                 return rule
             }
             opening.rules = rules.isEmpty ? nil : rules
@@ -171,11 +173,14 @@ public enum ParkDraft {
                 slot.months = slot.months?.isEmpty == true ? nil : slot.months
                 slot.days = slot.days?.isEmpty == true ? nil : slot.days
                 slot.dates = tidyDates(slot.dates)
+                slot.holidays = tidyHolidays(slot.holidays)
+                slot.schoolHolidays = tidyHolidays(slot.schoolHolidays)
                 return slot
             }
             opening.slots = slots.isEmpty ? nil : slots
             let isEmpty = opening.booking == nil && opening.rules == nil && opening.slots == nil
                 && opening.note == nil && opening.bookingMinutes == nil && opening.exceptions == nil
+                && opening.reopensAround == nil
             park.opening = isEmpty ? nil : opening
         }
         return park
@@ -189,6 +194,12 @@ public enum ParkDraft {
             result[entry.key] = text
         }
         return cleaned.isEmpty ? nil : cleaned
+    }
+
+    private static func tidyHolidays(_ holidays: [String]?) -> [String]? {
+        guard let holidays else { return nil }
+        let tidy = Array(Set(holidays.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty })).sorted()
+        return tidy.isEmpty ? nil : tidy
     }
 
     private static func tidyDates(_ dates: [String]?) -> [String]? {

@@ -684,6 +684,7 @@ enum ParkStatusBadge {
             guard let start = day.windows.map(\.startMinute).min(),
                   let last = day.windows.max(by: { $0.endMinute < $1.endMinute })
             else {
+                if day.isExpectedOpen { return (String(localized: "Probably open"), .yellow) }
                 return (ParkFormatting.closedText(day), .red)
             }
             let dateText = filterDate.formatted(.dateTime.month(.abbreviated).day())
@@ -709,6 +710,10 @@ enum ParkStatusBadge {
             // A labelled closure ("Closed · Wind") keeps its reason; otherwise name the day it opens again.
             if !today.notices.contains(where: { $0.kind == ParkExceptionKind.closed && !($0.label ?? "").isEmpty }),
                let next = park.nextOpening(after: now) {
+                if next.isApproximate {
+                    let month = next.day.monthText
+                    return (String(localized: "Reopens around \(month)"), .red)
+                }
                 let date = next.day.displayText
                 return (String(localized: "Reopens on \(date)"), .red)
             }

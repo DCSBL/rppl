@@ -18,6 +18,8 @@ final class ParkMotion {
     @ObservationIgnored var scrolled: CGFloat = 0
     /// Points a finger has moved to the side since it came down, nil without one.
     @ObservationIgnored var drag: CGFloat?
+    /// Turns the park slowly from side to side without a finger or a tilt.
+    @ObservationIgnored var flies = false
 }
 
 /// The park of a whole screen, straight from the GPU to the display. Weather moves for a moment; after that a frame is only
@@ -60,6 +62,8 @@ final class ParkDisplay: UIView {
     private var leaned = SIMD2<Double>()
     /// Degrees a finger turned the park; springs back.
     private var turned = 0.0
+    /// Seconds of flight; only counts while the park is in view and nobody holds it.
+    private var flown = 0.0
 
     /// What the picture on screen was made from.
     private struct Drawn: Equatable {
@@ -71,6 +75,8 @@ final class ParkDisplay: UIView {
 
     /// Furthest a finger turns the park, in degrees.
     private static let reach = 50.0
+    /// Degrees the flight swings to each side, and seconds for a whole swing there and back.
+    private static let sweep = 28.0, sweepSeconds = 50.0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -130,6 +136,8 @@ final class ParkDisplay: UIView {
             let pace = min(1, max(0, (10.5 - played) / 2.5))
             played += step
             time += step * pace
+            // Held still by a finger, the flight waits.
+            if motion?.flies == true, motion?.drag == nil { flown += step }
         }
         // The park gives way less and less, and swings back when it is let go.
         if let drag = motion?.drag {
@@ -137,8 +145,9 @@ final class ParkDisplay: UIView {
         } else {
             turned = abs(turned) < 0.02 ? 0 : turned * exp(-step * 5)
         }
+        let flight = motion?.flies == true ? Self.sweep * sin(2 * .pi * flown / Self.sweepSeconds) : 0
         // Not further out of focus: the park has to stay recognisable through the tiles.
-        draw(stage, Drawn(turn: leaned + SIMD2(turned, 0), time: time, blur: reduceMotion ? 0 : 3 * progress, dim: 0.25 * progress))
+        draw(stage, Drawn(turn: leaned + SIMD2(turned + flight, 0), time: time, blur: reduceMotion ? 0 : 3 * progress, dim: 0.25 * progress))
     }
 
     /// Fewer pixels for the ground when a frame takes the GPU too long: on a moving park a stutter shows, those do not.

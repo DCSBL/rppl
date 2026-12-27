@@ -72,12 +72,18 @@ extension View {
     }
 
     /// Nested clip (ride / session maps inside a card) concentric to the card.
-    func logbookNestedClip() -> some View {
-        clipShape(
-            .rect(
-                corners: .concentric(minimum: .fixed(LogbookLayout.nestedMinimumCornerRadius)),
-                isUniform: true
+    /// `isFlush`: the content runs to the edge of the card, which clips it, so it keeps square corners here.
+    @ViewBuilder
+    func logbookNestedClip(isFlush: Bool = false) -> some View {
+        if isFlush {
+            self
+        } else {
+            clipShape(
+                .rect(
+                    corners: .concentric(minimum: .fixed(LogbookLayout.nestedMinimumCornerRadius)),
+                    isUniform: true
+                )
             )
-        )
+        }
     }
 }

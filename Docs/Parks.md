@@ -250,6 +250,33 @@ opening:
 - The in-app editor keeps exceptions when saving but cannot edit them yet; add them in the YAML.
 - Record the source (for example the park's Instagram story and the date you saw it) in the PR description. Exceptions from a story or post are announcements, not the park's regular schedule; do not fold them into `rules`.
 
+### Public holidays
+
+`holidays:` on a rule, slot or exception makes it apply on public holidays, so "Easter Sunday uses weekend hours" is a real rule that works in every year. Holidays are computed in code (`ParkHolidays`), nothing to keep up to date. The country comes from the park's time zone: NL (Europe/Amsterdam), BE (Europe/Brussels), DE (Europe/Berlin) and GB (Europe/London, England and Wales). Other time zones have no holidays.
+
+- Names (snake_case): `any` (every public holiday), `new_year`, `good_friday`, `easter_sunday`, `easter_monday`, `ascension`, `pentecost_sunday`, `pentecost_monday`, `labour_day`, `christmas_day`, `boxing_day`, plus `kings_day` (NL), `national_day`, `assumption`, `all_saints`, `armistice_day` (BE), `german_unity_day`, `epiphany`, `corpus_christi`, `reformation_day`, `repentance_day` (DE) and `early_may_bank_holiday`, `spring_bank_holiday`, `summer_bank_holiday` (GB; New Year, Christmas and Boxing Day move to the next weekday when they fall on a weekend).
+- Several names mean any of them. Combine with `months`, `from` and `until` to limit the season.
+- A rule or slot with `holidays` **replaces** the ordinary rules on a matching day; without one the ordinary hours stay. An exception such as `closed` with `holidays` does not need dates.
+- Holidays that only some German states have (`epiphany`, `corpus_christi`, `assumption`, `reformation_day`, `all_saints`, `repentance_day`) apply only when `opening.holiday_region` names the state (`BY`, `NW`, …).
+- Only add holiday rules when the park's own site says so. Without one, the holiday follows the ordinary hours. See School holidays below for school holidays.
+
+### School holidays
+
+`school_holidays:` works like `holidays:` for school holidays: `any`, `autumn`, `christmas`, `spring` (voorjaars-/krokusvakantie), `easter`, `may`, `summer`. The dates live in `ParkSchoolHolidays` (official calendars, source in the file) and the region comes from `opening.holiday_region`.
+
+- NL: region `north`, `middle` or `south` (ministry's advised dates). Without a region only the holidays that are the same everywhere count (`christmas`, `may`).
+- BE: region `VLG` (Flanders). The other communities are not in the tables yet.
+- Germany, England and the school years after 2026-2027 are not in the tables yet: such a day simply has no school holiday and follows the ordinary hours. Add a school year once a year.
+- Order on a day: rules with `holidays` (public holiday) win over rules with `school_holidays`, which win over the ordinary rules.
+
+### Reopening around a month
+
+A park that says "open again in March" without a date or hours gets `opening.reopens_around: "2027-03"` (`yyyy-MM`). Use it only for an announcement like that; exact hours and `closed` exceptions stay the way to record anything with dates.
+
+- The list chip and the detail read "Reopens around March 2027" (the widgets too), never a day. An exact opening that comes before that month still wins.
+- The Open date filter treats the park as probably open from that month on (`ParkDaySchedule.isExpectedOpen`, chip "Probably open") until a day with real hours has passed. `isOpen` stays false.
+- Once the month has begun and no hours are published, no later exact date is shown. Fill in the hours or move the month when the park says more.
+
 ### Park hours widget
 
 `RpplWidgets` is an iPhone widget extension: **small** (2x2) and **medium** (4x2). Long-press the widget, Edit Widget, pick one park. The picker shows the town and country under each park (`Park.placeSubtitle`; the country comes from the time zone, as park files have no country field) and searches name and address, so the town is searchable, the country is not. Everything is local: it reads the bundled and user park files from the App Group, no network.
