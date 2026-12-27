@@ -56,7 +56,9 @@ public struct SkyScene: Hashable, Sendable {
 
         let millimeters = weather.precipitationMmPerHour ?? 0
         let isSnow = has(["snow", "flurries", "blizzard", "wintrymix", "sleet"])
-        let wetness = millimeters > 0.1 ? min(1, 0.2 + millimeters * 0.8) : 0
+        // Rain by name only, when no amount came with it.
+        let named = has(["heavyrain"]) ? 0.8 : has(["drizzle"]) ? 0.3 : has(["rain", "showers", "hail"]) ? 0.5 : 0
+        let wetness = millimeters > 0.1 ? min(1, 0.2 + millimeters * 0.8) : named
         let hasThunder = has(["thunder", "strongstorms", "hurricane", "tropicalstorm"])
         // Rain does not fall from a clear sky.
         let cover = weather.cloudCoverPercent.map { min(1, max(0, $0 / 100)) }

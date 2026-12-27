@@ -145,6 +145,25 @@ public struct SessionWeather: Codable, Equatable, Sendable {
         self.cloudCoverPercent = cloudCoverPercent
         self.conditionCode = conditionCode
     }
+
+    /// Everything a past hour can tell is there.
+    public var isComplete: Bool {
+        windSpeedKmh != nil && windDirectionDegrees != nil && precipitationMmPerHour != nil
+            && cloudCoverPercent != nil && conditionCode != nil
+    }
+
+    /// What is missing comes from `past`; what was measured during the session stays as it is.
+    public func filled(from past: SessionWeather) -> SessionWeather {
+        SessionWeather(
+            temperatureCelsius: temperatureCelsius,
+            humidityPercent: humidityPercent,
+            windSpeedKmh: windSpeedKmh ?? past.windSpeedKmh,
+            windDirectionDegrees: windDirectionDegrees ?? past.windDirectionDegrees,
+            precipitationMmPerHour: precipitationMmPerHour ?? past.precipitationMmPerHour,
+            cloudCoverPercent: cloudCoverPercent ?? past.cloudCoverPercent,
+            conditionCode: conditionCode ?? past.conditionCode
+        )
+    }
 }
 
 public struct LocationSample: Codable, Equatable, Sendable {
