@@ -953,6 +953,12 @@ private struct ParkThumbnailView: View {
                         context.stroke(path, with: .color(.black.opacity(0.45)), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
                         context.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
                     }
+                    if let pin = thumbnail.pin {
+                        let place = CGPoint(x: size.width / 2 + pin.x * scale, y: size.height / 2 - pin.y * scale)
+                        let dot = Path(ellipseIn: CGRect(x: place.x - 7, y: place.y - 7, width: 14, height: 14))
+                        context.fill(dot, with: .color(Color.rpplAccent))
+                        context.stroke(dot, with: .color(.white), lineWidth: 2)
+                    }
                 }
             }
     }
