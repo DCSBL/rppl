@@ -55,6 +55,12 @@ struct ParksView: View {
     @State private var detailStackToken = 0
     /// The park `select(_:)` is about to push on a rebuilt detail stack.
     @State private var switchingToPark: String?
+    /// The window is compact, kept as state so that delayed work reads the current value (an `@Environment`
+    /// value captured by a closure is the one from when the closure was made).
+    @State private var isCompact = false
+    /// When the width class last changed (fold or unfold); the list reports a deselection around then.
+    @State private var sizeClassChangedAt = Date.distantPast
+    @State private var pendingBack: Task<Void, Never>?
     @AppStorage(AppSettingsKey.mapUsesSatellite) private var mapUsesSatellite = false
     @FocusState private var searchFieldFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
@@ -292,9 +298,33 @@ struct ParksView: View {
             guard id != nil, horizontalSizeClass == .compact else { return }
             withRpplAnimation { compactColumn = .detail }
         }
+        // Back to the list clears the selection, but only once the column has stayed there: while a screen
+        // pushed on the park pops (the full-screen map) or the window folds or unfolds, the column may pass
+        // through the list and the park must stay open.
         .onChange(of: compactColumn) { _, column in
-            guard column == .sidebar, horizontalSizeClass == .compact else { return }
-            selectedParkID = nil
+            pendingBack?.cancel()
+            WakeLog.debug(.ui, "compact column \(column == .sidebar ? "sidebar" : "detail"), compact \(isCompact)")
+            guard column == .sidebar, isCompact else { return }
+            pendingBack = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(450))
+                guard !Task.isCancelled, compactColumn == .sidebar, isCompact else { return }
+                selectedParkID = nil
+            }
+        }
+        // Fold and unfold keep the open park: beside the list it has to be pushed on a fresh stack, and
+        // collapsed the detail column has to be on top.
+        .onChange(of: horizontalSizeClass, initial: true) { old, new in
+            isCompact = new == .compact
+            guard old != nil, old != new else { return }
+            sizeClassChangedAt = Date()
+            pendingBack?.cancel()
+            WakeLog.debug(.ui, "width class \(String(describing: old)) to \(String(describing: new)), selected \(selectedParkID ?? "nil")")
+            guard let id = selectedParkID else { return }
+            if new == .compact {
+                compactColumn = .detail
+            } else {
+                reopenBesideList(id)
+            }
         }
         .sheet(isPresented: $showEditor, onDismiss: reloadDrafts) {
             ParkEditorView(original: nil)
@@ -546,6 +576,8 @@ struct ParksView: View {
     /// of it straight away, which closed it again.
     private func select(_ id: String?) {
         WakeLog.debug(.ui, "select park \(id ?? "nil") (was \(selectedParkID ?? "nil"))")
+        // Back has not cleared the selection yet: the park is still the one to show.
+        if let id, id == selectedParkID, horizontalSizeClass == .compact { compactColumn = .detail }
         guard let id, let current = selectedParkID, id != current, horizontalSizeClass != .compact else {
             switchingToPark = nil
             selectedParkID = id
@@ -561,9 +593,25 @@ struct ParksView: View {
         }
     }
 
-    /// The list's selection, through `select(_:)`.
+    /// Pushes the open park again on a fresh, empty detail stack (unfolded from the collapsed layout).
+    private func reopenBesideList(_ id: String) {
+        switchingToPark = id
+        detailStackToken += 1
+        selectedParkID = nil
+        DispatchQueue.main.async {
+            guard switchingToPark == id else { return }
+            switchingToPark = nil
+            selectedParkID = id
+        }
+    }
+
+    /// The list's selection, through `select(_:)`. A deselection right after the width class changed is the
+    /// list rebuilding itself, not the person closing the park.
     private var parkSelection: Binding<String?> {
-        Binding(get: { switchingToPark ?? selectedParkID }, set: { select($0) })
+        Binding(get: { switchingToPark ?? selectedParkID }, set: { id in
+            if id == nil, Date().timeIntervalSince(sizeClassChangedAt) < 1 { return }
+            select(id)
+        })
     }
 
     /// Park pushed on the detail column's stack beside the list; nil while collapsed, where the park is the
@@ -1024,6 +1072,21 @@ private struct ParkThumbnailView: View {
                 context.stroke(path, with: .color(.black.opacity(0.45)), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
                 context.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
             }
+            // The same start marker as on the park map: an arrow in the direction of travel.
+            var arrow = context.resolve(Image(systemName: "location.north.fill"))
+            arrow.shading = .color(.white)
+            for start in thumbnail.starts {
+                let place = fit.place(start.point, in: size)
+                let turn = Angle.degrees((start.bearing ?? 0) + fit.angle * 180 / .pi)
+                let disc = Path(ellipseIn: CGRect(x: -11, y: -11, width: 22, height: 22))
+                context.drawLayer { layer in
+                    layer.translateBy(x: place.x, y: place.y)
+                    layer.rotate(by: turn)
+                    layer.fill(disc, with: .color(Color.rpplAccent))
+                    layer.stroke(disc, with: .color(.white), lineWidth: 1.5)
+                    layer.draw(arrow, in: CGRect(x: -6, y: -6, width: 12, height: 12))
+                }
+            }
             if let pin = thumbnail.pin {
                 let place = fit.place(pin, in: size)
                 let dot = Path(ellipseIn: CGRect(x: place.x - 7, y: place.y - 7, width: 14, height: 14))
@@ -1067,8 +1130,7 @@ private struct ParkCard: View {
     /// Two-pane: the park open beside the list. Tapping the card selects its list row, which opens it.
     var isSelected = false
 
-    @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
-    /// Aerial photo of the park, with "Park scene" on.
+    /// Aerial photo of the park.
     @State private var thumbnail: ParkThumbnail?
     /// The park has no aerial photo of our own: its row shows the Apple Maps satellite at the start instead.
     @State private var hasNoPhoto = false
@@ -1175,36 +1237,35 @@ private struct ParkCard: View {
         .contentShape(Rectangle())
     }
 
-    /// Width of the aerial photo along the left edge of the card.
-    private static let photoWidth: CGFloat = 92
+    /// Height of the aerial photo along the bottom edge of the card. It spans the card, so the name keeps its whole width.
+    private static let pictureHeight: CGFloat = 150
 
-    private var photo: ParkThumbnail? { dynamicTypeSize.hidesDecoration ? nil : thumbnail }
+    private var photo: ParkThumbnail? { thumbnail }
 
-    private var showsStartMap: Bool { hasNoPhoto && photo == nil && !dynamicTypeSize.hidesDecoration }
+    private var showsStartMap: Bool { hasNoPhoto }
 
     var body: some View {
         cardContent
-            // Room for the photo, which lies over the card's own padding.
-            .padding(.leading, photo == nil && !showsStartMap ? 0 : Self.photoWidth)
+            // Room for the picture, which lies over the card's own padding.
+            .padding(.bottom, photo == nil && !showsStartMap ? 0 : Self.pictureHeight)
             .logbookCardChrome()
-            .overlay(alignment: .leading) {
+            .overlay(alignment: .bottom) {
                 if let photo {
                     ParkThumbnailView(thumbnail: photo)
-                        .frame(width: Self.photoWidth)
-                        .frame(maxHeight: .infinity)
+                        .frame(height: Self.pictureHeight)
+                        .frame(maxWidth: .infinity)
                         .clipped()
                         .accessibilityHidden(true)
                 } else if showsStartMap {
                     ParkStartMap(park: park)
-                        .frame(width: Self.photoWidth)
-                        .frame(maxHeight: .infinity)
+                        .frame(height: Self.pictureHeight)
+                        .frame(maxWidth: .infinity)
                         .clipped()
                         .accessibilityHidden(true)
                 }
             }
             .clipShape(.rect(cornerRadius: RpplDesign.tileCornerRadius, style: .continuous))
             .task(id: park.id) {
-                guard parkSceneEnabled else { return }
                 thumbnail = await ParkPhotos.shared.thumbnail(for: park)
                 hasNoPhoto = thumbnail == nil
             }

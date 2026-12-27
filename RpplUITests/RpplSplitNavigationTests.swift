@@ -114,10 +114,7 @@ final class RpplSplitNavigationTests: XCTestCase {
     private func openSession(_ park: String) {
         let card = card("\(park), Wakeboard")
         revealList(app.collectionViews.firstMatch)
-        check(app.scrollToElement(card, in: isTwoPane ? app.collectionViews.firstMatch : nil), "no card for \(park)")
-        // Low on the card's right: the middle may hold a link, the trailing edge sits under the list's scroll
-        // indicator (which takes the tap), and the top may still be under the bar or the pinned section header.
-        card.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.8)).tap()
+        check(app.openCard(card, named: park, in: isTwoPane ? app.collectionViews.firstMatch : nil), "no card for \(park)")
     }
 
     @MainActor
@@ -178,6 +175,23 @@ final class RpplSplitNavigationTests: XCTestCase {
         check(waitGone(parkDetail("lakeside-zwolle")), "back did not close the park")
         openPark("Zwolle")
         check(waitShown(parkDetail("lakeside-zwolle")), "park did not open a second time")
+    }
+
+    /// Back from the full-screen map lands on the park, not on the list (reported on a folded Duo).
+    @MainActor
+    func testBackFromParkMapReturnsToPark() {
+        launch()
+        openParksTab()
+        openPark("Zwolle")
+        check(waitShown(parkDetail("lakeside-zwolle")), "park detail did not open")
+        let map = app.buttons["Map"].firstMatch
+        check(app.scrollToElement(map, in: nil), "no map button on the park")
+        map.tap()
+        sleep(1)
+        tapBack()
+        // Longer than the delay that confirms a back to the list.
+        sleep(2)
+        check(parkDetail("lakeside-zwolle").exists, "back from the map left the park")
     }
 
     @MainActor

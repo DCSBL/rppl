@@ -134,7 +134,7 @@ public struct ParkDrawing: Sendable {
     }
 
     private var steel: SIMD3<Double> {
-        (SIMD3(0.93, 0.95, 0.97) * 0.7 + light.tint * 0.3) * (0.38 + 0.62 * light.day)
+        (SIMD3(0.93, 0.95, 0.97) * 0.7 + light.tint * 0.3) * (0.8 + 0.2 * light.day)
     }
 
     private var cables: [[ParkTower]] { [scene.towers] + scene.otherCables }

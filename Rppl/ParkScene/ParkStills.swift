@@ -5,7 +5,8 @@ import RpplCore
 import UniformTypeIdentifiers
 
 /// The pictures of the logbook cards, and the first moment of the screens behind them. Kept on disk too, so the logbook
-/// opens with its parks in place instead of drawing them one by one.
+/// opens with its parks in place instead of drawing them one by one. A picture of another build of the app shows until
+/// its card has drawn a new one; what was not looked at on thirty days that the app was used goes.
 final class ParkStills {
     static let shared = ParkStills()
 
@@ -41,10 +42,10 @@ final class ParkStills {
     func anyKnown(sessionId: String) -> CGImage? { latest[sessionId].flatMap(known)?.image }
 
     /// The picture made for this card in an earlier run of the app, whether or not it is still right.
-    func stored(_ key: Key) async -> CGImage? {
+    func stored(_ key: Key) async -> Still? {
+        if let known = known(key) { return known }
         guard let stored = await Self.read(key.name + "_").first else { return nil }
-        keep(stored.image, stored.fingerprint, key)
-        return stored.image
+        return keep(stored.image, stored.fingerprint, key)
     }
 
     /// Gets the stored pictures of the first cards ready before the logbook shows them. Never holds the logbook back for
@@ -65,9 +66,15 @@ final class ParkStills {
         while !isReady, ContinuousClock.now < limit, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
     }
 
-    /// The right picture, drawn when there is none. Nil without a GPU.
-    func still(_ request: ParkRequest, key: Key) async -> CGImage? {
-        let fingerprint = await Self.fingerprint(request)
+    /// The right picture, drawn when there is none. Nil without a GPU. `fingerprint` is that of what the request was made
+    /// from, for whoever can tell without the request.
+    func still(_ request: ParkRequest, key: Key, fingerprint given: String? = nil) async -> CGImage? {
+        let fingerprint: String
+        if let given {
+            fingerprint = given
+        } else {
+            fingerprint = await Self.fingerprint(String(describing: request))
+        }
         if let known = known(key), known.fingerprint == fingerprint { return known.image }
         guard let ground = await ParkPhotos.shared.ground(for: request.park),
               let image = await request.image(on: ground, scale: Double(key.width) / request.size.x) else { return nil }
@@ -76,26 +83,69 @@ final class ParkStills {
         return image
     }
 
-    private func keep(_ image: CGImage, _ fingerprint: String, _ key: Key) {
-        memory.setObject(Still(image: image, fingerprint: fingerprint), forKey: key.name as NSString, cost: image.bytesPerRow * image.height)
+    @discardableResult private func keep(_ image: CGImage, _ fingerprint: String, _ key: Key) -> Still {
+        let still = Still(image: image, fingerprint: fingerprint)
+        memory.setObject(still, forKey: key.name as NSString, cost: image.bytesPerRow * image.height)
         latest[key.sessionId] = key
+        return still
     }
 
     // MARK: Disk
 
-    /// `<session>-<size>_<fingerprint>.heic`, in a folder for this build of the app: another build may draw differently.
-    private nonisolated static let folder: URL = {
-        let caches = URL.cachesDirectory.appending(path: "ParkStills")
-        let built = Bundle.main.executableURL
+    /// When this build of the app was made: another build may draw differently, so its pictures are drawn again.
+    private nonisolated static let build: String = {
+        let made = Bundle.main.executableURL
             .flatMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }
-        let name = String(Int(built?.timeIntervalSince1970 ?? 0)), files = FileManager.default
+        return String(Int(made?.timeIntervalSince1970 ?? 0))
+    }()
+
+    /// Days of use a picture stays without being looked at. A session of months ago may take a moment when it is opened
+    /// again.
+    private nonisolated static let keepDays = 30
+
+    /// How many days the app has been used with park pictures, today included. Pictures age by these and not by the
+    /// calendar: after a month away nothing has been passed over, so nothing goes.
+    private nonisolated static let useDay: Int = {
+        let defaults = UserDefaults.standard, dayKey = "rppl.parkStills.useDay", dateKey = "rppl.parkStills.useDate"
+        let today = Calendar.current.startOfDay(for: .now).timeIntervalSinceReferenceDate
+        var day = defaults.integer(forKey: dayKey)
+        if day == 0 || defaults.double(forKey: dateKey) != today {
+            day += 1
+            defaults.set(day, forKey: dayKey)
+            defaults.set(today, forKey: dateKey)
+        }
+        return day
+    }()
+
+    /// The date a file gets for a day of use: files have no other place to keep a number.
+    private nonisolated static func date(ofUseDay day: Int) -> Date { Date(timeIntervalSinceReferenceDate: Double(day) * 86_400) }
+    /// Sizes kept of one session: upright and on its side, folded and unfolded.
+    private nonisolated static let keepSizes = 4
+
+    /// `<session>-<size>_<fingerprint>.heic`. Its date stands for the day of use it was last looked at.
+    private nonisolated static let folder: URL = {
+        let caches = URL.cachesDirectory.appending(path: "ParkStills"), name = "kept", files = FileManager.default
+        // Earlier versions kept a folder for every build, or dated their files by the calendar.
         for old in (try? files.contentsOfDirectory(atPath: caches.path)) ?? [] where old != name {
             try? files.removeItem(at: caches.appending(path: old))
         }
         let folder = caches.appending(path: name)
         try? files.createDirectory(at: folder, withIntermediateDirectories: true)
+        let limit = date(ofUseDay: useDay - keepDays)
+        for file in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        where lastLooked(file) < limit {
+            try? files.removeItem(at: file)
+        }
         return folder
     }()
+
+    private nonisolated static func markLooked(_ file: URL) {
+        try? FileManager.default.setAttributes([.modificationDate: date(ofUseDay: useDay)], ofItemAtPath: file.path)
+    }
+
+    private nonisolated static func lastLooked(_ file: URL) -> Date {
+        (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+    }
 
     private nonisolated struct Stored: Sendable {
         let fingerprint: String
@@ -107,8 +157,16 @@ final class ParkStills {
         return names.filter { $0.hasPrefix(prefix) }.map { folder.appending(path: $0) }
     }
 
-    @concurrent private nonisolated static func fingerprint(_ request: ParkRequest) async -> String {
-        String(ParkDataHash.sha256Hex(Data(String(describing: request).utf8)).prefix(16))
+    /// Tells pictures apart by what they were made from, which `text` describes, and by the build that drew them.
+    @concurrent nonisolated static func fingerprint(_ text: String) async -> String {
+        String(ParkDataHash.sha256Hex(Data((build + text).utf8)).prefix(16))
+    }
+
+    nonisolated static func heic(_ image: CGImage) -> Data? {
+        let data = NSMutableData()
+        guard let target = CGImageDestinationCreateWithData(data, UTType.heic.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(target, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+        return CGImageDestinationFinalize(target) ? data as Data : nil
     }
 
     @concurrent private nonisolated static func read(_ prefix: String) async -> [Stored] {
@@ -118,18 +176,21 @@ final class ParkStills {
                   let source = CGImageSourceCreateWithURL(file as CFURL, nil),
                   let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
             else { return nil }
+            markLooked(file)
             return Stored(fingerprint: String(fingerprint), image: image)
         }
     }
 
     @concurrent private nonisolated static func write(_ image: CGImage, _ fingerprint: String, _ key: Key) async {
         for old in files(key.name + "_") { try? FileManager.default.removeItem(at: old) }
-        let data = NSMutableData()
-        guard let target = CGImageDestinationCreateWithData(data, UTType.heic.identifier as CFString, 1, nil) else { return }
-        CGImageDestinationAddImage(target, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
-        guard CGImageDestinationFinalize(target) else { return }
+        // The sizes it was looked at longest ago make room.
+        let sizes = files(key.sessionId + "-").sorted { lastLooked($0) > lastLooked($1) }
+        for old in sizes.dropFirst(keepSizes - 1) { try? FileManager.default.removeItem(at: old) }
+        guard let data = heic(image) else { return }
         do {
-            try (data as Data).write(to: folder.appending(path: "\(key.name)_\(fingerprint).heic"), options: .atomic)
+            let file = folder.appending(path: "\(key.name)_\(fingerprint).heic")
+            try data.write(to: file, options: .atomic)
+            markLooked(file)
         } catch {
             WakeLog.debug(.ui, "park still: \(error.localizedDescription)")
         }

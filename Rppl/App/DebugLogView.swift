@@ -11,7 +11,6 @@ struct DebugLogView: View {
     @State private var showMail = false
     @AppStorage(AppSettingsKey.debugSetCharts) private var setChartsEnabled = false
     @AppStorage(AppSettingsKey.debugSetFlags) private var setFlagsEnabled = false
-    @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
     @AppStorage(AppSettingsKey.debugParkNoCableGeoFilter) private var noCableGeoFilterEnabled = false
     @AppStorage(AppSettingsKey.debugParkImport) private var parkImportEnabled = false
 
@@ -29,13 +28,6 @@ struct DebugLogView: View {
                     .tint(Color.rpplAccent)
             } footer: {
                 Text("Show and edit set flags in the logbook. Saved flags are kept when this is off.")
-            }
-
-            Section {
-                Toggle("Park scene", isOn: $parkSceneEnabled)
-                    .tint(Color.rpplAccent)
-            } footer: {
-                Text("Shows the park of a session in its own weather, with the towers and the average lap, behind its logbook card and details. Dutch parks only for now. Looks up the clouds of older sessions once.")
             }
 
             Section {

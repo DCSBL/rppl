@@ -85,7 +85,7 @@ final class SessionCatalog {
                 PhoneWatchViewSync.pushViewUpdate(store: store, sessionId: sessionId)
             }
 
-            if entries.isEmpty, UserDefaults.standard.bool(forKey: AppSettingsKey.debugParkScene) {
+            if entries.isEmpty {
                 await ParkStills.shared.prepare(sessionIds: pass.entries.prefix(4).map(\.manifest.sessionId))
                 guard generation == loadGeneration else { return }
             }

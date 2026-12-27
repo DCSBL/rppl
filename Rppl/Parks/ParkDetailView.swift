@@ -38,7 +38,6 @@ struct ParkDetailView: View {
     @State private var confirmRemove = false
     @State private var showReopeningEvent = false
     @State private var showShareWithRppl = false
-    @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
     /// Fixed when the screen opens, so the sky and the camera angle do not change while it is open.
     @State private var openedAt = AppClock.now
     @State private var headerHeight: CGFloat = 0
@@ -72,7 +71,7 @@ struct ParkDetailView: View {
         let daySchedule = park.schedule()
         detailContainer(daySchedule)
             .background(RpplBackdrop())
-            .navigationTitle(parkSceneEnabled ? "" : park.compactName)
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // One group with titled buttons: the bar can lay them out, or move them into its overflow,
@@ -177,31 +176,23 @@ struct ParkDetailView: View {
         )
     }
 
-    @ViewBuilder
     private func detailContainer(_ day: ParkDaySchedule) -> some View {
-        if parkSceneEnabled {
-            ParkSceneScaffold(
-                sessionId: "park-\(park.id)", sky: sky,
-                park: ParkScene(place: park.location, cables: park.cables ?? [], photos: ParkPhotos.centers),
-                headerHeight: headerHeight, parkHeight: parkHeight, title: isTitleScrolledAway ? park.compactName : nil, flies: true
-            ) {
-                detailScroll(day, isOnPark: true)
-                    .environment(\.isOnParkScene, true)
-            }
-        } else {
-            detailScroll(day, isOnPark: false)
+        ParkSceneScaffold(
+            sessionId: "park-\(park.id)", sky: sky,
+            park: ParkScene(place: park.location, cables: park.cables ?? [], photos: ParkPhotos.centers),
+            headerHeight: headerHeight, parkHeight: parkHeight, title: isTitleScrolledAway ? park.compactName : nil, flies: true
+        ) {
+            detailScroll(day)
+                .environment(\.isOnParkScene, true)
         }
     }
 
-    private func detailScroll(_ day: ParkDaySchedule, isOnPark: Bool) -> some View {
+    private func detailScroll(_ day: ParkDaySchedule) -> some View {
         ScrollView {
             VStack(spacing: 12) {
-                if isOnPark {
-                    parkHeader(day)
-                    actionRow
-                }
+                parkHeader(day)
+                actionRow
                 updateCard
-                if !isOnPark { mapCard }
                 if let plannedDay {
                     plannedDayCard(plannedDay)
                 }
@@ -212,19 +203,14 @@ struct ParkDetailView: View {
                 ForEach(Array((park.cables ?? []).enumerated()), id: \.offset) { _, cable in
                     cableCard(cable)
                 }
-                if isOnPark {
-                    // Cable and prices first, then where it is, then who to call.
-                    pricesCard
-                    mapCard
-                    contactCard
-                } else {
-                    contactCard
-                    pricesCard
-                }
+                // Cable and prices first, then where it is, then who to call.
+                pricesCard
+                mapCard
+                contactCard
                 aboutCard
                 linksCard
                 footer
-                if isOnPark, let credit = ParkPhotos.credit(for: park) {
+                if let credit = ParkPhotos.credit(for: park) {
                     Link(destination: credit.license) {
                         Text("Aerial photo, edited: \(credit.owner)").multilineTextAlignment(.leading)
                     }
@@ -302,6 +288,11 @@ struct ParkDetailView: View {
                     mapButton
                 }
             }
+            VStack(spacing: 8) {
+                navigateButton
+                bookButton
+                mapButton
+            }
         }
         .padding(.top, 4)
     }
@@ -322,8 +313,8 @@ struct ParkDetailView: View {
         if let bookingURL {
             Link(destination: bookingURL) {
                 Label("Book online", systemImage: "ticket")
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
@@ -337,7 +328,7 @@ struct ParkDetailView: View {
         } label: {
             Label("Map", systemImage: "map")
                 .lineLimit(1)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity)
         }
         .buttonStyle(.bordered)
         .controlSize(.large)
@@ -456,9 +447,8 @@ struct ParkDetailView: View {
                 .buttonStyle(.plain)
             }
             .frame(height: 220)
-            // On the park scene the map runs to the edges of its tile, not inside a second border.
-            .logbookNestedClip(isFlush: parkSceneEnabled)
-            .padding([.top, .horizontal], parkSceneEnabled ? -RpplDesign.tilePadding : 0)
+            // The map runs to the edges of its tile, not inside a second border.
+            .padding([.top, .horizontal], -RpplDesign.tilePadding)
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(Text("Map"))
@@ -470,19 +460,13 @@ struct ParkDetailView: View {
                     .foregroundStyle(Color.rpplMuted)
             }
 
-            // On the park scene these stand under the name.
-            if !parkSceneEnabled {
-                navigateButton
-                bookButton
-            }
-
             if park.wakesys == true {
                 ParkChip(text: "Wakesys", systemImage: "ticket")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .logbookCardChrome()
-        .clipShape(.rect(cornerRadius: parkSceneEnabled ? RpplDesign.tileCornerRadius : 0, style: .continuous))
+        .clipShape(.rect(cornerRadius: RpplDesign.tileCornerRadius, style: .continuous))
     }
 
     /// The filter date when it is a day other than today.
@@ -1099,13 +1083,19 @@ struct ParkDetailView: View {
     }
 
     private func lineTitle(_ line: ParkScheduleLine) -> String {
-        var parts = [ParkFormatting.days(line.days) ?? String(localized: "Daily")]
+        func date(_ iso: String) -> String { ParkFormatting.exceptionDate(iso, in: park) }
+        var parts: [String] = []
+        if let days = ParkFormatting.days(line.days) { parts.append(days) }
         if let label = line.label, !ParkFormatting.isMonthLabel(label) { parts.append(label) }
-        if let from = line.from { parts.append(String(localized: "from \(from)")) }
-        if let until = line.until { parts.append(String(localized: "until \(until)")) }
-        if let dates = line.dates { parts.append(dates.joined(separator: ", ")) }
         if line.holidays != nil { parts.append(String(localized: "Public holidays")) }
         if line.schoolHolidays != nil { parts.append(String(localized: "School holidays")) }
+        if let from = line.from { parts.append(String(localized: "from \(date(from))")) }
+        if let until = line.until { parts.append(String(localized: "until \(date(until))")) }
+        if let dates = line.dates { parts.append(dates.map(date).joined(separator: ", ")) }
+        // Dates and holidays already say which days it is about.
+        if line.days == nil, line.dates == nil, line.holidays == nil, line.schoolHolidays == nil {
+            parts.insert(String(localized: "Daily"), at: 0)
+        }
         return parts.joined(separator: " · ")
     }
 }
