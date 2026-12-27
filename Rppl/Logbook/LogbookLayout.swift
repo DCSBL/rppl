@@ -3,6 +3,9 @@ import SwiftUI
 enum LogbookLayout {
     static let horizontalInset: CGFloat = 16
 
+    /// Extra inset of text that stands loose between the cards (totals, month headers), in line with the large title.
+    static let titleInset: CGFloat = 4
+
     /// Side margin in a wide window, where the cards should use more of the width.
     static let wideInset: CGFloat = 8
 

@@ -175,7 +175,7 @@ struct LogbookView: View {
             }
 
             Section {
-                SeasonTotalsCard(season: catalog.season, isLoading: catalog.isLoading)
+                SeasonTotals(season: catalog.season, isLoading: catalog.isLoading)
                     .listRowInsets(LogbookLayout.rowInsets(top: 4, bottom: 12))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -231,24 +231,26 @@ struct LogbookView: View {
                     .listRowBackground(Color.clear)
                 }
             } else {
-                Section {
-                    ForEach(catalog.entries) { entry in
-                        sessionRow(entry)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button(role: .destructive) {
-                                WakeLog.debug(.ui, "swipe delete \(entry.manifest.sessionId.prefix(8))…")
-                                pendingDeleteSessionId = entry.manifest.sessionId
-                                showDeleteConfirmation = true
-                            } label: {
-                                Label("Delete", systemImage: "trash")
+                ForEach(MonthGroup.groups(catalog.entries) { $0.manifest.startedAt }) { month in
+                    Section {
+                        ForEach(month.elements) { entry in
+                            sessionRow(entry)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button(role: .destructive) {
+                                    WakeLog.debug(.ui, "swipe delete \(entry.manifest.sessionId.prefix(8))…")
+                                    pendingDeleteSessionId = entry.manifest.sessionId
+                                    showDeleteConfirmation = true
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
                             }
+                            .listRowInsets(LogbookLayout.rowInsets(top: 6, bottom: 6))
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
                         }
-                        .listRowInsets(LogbookLayout.rowInsets(top: 6, bottom: 6))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
+                    } header: {
+                        monthHeader(month)
                     }
-                } header: {
-                    sessionsHeader
                 }
             }
         }
@@ -429,19 +431,24 @@ struct LogbookView: View {
         )
     }
 
-    private var sessionsHeader: some View {
-        // The count sits under the title at accessibility sizes, where the two no longer share a line.
-        AdaptiveStack(columnAlignment: .leading, spacing: useAccessibilityLayout ? 2 : nil) {
-            Text("Sessions")
+    private func monthHeader(_ month: MonthGroup<SessionEntry>) -> some View {
+        // The numbers sit under the month at accessibility sizes, where the two no longer share a line.
+        AdaptiveStack(rowAlignment: .firstTextBaseline, columnAlignment: .leading, spacing: useAccessibilityLayout ? 2 : nil) {
+            Text(LogbookFormatting.month(month.start))
                 .font(.title3.bold())
                 .foregroundStyle(Color.rpplText)
             if !useAccessibilityLayout { Spacer() }
-            Text(catalog.isLoading ? "…" : LogbookFormatting.sessionCount(catalog.entries.count))
+            Text(LogbookFormatting.sessionsAndDistance(
+                sessions: month.elements.count,
+                meters: month.elements.reduce(0) { $0 + ($1.stats?.totalDistanceMeters ?? 0) }
+            ))
                 .font(.subheadline)
                 .foregroundStyle(Color.rpplMuted)
         }
         .textCase(nil)
-        .padding(.bottom, 4)
+        .listRowInsets(EdgeInsets(top: 8, leading: LogbookLayout.titleInset, bottom: 6, trailing: LogbookLayout.titleInset))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 
     private var deleteConfirmationMessage: String {
@@ -619,11 +626,8 @@ private struct SessionCard: View {
                             .minimumScaleFactor(useAccessibilityLayout ? 1 : 0.75)
                             .fixedSize(horizontal: false, vertical: true)
 
-                        if entry.cityName != nil {
-                            Text(activity)
-                                .font(.subheadline)
-                                .foregroundStyle(RpplDesign.secondaryText)
-                        }
+                        sessionMeta
+                            .foregroundStyle(RpplDesign.secondaryText)
 
                         if isManual { ManualBadge() }
                     }
@@ -631,8 +635,6 @@ private struct SessionCard: View {
                 }
 
                 highlightChips
-                sessionMeta
-                    .foregroundStyle(Color.rpplMuted)
 
                 Divider()
                     .overlay(Color.rpplFill)
@@ -728,17 +730,13 @@ private struct SessionCard: View {
                         .accessibilityHidden(true)
                 }
             }
-            if entry.cityName != nil {
-                HStack(spacing: 6) {
-                    WakeboardIcon()
-                        .frame(width: 16, height: 16)
-                        .accessibilityHidden(true)
-                    Text(activity)
-                        .font(.subheadline.weight(.semibold))
-                }
+            HStack(alignment: .top, spacing: 6) {
+                WakeboardIcon()
+                    .frame(width: 16, height: 16)
+                    .accessibilityHidden(true)
+                sessionMeta
             }
             if isManual { ManualBadge() }
-            sessionMeta
         }
     }
 
@@ -762,7 +760,7 @@ private struct SessionCard: View {
     @ViewBuilder
     private var sessionMeta: some View {
         if useAccessibilityLayout {
-            // Date, time and duration each on a line: the joined line truncated at these sizes.
+            // Activity, date, time and duration each on a line: the joined line truncated at these sizes.
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(sessionMetaParts, id: \.self) { Text($0) }
             }
@@ -789,18 +787,22 @@ private struct SessionCard: View {
             .accessibilityHidden(true)
     }
 
+    /// The activity leads, unless it already is the title.
     private var sessionMetaParts: [String] {
         let date = LogbookFormatting.sessionDate(entry.manifest.startedAt)
         let range = LogbookFormatting.sessionTimeRange(
             start: entry.manifest.startedAt,
             end: entry.manifest.endedAt ?? entry.stats?.endedAt
         )
-        return [date, range, durationText]
+        let activity = entry.cityName == nil ? [] : [ActivityCodes.localizedTitle(for: entry.manifest.activityCode)]
+        return activity + [date, range, durationText]
     }
 
     private var durationText: String {
         guard let stats = entry.stats else { return "-" }
-        return LogbookFormatting.duration(stats.totalDuration)
+        // Whole minutes: the detail has the seconds.
+        let duration = stats.totalDuration
+        return LogbookFormatting.duration(duration < 60 ? duration : (duration / 60).rounded() * 60)
     }
 
     private var isManual: Bool { entry.manifest.manual != nil }

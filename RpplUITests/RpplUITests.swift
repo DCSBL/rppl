@@ -42,13 +42,13 @@ final class RpplUITests: XCTestCase {
 
     @MainActor
     func testLogbookListsSeededSessions() {
+        XCTAssertTrue(app.waitForSessionCount(4))
         XCTAssertTrue(app.scrollToElement(card("Project 7 Cablepark, Wakeboard")))
         // Lazy list: on a small screen the lower cards are not built until scrolled into view.
         let zwolle = card("Lakeside Zwolle, Wakeboard")
         XCTAssertTrue(app.scrollToElement(zwolle))
         let groningen = card("Wakepark Groningen, Wakeboard")
         XCTAssertTrue(app.scrollToElement(groningen))
-        XCTAssertTrue(app.staticTexts["4 total"].exists)
     }
 
     @MainActor
@@ -145,8 +145,9 @@ final class RpplUITests: XCTestCase {
         groningen.swipeLeft()
         app.buttons["Delete"].tap()
         app.alerts.buttons["Delete from Rppl"].tap()
-        XCTAssertTrue(app.staticTexts["3 total"].waitForExistence(timeout: 15))
-        XCTAssertFalse(groningen.exists)
+        XCTAssertTrue(groningen.waitForNonExistence(timeout: 15))
+        app.tabBars.buttons["Statistics"].tap()
+        XCTAssertTrue(app.waitForSessionCount(3))
     }
 
     @MainActor

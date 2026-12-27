@@ -30,6 +30,8 @@ struct RpplApp: App {
         WakeLog.enablePersistence(at: WakeLog.defaultHistoryURL)
         WakeLog.debug(.lifecycle, "RpplApp init")
         _ = TesterIdentity.resolve()
+        // Large titles in the text colour of the content under them instead of plain black.
+        UINavigationBar.appearance().largeTitleTextAttributes = [.foregroundColor: UIColor(Color.rpplText)]
         // .shared's own init() already calls activate(); don't double-activate WCSession here.
         _ = PhoneConnectivityService.shared
         // Loads a stored live session and hooks up the Live Activity's Next set button.

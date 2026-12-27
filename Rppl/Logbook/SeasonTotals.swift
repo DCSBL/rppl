@@ -1,21 +1,16 @@
 import RpplCore
 import SwiftUI
 
-/// The "Total" tile: sessions, distance and speed over the whole logbook. Shown in the Logbook and on the
-/// Statistics tab. A tap on a figure cycles what it shows (quiet easter egg, no visual affordance); the
-/// choice is stored, so both tabs show the same.
-struct SeasonTotalsCard: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+/// Sessions, distance and speed over the whole logbook, in one row right under the title of the Logbook and
+/// Statistics tabs. No tile of its own, so the first card starts higher. A tap on a figure cycles what it shows
+/// (quiet easter egg, no visual affordance); the choice is stored, so both tabs show the same.
+struct SeasonTotals: View {
     @AppStorage(AppSettingsKey.speedTotal) private var speedTotal = SpeedTotal.max
     @AppStorage(AppSettingsKey.countTotal) private var countTotal = CountTotal.sessions
     @AppStorage(AppSettingsKey.distanceTotal) private var distanceTotal = DistanceTotal.distance
 
     let season: SeasonStats
     let isLoading: Bool
-
-    private var useAccessibilityLayout: Bool {
-        dynamicTypeSize.isAccessibilitySize
-    }
 
     var body: some View {
         let loading = isLoading
@@ -53,63 +48,50 @@ struct SeasonTotalsCard: View {
         let speed = speedTotal == .max ? season.topSpeedKmh : season.typicalSpeedKmh
         let speedValue = if let speed, speed > 0 { DistanceFormat.kilometersPerHour(speed) } else { "-" }
 
-        return InfoTile("Total", metric: .riding) {
-            AdaptiveStack(spacing: useAccessibilityLayout ? 12 : 0) {
-                totalMetric(value: sessionsValue, label: countLabel, id: "logbook-total-sessions") {
-                    countTotal = countTotal.cycled()
-                }
-                totalDivider(horizontal: useAccessibilityLayout)
-                totalMetric(value: loading ? "-" : distanceValue, label: distanceLabel, id: "logbook-total-distance") {
-                    distanceTotal = distanceTotal.cycled()
-                }
-                totalDivider(horizontal: useAccessibilityLayout)
-                totalMetric(value: loading ? "-" : speedValue, label: speedLabel, shortLabel: speedShortLabel, id: "logbook-total-speed") {
-                    speedTotal = speedTotal.cycled()
-                }
+        return AdaptiveStack(rowAlignment: .top, spacing: 12) {
+            totalMetric(value: sessionsValue, label: countLabel, id: "logbook-total-sessions") {
+                countTotal = countTotal.cycled()
             }
-            .sensoryFeedback(.selection, trigger: countTotal)
-            .sensoryFeedback(.selection, trigger: speedTotal)
-            .sensoryFeedback(.selection, trigger: distanceTotal)
+            totalMetric(value: loading ? "-" : distanceValue, label: distanceLabel, id: "logbook-total-distance") {
+                distanceTotal = distanceTotal.cycled()
+            }
+            totalMetric(value: loading ? "-" : speedValue, label: speedLabel, shortLabel: speedShortLabel, id: "logbook-total-speed") {
+                speedTotal = speedTotal.cycled()
+            }
         }
-    }
-
-    private func totalDivider(horizontal: Bool) -> some View {
-        Rectangle()
-            .fill(Color.rpplFill)
-            .frame(width: horizontal ? nil : 1, height: horizontal ? 1 : 44)
-            .frame(maxWidth: horizontal ? .infinity : nil)
+        .padding(.horizontal, LogbookLayout.titleInset)
+        .sensoryFeedback(.selection, trigger: countTotal)
+        .sensoryFeedback(.selection, trigger: speedTotal)
+        .sensoryFeedback(.selection, trigger: distanceTotal)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Total"))
     }
 
     /// A tap on `action` cycles what the total shows.
-    @ViewBuilder
     private func totalMetric(
         value: String,
         label: LocalizedStringKey,
         shortLabel: LocalizedStringKey? = nil,
-        id: String? = nil,
-        action: (() -> Void)? = nil
+        id: String,
+        action: @escaping () -> Void
     ) -> some View {
         // Full label when it fits on one line, else the abbreviation. Never scaled, so the text size
         // stays the same when a tap swaps the metric.
-        let content = VStack(spacing: 4) {
+        let content = VStack(alignment: .leading, spacing: 2) {
             MetricValue(value, size: .total)
             ViewThatFits(in: .horizontal) {
                 if shortLabel != nil { Text(label).lineLimit(1) }
                 Text(shortLabel ?? label).lineLimit(2)
             }
             .font(.subheadline)
-            .multilineTextAlignment(.center)
+            .multilineTextAlignment(.leading)
             .foregroundStyle(RpplDesign.secondaryText)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(id ?? "")
+        .accessibilityIdentifier(id)
 
-        if let action {
-            Button(action: action) { content.contentShape(.rect) }
-                .buttonStyle(.plain)
-        } else {
-            content
-        }
+        return Button(action: action) { content.contentShape(.rect) }
+            .buttonStyle(.plain)
     }
 }
