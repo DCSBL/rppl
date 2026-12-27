@@ -146,6 +146,12 @@ struct LogbookSessionDetailView: View {
     var body: some View {
         detailContainer
             .background(RpplBackdrop())
+            .overlay(alignment: .bottom) {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    Text(verbatim: ParkTrace.lines.joined(separator: "; ")).font(.system(size: 1)).lineLimit(1)
+                        .opacity(0.02).accessibilityIdentifier("park-trace")
+                }
+            }
             .confirmationDialog("Discard changes?", isPresented: $showsDiscardDialog, titleVisibility: .visible) {
                 Button("Discard changes", role: .destructive) { endFlagEditing() }
                 Button("Keep editing", role: .cancel) {}
@@ -515,6 +521,8 @@ struct LogbookSessionDetailView: View {
     }
 
     private func loadParkScene() async {
+        ParkTrace.add("load key \(parkSceneKey ?? "nil") place \(place != nil) manifest \(manifest != nil)")
+        defer { ParkTrace.add("load done \(parkScene != nil) cancelled \(Task.isCancelled)") }
         guard parkSceneKey != nil, let place, let manifest else { return }
         let locations = allLocations, cables = matchedPark?.cables ?? []
         var lap: AverageLap?
@@ -1168,6 +1176,7 @@ struct LogbookSessionDetailView: View {
     /// Park YAML parsing stays off the main actor so the first frame does not wait for it.
     private func loadParks() async {
         parks = (try? await StoreIO.runOffMain { ParkCatalog.loadApp() }) ?? []
+        ParkTrace.add("parks \(parks.count) cancelled \(Task.isCancelled)")
     }
 
     /// Shows the session as soon as its summary is read; GPS tracks and the city name fill in after.

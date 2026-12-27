@@ -78,11 +78,44 @@ final class RpplUITests: XCTestCase {
         assertSessionDetailTitleClearOfBarButtons(tapAt: CGVector(dx: 0.5, dy: 0.5))
         XCTAssertTrue(app.descendants(matching: .any)["Session map"].firstMatch.exists)
         attachScreenshot(named: "park-scene-detail", of: app)
+        continueAfterFailure = true
         XCTAssertTrue(waitForPark(), "no park behind the first session")
+        trace("first")
+        dump(1)
         // The next session finds everything still in memory, which once left it on a plain colour.
         app.navigationBars.buttons.firstMatch.tap()
         assertSessionDetailTitleClearOfBarButtons(tapAt: CGVector(dx: 0.5, dy: 0.5))
         XCTAssertTrue(waitForPark(), "no park behind the second session")
+        trace("second")
+        dump(2)
+        app.swipeUp()
+        sleep(2)
+        dump(3)
+        trace("scrolled")
+    }
+
+    // TEMP: removed before merge.
+    @MainActor
+    private func trace(_ name: String) {
+        let text = Array(app.staticTexts["park-trace"].firstMatch.label)
+        for start in stride(from: 0, to: text.count, by: 2500) {
+            XCTFail("PARKTRACE \(name) \(String(text[start..<min(text.count, start + 2500)]))")
+        }
+    }
+
+    @MainActor
+    private func dump(_ index: Int) {
+        let shot = app.screenshot().image
+        let size = CGSize(width: 480, height: 480 * shot.size.height / shot.size.width)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let small = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.6) { _ in
+            shot.draw(in: CGRect(origin: .zero, size: size))
+        }
+        let text = Array(small.base64EncodedString())
+        for (part, start) in stride(from: 0, to: text.count, by: 3000).enumerated() {
+            XCTFail("PARKDUMP \(index) \(part) \(String(text[start..<min(text.count, start + 3000)]))")
+        }
     }
 
     /// Whether the open part above the first tile shows a photo: many colours instead of one.
