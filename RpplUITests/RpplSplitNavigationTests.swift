@@ -115,6 +115,13 @@ final class RpplSplitNavigationTests: XCTestCase {
         let card = card("\(park), Wakeboard")
         revealList(app.collectionViews.firstMatch)
         check(app.scrollToElement(card, in: isTwoPane ? app.collectionViews.firstMatch : nil), "no card for \(park)")
+        // A short list can scroll the card so far up that its lower part is under the bar and the pinned month
+        // header too (they end about 110 pt below the top), and the header takes the tap: pull it back down.
+        let list = app.collectionViews.firstMatch
+        if card.frame.maxY < list.frame.minY + 200 {
+            let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 90)))
+        }
         // Low on the card's right: the middle may hold a link, the trailing edge sits under the list's scroll
         // indicator (which takes the tap), and the top may still be under the bar or the pinned section header.
         card.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.8)).tap()
