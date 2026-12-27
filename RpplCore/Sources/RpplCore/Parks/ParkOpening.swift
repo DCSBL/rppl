@@ -400,6 +400,50 @@ public struct ParkExceptionOccurrence: Equatable, Sendable, Identifiable {
     public var id: String { "\(date)|\(kind)|\(label ?? "")|\(windows.first?.startMinute ?? -1)" }
 }
 
+/// Consecutive days with the same exception, shown as one period ("1 Jan – 28 Feb").
+public struct ParkExceptionPeriod: Equatable, Sendable, Identifiable {
+    /// `yyyy-MM-dd`, first and last day (equal for a single day).
+    public var from: String
+    public var until: String
+    public var kind: String
+    public var label: String?
+    public var note: String?
+    public var windows: [ParkTimeWindow]
+
+    public var id: String { "\(from)|\(until)|\(kind)|\(label ?? "")|\(windows.first?.startMinute ?? -1)" }
+    public var isSingleDay: Bool { from == until }
+
+    /// Merges day-by-day occurrences (oldest first) that follow each other with identical content.
+    public static func grouping(_ occurrences: [ParkExceptionOccurrence]) -> [ParkExceptionPeriod] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
+        func dayAfter(_ iso: String) -> String? {
+            let parts = iso.split(separator: "-").compactMap { Int($0) }
+            guard parts.count == 3,
+                  let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])),
+                  let next = calendar.date(byAdding: .day, value: 1, to: date)
+            else { return nil }
+            let c = calendar.dateComponents([.year, .month, .day], from: next)
+            return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+        }
+        var result: [ParkExceptionPeriod] = []
+        for occurrence in occurrences {
+            if let index = result.lastIndex(where: {
+                $0.kind == occurrence.kind && $0.label == occurrence.label && $0.note == occurrence.note
+                    && $0.windows == occurrence.windows && dayAfter($0.until) == occurrence.date
+            }) {
+                result[index].until = occurrence.date
+            } else {
+                result.append(ParkExceptionPeriod(
+                    from: occurrence.date, until: occurrence.date, kind: occurrence.kind,
+                    label: occurrence.label, note: occurrence.note, windows: occurrence.windows
+                ))
+            }
+        }
+        return result.sorted { $0.from < $1.from }
+    }
+}
+
 public enum ParkSchedule {
     /// Collapses opening rules into one entry per month, ordered January to December.
     public static func months(for opening: ParkOpening?) -> [ParkMonthSchedule] {
