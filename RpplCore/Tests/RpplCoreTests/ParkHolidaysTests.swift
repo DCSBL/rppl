@@ -139,6 +139,47 @@ struct ParkSchoolHolidaysTests {
         #expect(saturday.windows.first?.startMinute == 13 * 60)
         let tuesday = ParkSchedule.day(for: park.opening, on: noon("2027-04-06", in: brussels), timeZone: brussels)
         #expect(tuesday.windows.first?.startMinute == 15 * 60)
+        // The cable is closed on the Monday after the holiday and in November.
+        #expect(!ParkSchedule.day(for: park.opening, on: noon("2027-04-12", in: brussels), timeZone: brussels).isOpen)
+        #expect(!ParkSchedule.day(for: park.opening, on: noon("2027-11-02", in: brussels), timeZone: brussels).isOpen)
+    }
+
+    @Test func parkFilesNameSchoolHolidays() throws {
+        let yaml = """
+        version: 1
+        id: test
+        name: Test
+        location:
+          lat: 52
+          lon: 5
+        opening:
+          rules:
+            - school_holidays: [easter]
+              open: "15:00"
+              close: "19:00"
+          slots:
+            - id: a
+              school_holidays: [may]
+              start: "15:00"
+              end: "16:00"
+          exceptions:
+            - kind: closed
+              school_holidays: [summer]
+        """
+        let park = try ParkCatalog.parse(yaml: yaml, fallbackId: "test"), opening = try #require(park.opening)
+        #expect(opening.rules?.first?.schoolHolidays == ["easter"])
+        #expect(opening.slots?.first?.schoolHolidays == ["may"])
+        #expect(opening.exceptions?.first?.schoolHolidays == ["summer"])
+        #expect(try ParkCatalog.encode(park).contains("school_holidays"))
+    }
+
+    /// App versions up to 2026.12.2 skip the holiday selectors: without dates such a rule applies to every day there.
+    @Test func holidayRulesOfParksHaveDatesForOlderApps() {
+        for park in ParkCatalog.loadBundled() {
+            for rule in park.opening?.rules ?? [] where rule.holidays != nil || rule.schoolHolidays != nil {
+                #expect(rule.dates != nil || (rule.from != nil && rule.until != nil), "\(park.id)")
+            }
+        }
     }
 }
 
