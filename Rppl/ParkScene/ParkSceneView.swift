@@ -280,10 +280,10 @@ struct ParkSceneScaffold<Content: View>: View {
                         insets: proxy.safeAreaInsets,
                         isLive: progress < 0.5
                     )
-                    // Not further: the colours of the park have to shine through the tiles.
-                    .blur(radius: reduceMotion ? 0 : 8 * progress, opaque: true)
-                    // Section titles and tiles pass over the lightest part of the park.
-                    .overlay(Color.black.opacity(0.35 * progress))
+                    // Not further: the park has to stay recognisable through the tiles.
+                    .blur(radius: reduceMotion ? 0 : 3 * progress, opaque: true)
+                    // Section titles pass over the lightest part of the park; the tiles bring their own dark tint.
+                    .overlay(Color.black.opacity(0.25 * progress))
                     .ignoresSafeArea()
                 }
                 content

@@ -83,6 +83,8 @@ final class RpplUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         assertSessionDetailTitleClearOfBarButtons(tapAt: CGVector(dx: 0.5, dy: 0.5))
         XCTAssertTrue(waitForPark(), "no park behind the second session")
+        app.swipeUp()
+        attachScreenshot(named: "park-scene-tiles", of: app)
     }
 
     /// Whether the open part above the first tile shows a photo: many colours instead of one.
