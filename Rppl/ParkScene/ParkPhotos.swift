@@ -150,12 +150,16 @@ final class ParkPhotos {
             return try await StoreIO.runOffMain {
                 guard let renderer = ParkRenderer.shared else { return nil }
                 guard let files = pictures?.files else { return renderer.ground(for: park) }
-                guard let aerial = image(files["aerial"]), let ground = image(files["ground"]),
+                guard let aerial = image(files["aerial"]),
+                      let ground = image(files["ground"]).map({ pixels($0, side: groundPixels) }),
                       let wide = image(files["wide"]), let wideWater = image(files["widewater"]),
                       let photo = renderer.texture(pixels(aerial, side: photoPixels), side: photoPixels),
-                      let terrain = renderer.texture(pixels(ground, side: groundPixels), side: groundPixels),
+                      let terrain = renderer.texture(ground, side: groundPixels),
                       let around = renderer.texture(pixels(wide, water: wideWater, side: widePixels), side: widePixels) else { return nil }
-                return ParkGround(photo: photo, terrain: terrain, around: around)
+                return ParkGround(
+                    photo: photo, terrain: terrain, around: around,
+                    water: ParkWater(terrain: ground, side: groundPixels, meters: sideMeters)
+                )
             }
         } catch {
             WakeLog.error(.ui, "park photo: \(error.localizedDescription)")
