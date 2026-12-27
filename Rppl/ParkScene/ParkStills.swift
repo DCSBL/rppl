@@ -42,14 +42,21 @@ final class ParkStills {
         return stored.image
     }
 
-    /// Gets the stored pictures of the first cards ready before the logbook shows them.
+    /// Gets the stored pictures of the first cards ready before the logbook shows them. Never holds the logbook back for
+    /// long: what comes later still shows up in its card.
     func prepare(sessionIds: [String]) async {
-        for sessionId in sessionIds {
-            // One for every size the card had, such as upright and on its side.
-            for stored in await Self.read(sessionId + "-") where memory.object(forKey: stored.name as NSString) == nil {
-                keep(stored.image, stored.fingerprint, stored.name)
+        var isReady = false
+        Task {
+            for sessionId in sessionIds {
+                // One for every size the card had, such as upright and on its side.
+                for stored in await Self.read(sessionId + "-") where memory.object(forKey: stored.name as NSString) == nil {
+                    keep(stored.image, stored.fingerprint, stored.name)
+                }
             }
+            isReady = true
         }
+        let limit = ContinuousClock.now + .milliseconds(300)
+        while !isReady, ContinuousClock.now < limit, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
     }
 
     /// The right picture, drawn when there is none. Nil without a GPU.
