@@ -175,7 +175,7 @@ final class ParkDisplay: UIView {
         if movesGround {
             commands.addCompletedHandler { [weak self] done in
                 let seconds = done.gpuEndTime - done.gpuStartTime
-                Task { @MainActor in self?.adapt(seconds) }
+                Task { @MainActor [weak self] in self?.adapt(seconds) }
             }
         }
         commands.present(drawable)

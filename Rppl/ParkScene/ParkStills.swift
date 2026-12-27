@@ -37,9 +37,19 @@ final class ParkStills {
 
     /// The picture made for this card in an earlier run of the app, whether or not it is still right.
     func stored(_ key: Key) async -> CGImage? {
-        guard let (image, fingerprint) = await Self.read(key) else { return nil }
-        keep(image, fingerprint, key)
-        return image
+        guard let stored = await Self.read(key.name + "_").first else { return nil }
+        keep(stored.image, stored.fingerprint, key.name)
+        return stored.image
+    }
+
+    /// Gets the stored pictures of the first cards ready before the logbook shows them.
+    func prepare(sessionIds: [String]) async {
+        for sessionId in sessionIds {
+            // One for every size the card had, such as upright and on its side.
+            for stored in await Self.read(sessionId + "-") where memory.object(forKey: stored.name as NSString) == nil {
+                keep(stored.image, stored.fingerprint, stored.name)
+            }
+        }
     }
 
     /// The right picture, drawn when there is none. Nil without a GPU.
@@ -48,13 +58,13 @@ final class ParkStills {
         if let known = known(key), known.fingerprint == fingerprint { return known.image }
         guard let ground = await ParkPhotos.shared.ground(for: request.park),
               let image = await request.image(on: ground, scale: Double(key.width) / request.size.x) else { return nil }
-        keep(image, fingerprint, key)
+        keep(image, fingerprint, key.name)
         Task(priority: .utility) { await Self.write(image, fingerprint, key) }
         return image
     }
 
-    private func keep(_ image: CGImage, _ fingerprint: String, _ key: Key) {
-        memory.setObject(Still(image: image, fingerprint: fingerprint), forKey: key.name as NSString, cost: image.bytesPerRow * image.height)
+    private func keep(_ image: CGImage, _ fingerprint: String, _ name: String) {
+        memory.setObject(Still(image: image, fingerprint: fingerprint), forKey: name as NSString, cost: image.bytesPerRow * image.height)
     }
 
     // MARK: Disk
@@ -73,24 +83,28 @@ final class ParkStills {
         return folder
     }()
 
-    private nonisolated static func files(_ key: Key) -> [URL] {
+    private nonisolated static func files(_ prefix: String) -> [URL] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        return names.filter { $0.hasPrefix(key.name + "_") }.map { folder.appending(path: $0) }
+        return names.filter { $0.hasPrefix(prefix) }.map { folder.appending(path: $0) }
     }
 
     @concurrent private nonisolated static func fingerprint(_ request: ParkRequest) async -> String {
         String(ParkDataHash.sha256Hex(Data(String(describing: request).utf8)).prefix(16))
     }
 
-    @concurrent private nonisolated static func read(_ key: Key) async -> (CGImage, String)? {
-        guard let file = files(key).first, let source = CGImageSourceCreateWithURL(file as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary),
-              let fingerprint = file.deletingPathExtension().lastPathComponent.split(separator: "_").last else { return nil }
-        return (image, String(fingerprint))
+    @concurrent private nonisolated static func read(_ prefix: String) async -> [(name: String, fingerprint: String, image: CGImage)] {
+        files(prefix).compactMap { file in
+            let parts = file.deletingPathExtension().lastPathComponent.split(separator: "_")
+            guard parts.count > 1, let fingerprint = parts.last,
+                  let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+                  let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+            else { return nil }
+            return (parts.dropLast().joined(separator: "_"), String(fingerprint), image)
+        }
     }
 
     @concurrent private nonisolated static func write(_ image: CGImage, _ fingerprint: String, _ key: Key) async {
-        for old in files(key) { try? FileManager.default.removeItem(at: old) }
+        for old in files(key.name + "_") { try? FileManager.default.removeItem(at: old) }
         let data = NSMutableData()
         guard let target = CGImageDestinationCreateWithData(data, UTType.heic.identifier as CFString, 1, nil) else { return }
         CGImageDestinationAddImage(target, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
