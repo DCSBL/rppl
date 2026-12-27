@@ -14,7 +14,7 @@
 #
 # Texts are matched lowercase on the page text with tags stripped.
 aquabest-best:
-  present: ["openingstijden 2026"]
+  present: ["openingstijden cablepark aquabest 2027"]
 beavercreek-roermond:
   fetch: browser                         # single-page JS site, curl gets an empty shell
 betuwestrand-beesd:
@@ -41,7 +41,7 @@ lakeside-paradise-knokke:
 lunalake-heerhugowaard:
   present: ["zomervakantie: 6 juli t/m 16 augustus 2026"]
 outsider-oudenaarde:
-  present: ["seizoensabonnement vanaf 2 maart 2026"]   # hours are an image, watch the season text
+  present: ["openen opnieuw op 27 maart 2027"]   # hours are an image, watch the reopening date
 project7-rotterdam:
   present: ["april* – 12:30-17:00 u mei* 14:00-20:00 u"]
 schotsman-kamperland:
@@ -61,7 +61,7 @@ waterskitwente-enschede:
 watersportcentre-veendam:
   present: ["openingstijden vanaf 3 april tot en met 31 oktober"]
 wetnwild-alphen:
-  present: ["openingstijden wakepark oktober 2026"]   # monthly heading of the wake park block, not the restaurant line
+  present: ["tot in maart"]   # closing banner of the wake park, the hours table below is not the wake park
 wollebrand-honselersdijk:
   present: ["za 18 juli t/m zo 30 augustus gelden de openingstijden van augustus"]
 zeumeren-voorthuizen:
@@ -79,7 +79,7 @@ pineapple-wakepark-rossau:
 spotz-wakeboard-park-norderstedt:
   present: ["öffnungszeiten 2026"]
 supieria-rostock:
-  present: ["saisonzeiten 2026"]
+  present: ["danke für die saison 2026"]
 turncable-thannhausen:
   present: ["die saison 2026 startet am 11.04.2026"]
 wakepark-pfullendorf:
@@ -91,7 +91,7 @@ wasserski-jagel:
 wasserski-langenfeld:
   present: ["saisonende 2026: sonntag, 06.12.2026"]
 wasserski-wakeboard-kalletal:
-  present: ["28. september – 25. oktober 2026"]
+  present: ["13. september – 01. november 2027"]
 wasserskilift-zachun:
   present: ["saison 2026 01.05. – 03.10.2026"]
 wasserskipark-damp:

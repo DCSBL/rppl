@@ -1,7 +1,7 @@
 version: 1
 id: supieria-rostock
 created_at: 2026-10-25
-updated_at: 2026-11-07
+updated_at: 2026-12-27
 history:
   - date: 2026-10-25
     description: initial (from the park website)
@@ -9,6 +9,8 @@ history:
     description: Cable route from the towers confirmed in the tower review (direction assumed ccw)
   - date: 2026-11-16
     description: remove length_m (length is computed from the traced points)
+  - date: 2026-12-27
+    description: winter break until May 2027, replace the 2026 hours with the announcement
 
 name: Supieria Wasser- und Wakepark Rostock
 short_name: Supieria
@@ -54,10 +56,13 @@ opening:
   source_url: "https://www.supieria.de/oeffnungszeiten/"
   booking: optional
   note: >-
-    Im Oktober 2026 ist die Wasserskianlage samstags und sonntags von 12:00 bis 18:00
-    geöffnet. Von Juni bis August ist montags bis donnerstags 13:00 bis 19:00, freitags
-    13:00 bis 20:00, samstags 11:00 bis 20:00 und sonntags 11:00 bis 19:00 geöffnet. Der
-    Aquapark öffnet wieder im Mai 2027.
+    Winterpause. Wakeboard, Wasserski, SUP und Aquapark starten im Mai 2027 in die Saison. Den
+    genauen Eröffnungstag und die Öffnungszeiten gibt der Park noch bekannt.
+  exceptions:
+    - kind: closed
+      label: Winter break
+      until: "2027-04-30"
+      note: Reopens in May 2027, opening day not announced yet.
 
 prices:
   - name: "1 hour"

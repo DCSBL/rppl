@@ -1,7 +1,7 @@
 version: 1
 id: wasserski-wakeboard-kalletal
 created_at: 2026-10-25
-updated_at: 2026-11-16
+updated_at: 2026-12-27
 history:
   - date: 2026-10-25
     description: initial (from the park website)
@@ -9,6 +9,8 @@ history:
     description: trace cables on the map, remove length_m (length is computed from the traced points)
   - date: 2026-11-16
     description: move the pin onto the park, using the traced cables
+  - date: 2026-12-27
+    description: 2027 season opening hours from the hours page (25 March to 1 November)
 
 name: Wasserski & Wakeboard Kalletal
 short_name: Wasserski Kalletal
@@ -49,11 +51,93 @@ cables:
         lon: 8.99457251860574
 
 opening:
-  source_url: "https://www.wasserski-kalletal.de/oeffnungszeiten"
+  source_url: "https://www.wasserski-kalletal.de/kontakt-anfahrt"
   booking: optional
   note: >-
-    Die Saison 2026 lief bis 25. Oktober. Im Oktober ist mittwochs bis freitags von 13 bis
-    18 Uhr und am Wochenende von 12 bis 18 Uhr geöffnet, an Feiertagen wie sonntags.
+    Die Saison 2027 läuft vom 25. März bis 1. November. An Feiertagen ist wie sonntags geöffnet.
+    Im Frühjahr und Herbst schließt die Anlage bei Sonnenuntergang, falls der vor dem Ende der
+    Öffnungszeit liegt. Vom 21. bis 25. Juni ist sie wegen Mäh- und Wartungsarbeiten geschlossen.
+  rules:
+    - from: "2027-03-25"
+      until: "2027-04-01"
+      days:
+        - daily
+      open: "12:00"
+      close: "18:00"
+    - from: "2027-04-02"
+      until: "2027-04-29"
+      days:
+        - wed
+        - thu
+        - fri
+      open: "13:00"
+      close: "19:00"
+    - from: "2027-04-02"
+      until: "2027-04-29"
+      days:
+        - weekend
+      open: "12:00"
+      close: "19:00"
+    - from: "2027-04-30"
+      until: "2027-05-30"
+      days:
+        - mon
+        - wed
+        - thu
+        - fri
+      open: "13:00"
+      close: "19:00"
+    - from: "2027-04-30"
+      until: "2027-05-30"
+      days:
+        - weekend
+      open: "12:00"
+      close: "19:00"
+    - from: "2027-05-31"
+      until: "2027-06-20"
+      days:
+        - tue
+        - wed
+        - thu
+        - fri
+        - weekend
+      open: "12:00"
+      close: "19:00"
+    - from: "2027-06-26"
+      until: "2027-08-29"
+      days:
+        - daily
+      open: "11:00"
+      close: "19:00"
+    - from: "2027-08-30"
+      until: "2027-09-12"
+      days:
+        - tue
+        - wed
+        - thu
+        - fri
+        - weekend
+      open: "12:00"
+      close: "19:00"
+    - from: "2027-09-13"
+      until: "2027-11-01"
+      days:
+        - wed
+        - thu
+        - fri
+      open: "13:00"
+      close: "19:00"
+    - from: "2027-09-13"
+      until: "2027-11-01"
+      days:
+        - weekend
+      open: "12:00"
+      close: "19:00"
+  exceptions:
+    - kind: closed
+      label: Mowing and maintenance
+      from: "2027-06-21"
+      until: "2027-06-25"
 
 prices:
   - name: "1 hour"
