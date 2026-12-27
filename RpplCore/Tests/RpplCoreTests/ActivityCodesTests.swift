@@ -4,6 +4,11 @@ import Testing
 
 @Suite("ActivityCodes")
 struct ActivityCodesTests {
+    @Test func knowsWhatIsRiddenOnACable() {
+        #expect(ActivityCodes.isCableSport(nil) && ActivityCodes.isCableSport(ActivityCodes.wakeskate))
+        #expect(!ActivityCodes.isCableSport(ActivityCodes.other) && !ActivityCodes.isCableSport("walking"))
+    }
+
     @Test func pickerCodesAreOpaqueLowercase() {
         #expect(ActivityCodes.pickerCodes == [
             "wakeboard", "waterski", "monoski", "wakeskate", "kneeboard", "other",

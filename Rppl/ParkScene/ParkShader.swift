@@ -16,6 +16,8 @@ nonisolated enum ParkShader {
     }
 
     constexpr sampler smooth(filter::linear, mip_filter::linear, address::clamp_to_edge, max_anisotropy(8));
+    // At the largest text sizes the header looks past the edge of the wide photo.
+    constexpr sampler folded(filter::linear, mip_filter::linear, address::mirrored_repeat, max_anisotropy(8));
 
     static float hash(float2 p) { p = fract(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     static float noise(float2 p) {
@@ -83,7 +85,7 @@ nonisolated enum ParkShader {
         // The photo of the park lies in a coarse one of everything around it.
         float beyond = smoothstep(-40.0, -4.0, max(abs(p.x), abs(p.y)) - side / 2.0);
         if (beyond > 0.0) {
-            float4 far = wide.sample(smooth, p * flip / u.v[10].w + 0.5);
+            float4 far = wide.sample(folded, p * flip / u.v[10].w + 0.5);
             albedo = mix(albedo, pow(far.rgb, float3(2.2)), beyond);
             m = mix(m, float3(far.a, 0.0, far.a), beyond);
         }

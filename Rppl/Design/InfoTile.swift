@@ -98,6 +98,7 @@ struct InfoTileGrid<Content: View>: View {
 
 private struct TileChrome: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.isOnParkScene) private var isOnParkScene
 
@@ -111,14 +112,16 @@ private struct TileChrome: ViewModifier {
                     shape.fill(Color.rpplCard)
                 } else {
                     ZStack {
-                        // On a park (always in dark colours) the picture shines through as through glass.
-                        shape.fill(.ultraThinMaterial)
-                        shape.fill(Color.rpplCard.opacity(isOnParkScene ? 0.12 : RpplDesign.tileTintOpacity))
+                        // On a park (always in dark colours) the picture shines through as through smoked glass: black
+                        // keeps its colours, where a full material greys them. With Reduce Motion the park behind stays
+                        // sharp, so the material has to do all the blurring.
+                        shape.fill(.ultraThinMaterial.opacity(isOnParkScene && !reduceMotion ? 0.5 : 1))
+                        shape.fill(isOnParkScene ? Color.black.opacity(0.25) : Color.rpplCard.opacity(RpplDesign.tileTintOpacity))
                     }
                 }
             }
             .overlay {
-                shape.strokeBorder(Color.rpplText.opacity(contrast == .increased ? 0.5 : 0.08), lineWidth: 1)
+                shape.strokeBorder(Color.rpplText.opacity(contrast == .increased ? 0.5 : isOnParkScene ? 0.2 : 0.08), lineWidth: 1)
             }
             .containerShape(shape)
     }

@@ -3,7 +3,7 @@ import ImageIO
 import RpplCore
 
 /// The aerial photos that come with the app, with a picture of what the ground is made of. Made by
-/// `scripts/park-photos.py`; nothing is downloaded.
+/// `scripts/park-photos.py`; nothing is downloaded. A park without a photo gets drawn land.
 final class ParkPhotos {
     static let shared = ParkPhotos()
 
@@ -33,7 +33,8 @@ final class ParkPhotos {
     static let credit = "opendata.beeldmateriaal.nl, CC BY 4.0"
     static let license = URL(string: "https://creativecommons.org/licenses/by/4.0/")
 
-    private var grounds: [(center: ParkCoordinate, task: Task<ParkGround?, Never>)] = []
+    /// By the middle of the photo, or by the line the land is drawn around.
+    private var grounds: [(key: [SIMD2<Double>], task: Task<ParkGround?, Never>)] = []
 
     private init() {}
 
@@ -41,20 +42,23 @@ final class ParkPhotos {
         park.map { ParkScene(place: $0.location, cables: $0.cables ?? [], photos: centers).hasPhoto } ?? false
     }
 
-    /// Nil without a photo or a GPU.
+    /// Nil without a GPU.
     func ground(for park: ParkScene) async -> ParkGround? {
-        guard let name = Self.names[park.center] else { return nil }
-        if let known = grounds.first(where: { $0.center == park.center }) { return await known.task.value }
-        let task = Task { await Self.load(name) }
-        grounds.append((park.center, task))
+        let name = Self.names[park.center]
+        let key = [SIMD2(park.center.lat, park.center.lon)] + (name == nil ? park.waterline : [])
+        if let known = grounds.first(where: { $0.key == key }) { return await known.task.value }
+        let task = Task { await Self.load(name, for: park) }
+        grounds.append((key, task))
         if grounds.count > Self.keepOnGPU { grounds.removeFirst() }
         return await task.value
     }
 
-    private static func load(_ name: String) async -> ParkGround? {
+    private static func load(_ name: String?, for park: ParkScene) async -> ParkGround? {
         do {
             return try await StoreIO.runOffMain {
-                guard let renderer = ParkRenderer.shared, let aerial = image("aerial_" + name), let ground = image("ground_" + name),
+                guard let renderer = ParkRenderer.shared else { return nil }
+                guard let name else { return renderer.ground(for: park) }
+                guard let aerial = image("aerial_" + name), let ground = image("ground_" + name),
                       let wide = image("wide_" + name), let wideWater = image("widewater_" + name),
                       let photo = renderer.texture(pixels(aerial, side: photoPixels), side: photoPixels),
                       let terrain = renderer.texture(pixels(ground, side: groundPixels), side: groundPixels),

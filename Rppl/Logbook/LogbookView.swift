@@ -594,7 +594,7 @@ private struct SessionCard: View {
     }
 
     var body: some View {
-        if parkSceneEnabled, ParkPhotos.covers(entry.park),
+        if parkSceneEnabled, entry.park != nil || ActivityCodes.isCableSport(entry.manifest.activityCode),
            let sky = SkyScene(manifest: entry.manifest, endedAt: entry.stats?.endedAt, place: place) {
             parkCard(sky)
         } else {
