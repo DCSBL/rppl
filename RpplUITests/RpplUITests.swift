@@ -85,6 +85,27 @@ final class RpplUITests: XCTestCase {
         XCTAssertTrue(waitForPark(), "no park behind the second session")
         app.swipeUp()
         attachScreenshot(named: "park-scene-tiles", of: app)
+        sleep(2)
+        dump(1)
+        app.swipeUp()
+        sleep(2)
+        dump(2)
+    }
+
+    // TEMP: removed before merge.
+    @MainActor
+    private func dump(_ index: Int) {
+        let shot = app.screenshot().image
+        let size = CGSize(width: 480, height: 480 * shot.size.height / shot.size.width)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let small = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.6) { _ in
+            shot.draw(in: CGRect(origin: .zero, size: size))
+        }
+        let text = Array(small.base64EncodedString())
+        for (part, start) in stride(from: 0, to: text.count, by: 3000).enumerated() {
+            XCTFail("PARKDUMP \(index) \(part) \(String(text[start..<min(text.count, start + 3000)]))")
+        }
     }
 
     /// Whether the open part above the first tile shows a photo: many colours instead of one.
