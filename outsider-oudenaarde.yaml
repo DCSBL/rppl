@@ -1,7 +1,7 @@
 version: 1
 id: outsider-oudenaarde
 created_at: 2026-10-25
-updated_at: 2026-11-16
+updated_at: 2026-12-27
 history:
   - date: 2026-10-25
     description: initial (2.0 and full size cable, 2026 prices; hours are only published as an image)
@@ -13,6 +13,10 @@ history:
     description: trace cables on the map, remove length_m (length is computed from the traced points)
   - date: 2026-11-16
     description: move the pin onto the park, using the traced cables
+  - date: 2026-12-27
+    description: winter break, reopens on 27 March 2027
+  - date: 2026-12-27
+    description: add the Paasvakantie hours from the park's hours image as school holiday rules (Flanders)
 
 name: The Outsider Cablepark
 short_name: The Outsider
@@ -66,8 +70,30 @@ cables:
 opening:
   source_url: "https://theoutsidervlaamseardennen.be/wakeboarden-en-waterskien-kabelbaan-cablepark-oudenaarde/"
   note: >-
-    Het seizoen loopt van april tot oktober. Op feestdagen opent de kabel om 13:00. Zijn er 12 uur vooraf geen inschrijvingen, dan blijft de kabel dicht.
+    Het cablepark opent opnieuw op 27 maart 2027. Het seizoen loopt van april tot oktober. Op feestdagen opent de kabel om 13:00. Zijn er 12 uur vooraf geen inschrijvingen, dan blijft de kabel dicht.
+  holiday_region: VLG
   rules:
+    - label: Paasvakantie
+      school_holidays:
+        - easter
+      days:
+        - weekdays
+      open: "15:00"
+      close: "19:00"
+    - label: Paasvakantie
+      school_holidays:
+        - easter
+      days:
+        - sat
+      open: "13:00"
+      close: "19:00"
+    - label: Paasvakantie
+      school_holidays:
+        - easter
+      days:
+        - sun
+      open: "15:00"
+      close: "19:00"
     - months:
         - 4
       days:
@@ -218,6 +244,11 @@ opening:
         - weekend
       open: "13:00"
       close: "18:00"
+  exceptions:
+    - kind: closed
+      label: Winter break
+      until: "2027-03-26"
+      note: Reopens on 27 March 2027.
 
 prices:
   - name: Ticket, 1 hour
