@@ -65,7 +65,7 @@ public enum ParkUniforms {
 
     /// Toward the sun, or after dusk toward a moon high in the south.
     public static func shineDirection(_ sky: SkyScene) -> SIMD3<Double> {
-        sky.sunAltitude < -4
+        sky.hasMoon
             ? direction(altitude: 38, azimuth: 170)
             : direction(altitude: max(3, sky.sunAltitude), azimuth: sky.sunAzimuth)
     }

@@ -80,13 +80,18 @@ public struct ParkCamera: Equatable, Sendable {
         return (SIMD2(middle.x + Self.dot(ray, right) * scale, middle.y - Self.dot(ray, up) * scale), scale)
     }
 
-    /// How far right the sunlight comes in, as a share of the width; nil when the sun is behind the camera, set, or behind clouds.
+    /// How far right the sunlight or moonlight comes in, as a share of the width; nil behind clouds, or with the sun behind
+    /// the camera or just set.
     /// It moves with the real direction but keeps to the trailing side, clear of the text. A turn moves it like everything
     /// else that far away; whether there is a sun depends on the session's own view, so it never pops up or goes out.
     public func sunX(_ sky: SkyScene) -> Double? {
+        guard sky.cloud < 0.95 else { return nil }
+        let turned = tan(turn.x * .pi / 180) * focal / size.x
+        // The moon always hangs on that side.
+        if sky.hasMoon { return 0.8 - turned }
         let side = (sky.sunAzimuth - heading + turn.x + 540).truncatingRemainder(dividingBy: 360) - 180
-        guard sky.sunAltitude > -3, sky.cloud < 0.95, (-25...80).contains(side) else { return nil }
-        return 0.72 + 0.2 * min(1, max(0, (side + 10) / 80)) - tan(turn.x * .pi / 180) * focal / size.x
+        guard sky.sunAltitude > -3, (-25...80).contains(side) else { return nil }
+        return 0.72 + 0.2 * min(1, max(0, (side + 10) / 80)) - turned
     }
 
     private static func fitted(

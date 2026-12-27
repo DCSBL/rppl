@@ -151,7 +151,9 @@ struct ParkSceneTests {
         }
         let shown = sky()
         let facing = camera(scene, shown)
-        #expect(facing.sunX(sky(altitude: -10)) == nil)
+        #expect(facing.sunX(sky(altitude: -3.5)) == nil)
+        // The moon shines on the same side whatever the view, but not through clouds.
+        #expect(facing.sunX(sky(altitude: -10)) == 0.8 && facing.sunX(sky(altitude: -10, cloud: 1)) == nil)
         #expect(facing.sunX(sky(cloud: 1)) == nil)
         #expect(facing.sunX(sky(azimuth: shown.sunAzimuth + 180)) == nil)
     }
@@ -221,11 +223,12 @@ struct ParkSceneTests {
         #expect(evening.sun.x / evening.sun.z > 2 * noon.sun.x / noon.sun.z)
         #expect(night.low.sum() < 0.3 * noon.low.sum())
         #expect(night.day == 0.1 && noon.day == 1)
-        let grey = ParkLight(sky(altitude: 55, cloud: 1))
+        let grey = ParkLight(sky(altitude: 55, cloud: 1)), greyNight = ParkLight(sky(altitude: -30, cloud: 1))
+        #expect(greyNight.sun.sum() > 0.4 * grey.sun.sum() && greyNight.sun.sum() < grey.sun.sum())
         #expect(grey.sun.sum() < noon.sun.sum())
         #expect(abs(grey.zenith.x - grey.zenith.z) < abs(noon.zenith.x - noon.zenith.z))
         #expect(evening.tint.max() == 1)
-        for light in [noon, evening, night, grey] {
+        for light in [noon, evening, night, grey, greyNight] {
             let luminance = (light.backdrop * SIMD3(0.2126, 0.7152, 0.0722)).sum()
             #expect(1.05 / (luminance + 0.05) >= 7)
         }
