@@ -1,12 +1,14 @@
 version: 1
 id: wasserski-hamm
 created_at: 2026-10-25
-updated_at: 2026-11-16
+updated_at: 2026-12-27
 history:
   - date: 2026-10-25
     description: initial (from the park website)
   - date: 2026-11-16
     description: trace cables on the map, remove length_m (length is computed from the traced points)
+  - date: 2026-12-27
+    description: winter break and reopens_around 2027-03
 
 name: Wasserski Hamm
 short_name: Wasserski Hamm
@@ -75,6 +77,13 @@ opening:
     Das Saisonende 2026 ist am 25. Oktober, die Saison 2027 startet am 28. März. In den
     Herbstferien ist montags bis freitags von 16:00 bis 18:30 und am Wochenende von 14:00
     bis 17:00 geöffnet. Bahn 2 ist geschlossen.
+  reopens_around: "2027-03"
+  exceptions:
+    - kind: closed
+      label: Winter break
+      from: "2026-10-26"
+      until: "2027-03-27"
+      note: Season 2027 starts on 28 March.
 
 prices:
   - name: "2 hours"

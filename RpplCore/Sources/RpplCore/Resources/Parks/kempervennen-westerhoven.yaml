@@ -1,7 +1,7 @@
 version: 1
 id: kempervennen-westerhoven
 created_at: 2026-10-15
-updated_at: 2026-10-15
+updated_at: 2026-12-27
 history:
   - date: 2026-10-15
     description: initial
@@ -9,6 +9,8 @@ history:
     description: Add GPS points for cable
   - date: 2026-11-16
     description: remove length_m (length is computed from the traced points)
+  - date: 2026-12-27
+    description: closed for renovation until April 2027 (reopens_around)
 
 name: Waterskicentrum De Kempervennen
 short_name: De Kempervennen
@@ -28,6 +30,13 @@ email: info@hetwaterskicentrum.nl
 website: https://www.hetwaterskicentrum.nl
 opening:
   source_url: "https://www.hetwaterskicentrum.nl/openingstijden/"
+  reopens_around: "2027-04"
+  exceptions:
+    - kind: closed
+      label: Renovation
+      from: "2026-09-25"
+      until: "2027-03-31"
+      note: Closed until April 2027 because of renovation.
 links:
   - kind: booking
     url: "https://booking.hetwaterskicentrum.nl/book"

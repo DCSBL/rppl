@@ -1,12 +1,14 @@
 version: 1
 id: wasserski-paderborn
 created_at: 2026-10-25
-updated_at: 2026-11-16
+updated_at: 2026-12-27
 history:
   - date: 2026-10-25
     description: initial (from the park website)
   - date: 2026-11-16
     description: trace cables on the map, remove length_m (length is computed from the traced points)
+  - date: 2026-12-27
+    description: winter break and reopens_around 2027-03
 
 name: Wasserski Paderborn
 short_name: Wasserski Paderborn
@@ -72,6 +74,13 @@ opening:
   note: >-
     Das Wasserski-Saisonende 2026 ist am Sonntag, 25. Oktober, von 14 bis 17 Uhr. Der Aqua
     Park öffnet ab Mai 2027 wieder, der Badesee ab April 2027.
+  reopens_around: "2027-03"
+  exceptions:
+    - kind: closed
+      label: Winter break
+      from: "2026-10-26"
+      until: "2027-03-27"
+      note: Season 2027 starts on 28 March.
 
 prices:
   - name: "2 hours"

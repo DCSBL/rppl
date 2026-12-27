@@ -1,7 +1,7 @@
 version: 1
 id: thebricks-duisburg
 created_at: 2026-10-25
-updated_at: 2026-11-16
+updated_at: 2026-12-27
 history:
   - date: 2026-10-25
     description: initial (from the park website)
@@ -9,6 +9,8 @@ history:
     description: Add cable routes traced by hand
   - date: 2026-11-16
     description: trace cables on the map
+  - date: 2026-12-27
+    description: reopens_around 2027-03 (the site says see you in March 2027)
 
 name: The Bricks Duisburg
 short_name: The Bricks
@@ -71,6 +73,12 @@ opening:
   note: >-
     Die Saison 2026 ist wegen Niedrigwasser beendet. Die nächste Saison startet 2027. Es
     gibt nur 2-Stunden-Sessions und keine Tageskarte.
+  reopens_around: "2027-03"
+  exceptions:
+    - kind: closed
+      label: Season over
+      until: "2027-02-28"
+      note: Back in March 2027.
 
 prices:
   - name: "2 hour session"

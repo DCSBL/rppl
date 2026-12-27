@@ -1,7 +1,7 @@
 version: 1
 id: beavercreek-roermond
 created_at: 2026-10-05
-updated_at: 2026-10-15
+updated_at: 2026-12-27
 history:
   - date: 2026-10-05
     description: initial
@@ -13,6 +13,8 @@ history:
     description: add short_name
   - date: 2026-10-15
     description: add water_temperature (Roermond stuw boven, still reporting)
+  - date: 2026-12-27
+    description: reopens in April 2027 (supplied by the owner from the park site)
 
 name: Beaver Creek Wake Park Roermond
 short_name: Beaver Creek Wake Park
@@ -65,6 +67,12 @@ opening:
     Hours depend on season and weather. Tickets can also be bought on site, but can sell out
     on busy days. Registration with an account is required before the first ride. Children
     must be 8 or older and able to swim.
+  reopens_around: "2027-04"
+  exceptions:
+    - kind: closed
+      label: Winter break
+      until: "2027-03-31"
+      note: Open again in April 2027.
 
 prices:
   - name: Ticket

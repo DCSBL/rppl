@@ -248,7 +248,7 @@ extension ParkWidgetState {
         switch self {
         case .openUntil: .green
         case .opensToday, .opensTomorrow, .opensInDays: .yellow
-        case .reopensOn, .closed: .red
+        case .reopensOn, .reopensAround, .closed: .red
         case .unknown: .gray
         }
     }
@@ -269,6 +269,9 @@ extension ParkWidgetState {
         case .reopensOn(let day):
             let date = day.displayText
             return String(localized: "Reopens on \(date)")
+        case .reopensAround(let day):
+            let month = day.monthText
+            return String(localized: "Reopens around \(month)")
         case .closed: return String(localized: "Closed")
         case .unknown: return String(localized: "Opening hours unknown")
         }

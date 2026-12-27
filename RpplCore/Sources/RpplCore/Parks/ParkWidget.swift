@@ -12,6 +12,8 @@ public enum ParkWidgetState: Equatable, Sendable {
     case opensInDays(Int)
     /// Closed, next opening further out than `maxCountedDays` days (a winter break, say).
     case reopensOn(ParkCalendarDay)
+    /// Closed, and the park only said it reopens around a month (`reopens_around`).
+    case reopensAround(ParkCalendarDay)
     /// Closed with no known next opening.
     case closed
     /// No opening times filled in.
@@ -31,6 +33,7 @@ public enum ParkWidgetState: Equatable, Sendable {
             return detail.windowHasStarted == true ? .openUntil(window) : .opensToday(window)
         case .opensTomorrow, .closed:
             guard let next = ParkSchedule.nextOpening(for: opening, after: date, timeZone: timeZone) else { return .closed }
+            if next.isApproximate { return .reopensAround(next.day) }
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = timeZone
             let days = calendar.dateComponents(

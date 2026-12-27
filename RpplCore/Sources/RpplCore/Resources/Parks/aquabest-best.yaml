@@ -1,7 +1,7 @@
 version: 1
 id: aquabest-best
 created_at: 2026-09-27
-updated_at: 2026-10-05
+updated_at: 2026-12-27
 history:
   - date: 2026-09-27
     description: initial, from cableparkaquabest.nl
@@ -19,6 +19,8 @@ history:
     description: trace cable and training cable on the map, add direction
   - date: 2026-11-16
     description: remove length_m (length is computed from the traced points)
+  - date: 2026-12-27
+    description: 2027 opening hours from the park's hours table (supplied by the owner)
 
 name: Cablepark Aquabest
 address: Ekkersweijer 2, 5681 RZ Best
@@ -82,66 +84,219 @@ opening:
     Reserve online to secure a spot; standard blocks are 2 hours, with a 4-hour or day-pass
     upgrade payable on-site. The cable only runs with at least 1 paying customer or 3 season-pass
     holders present, closes early if that drops within 1.5h of closing, and always closes by
-    sunset. Hours may change for weather (see Facebook/Instagram).
+    sunset. Hours may change for weather (see Facebook/Instagram). In 2027 the park is open
+    March to October. Sundays in March and Tuesday to Friday in April depend on the weather, so
+    no hours are listed for them. In October group rental is possible by appointment on
+    Saturdays, minimum 2 hours.
   rules:
-    - label: Regular season
-      months:
-        - 3
-        - 4
-        - 5
-        - 6
-        - 7
-        - 8
-        - 9
+    - from: "2027-04-01"
+      until: "2027-04-30"
+      days:
+        - weekend
+      open: "13:00"
+      close: "19:00"
+    - from: "2027-05-01"
+      until: "2027-05-31"
       days:
         - tue
+      open: "16:00"
+      close: "21:00"
+    - from: "2027-05-01"
+      until: "2027-05-31"
+      days:
+        - wed
+      open: "16:00"
+      close: "20:00"
+    - from: "2027-05-01"
+      until: "2027-05-31"
+      days:
         - thu
       open: "16:00"
       close: "21:00"
-    - label: Regular season
-      months:
-        - 3
-        - 4
-        - 5
-        - 6
-        - 7
-        - 8
-        - 9
+    - from: "2027-05-01"
+      until: "2027-05-31"
       days:
-        - wed
         - fri
       open: "16:00"
       close: "20:00"
-    - label: Regular season
-      months:
-        - 3
-        - 4
-        - 5
-        - 6
-        - 7
-        - 8
-        - 9
+    - from: "2027-05-01"
+      until: "2027-05-31"
       days:
         - sat
       open: "13:00"
       close: "19:00"
-    - label: Regular season
-      months:
-        - 3
-        - 4
-        - 5
-        - 6
-        - 7
-        - 8
-        - 9
+    - from: "2027-05-01"
+      until: "2027-05-31"
       days:
         - sun
       open: "11:00"
       close: "19:00"
-    - months:
-        - 10
+    - from: "2027-06-01"
+      until: "2027-06-18"
+      days:
+        - tue
+      open: "16:00"
+      close: "21:00"
+    - from: "2027-06-01"
+      until: "2027-06-18"
+      days:
+        - wed
+      open: "16:00"
+      close: "20:00"
+    - from: "2027-06-01"
+      until: "2027-06-18"
+      days:
+        - thu
+      open: "16:00"
+      close: "21:00"
+    - from: "2027-06-01"
+      until: "2027-06-18"
+      days:
+        - fri
+      open: "16:00"
+      close: "20:00"
+    - from: "2027-06-01"
+      until: "2027-06-18"
       days:
         - weekend
+      open: "11:00"
+      close: "19:00"
+    - from: "2027-06-19"
+      until: "2027-07-23"
+      days:
+        - tue
+      open: "14:00"
+      close: "21:00"
+    - from: "2027-06-19"
+      until: "2027-07-23"
+      days:
+        - wed
+      open: "14:00"
+      close: "20:00"
+    - from: "2027-06-19"
+      until: "2027-07-23"
+      days:
+        - thu
+      open: "14:00"
+      close: "21:00"
+    - from: "2027-06-19"
+      until: "2027-07-23"
+      days:
+        - fri
+      open: "14:00"
+      close: "20:00"
+    - from: "2027-06-19"
+      until: "2027-07-23"
+      days:
+        - weekend
+      open: "11:00"
+      close: "19:00"
+    - from: "2027-07-24"
+      until: "2027-09-05"
+      days:
+        - tue
+      open: "12:00"
+      close: "21:00"
+    - from: "2027-07-24"
+      until: "2027-09-05"
+      days:
+        - wed
+      open: "12:00"
+      close: "20:00"
+    - from: "2027-07-24"
+      until: "2027-09-05"
+      days:
+        - thu
+      open: "12:00"
+      close: "21:00"
+    - from: "2027-07-24"
+      until: "2027-09-05"
+      days:
+        - fri
+      open: "16:00"
+      close: "20:00"
+    - from: "2027-07-24"
+      until: "2027-09-05"
+      days:
+        - weekend
+      open: "11:00"
+      close: "19:00"
+    - from: "2027-09-06"
+      until: "2027-09-12"
+      days:
+        - tue
+      open: "16:00"
+      close: "20:00"
+    - from: "2027-09-06"
+      until: "2027-09-12"
+      days:
+        - wed
+      open: "16:00"
+      close: "20:00"
+    - from: "2027-09-06"
+      until: "2027-09-12"
+      days:
+        - thu
+      open: "16:00"
+      close: "20:00"
+    - from: "2027-09-06"
+      until: "2027-09-12"
+      days:
+        - fri
+      open: "16:00"
+      close: "20:00"
+    - from: "2027-09-06"
+      until: "2027-09-12"
+      days:
+        - sat
+      open: "13:00"
+      close: "19:00"
+    - from: "2027-09-06"
+      until: "2027-09-12"
+      days:
+        - sun
+      open: "11:00"
+      close: "19:00"
+    - from: "2027-09-13"
+      until: "2027-09-30"
+      days:
+        - tue
+      open: "17:00"
+      close: "19:00"
+    - from: "2027-09-13"
+      until: "2027-09-30"
+      days:
+        - wed
+      open: "17:00"
+      close: "19:00"
+    - from: "2027-09-13"
+      until: "2027-09-30"
+      days:
+        - thu
+      open: "17:00"
+      close: "19:00"
+    - from: "2027-09-13"
+      until: "2027-09-30"
+      days:
+        - fri
+      open: "17:00"
+      close: "19:00"
+    - from: "2027-09-13"
+      until: "2027-09-30"
+      days:
+        - sat
+      open: "13:00"
+      close: "19:00"
+    - from: "2027-09-13"
+      until: "2027-09-30"
+      days:
+        - sun
+      open: "11:00"
+      close: "19:00"
+    - from: "2027-10-01"
+      until: "2027-10-31"
+      days:
+        - sun
       open: "11:00"
       close: "13:00"
 
