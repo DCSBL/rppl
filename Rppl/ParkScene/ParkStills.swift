@@ -83,6 +83,12 @@ final class ParkStills {
         return folder
     }()
 
+    private nonisolated struct Stored: Sendable {
+        let name: String
+        let fingerprint: String
+        let image: CGImage
+    }
+
     private nonisolated static func files(_ prefix: String) -> [URL] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         return names.filter { $0.hasPrefix(prefix) }.map { folder.appending(path: $0) }
@@ -92,14 +98,14 @@ final class ParkStills {
         String(ParkDataHash.sha256Hex(Data(String(describing: request).utf8)).prefix(16))
     }
 
-    @concurrent private nonisolated static func read(_ prefix: String) async -> [(name: String, fingerprint: String, image: CGImage)] {
+    @concurrent private nonisolated static func read(_ prefix: String) async -> [Stored] {
         files(prefix).compactMap { file in
             let parts = file.deletingPathExtension().lastPathComponent.split(separator: "_")
             guard parts.count > 1, let fingerprint = parts.last,
                   let source = CGImageSourceCreateWithURL(file as CFURL, nil),
                   let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
             else { return nil }
-            return (parts.dropLast().joined(separator: "_"), String(fingerprint), image)
+            return Stored(name: parts.dropLast().joined(separator: "_"), fingerprint: String(fingerprint), image: image)
         }
     }
 
