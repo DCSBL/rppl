@@ -14,8 +14,8 @@ final class ParkPhotos {
     private nonisolated static let photoPixels = 2_048
     private nonisolated static let groundPixels = 1_024
     private nonisolated static let widePixels = 1_024
-    /// Parks kept on the GPU, about 34 MB each. Two panes show up to three at a time.
-    private static let keepOnGPU = 3
+    /// Parks kept on the GPU for the next time, about 34 MB each. A park on screen stays whatever this says.
+    private static let keepOnGPU = 2
 
     /// The four pictures of every place, by the middle of its photo: the app's own, and on top of them what came with a
     /// park data update.
@@ -81,7 +81,10 @@ final class ParkPhotos {
     /// By the middle of the photo, or by the line the land is drawn around.
     private var grounds: [(key: [SIMD2<Double>], task: Task<ParkGround?, Never>)] = []
 
-    private init() {}
+    private init() {
+        // About the rows of two screens: at 3 MB a photo, all parks together would take over 250 MB.
+        thumbnails.totalCostLimit = 48 * 1_024 * 1_024
+    }
 
     private let thumbnails = NSCache<NSString, CGImage>()
 
@@ -93,18 +96,26 @@ final class ParkPhotos {
         let scene = ParkScene(place: park.location, cables: park.cables ?? [], photos: Self.centers)
         guard scene.hasPhoto, let file = Self.pictures[scene.center]?.files["aerial"] else { return nil }
         let key = file.lastPathComponent as NSString
+        if !hasWarmedThumbnails {
+            hasWarmedThumbnails = true
+            let all = Self.pictures.values.compactMap { $0.files["aerial"] }
+            Task(priority: .utility) { await Self.storeThumbnails(of: all) }
+        }
         let image: CGImage
         if let known = thumbnails.object(forKey: key) {
             image = known
         } else {
             guard let made = try? await StoreIO.runOffMain({ Self.thumbnailImage(file) }) else { return nil }
-            thumbnails.setObject(made, forKey: key)
+            thumbnails.setObject(made, forKey: key, cost: made.bytesPerRow * made.height)
             image = made
         }
         let lines = Self.lines(of: park, around: scene.center)
         // Without a traced cable the pin of the park is all there is to show.
         let pin = lines.isEmpty ? Self.metres(park.location, from: scene.center) : nil
-        return ParkThumbnail(image: image, lines: lines, pin: pin)
+        let starts = (park.cables ?? []).flatMap(\.starts).map {
+            ParkThumbnail.Start(point: Self.metres($0.point.coordinate, from: scene.center), bearing: $0.bearingDegrees)
+        }
+        return ParkThumbnail(image: image, lines: lines, starts: starts, pin: pin)
     }
 
     /// Every traced cable of the park, in metres east and north of the middle of the photo.
@@ -120,15 +131,51 @@ final class ParkPhotos {
         return CGPoint(x: (place.lon - center.lon) * scale * perDegree, y: (place.lat - center.lat) * perDegree)
     }
 
+    private var hasWarmedThumbnails = false
+
+    /// The small photos, made once and kept on disk: unpacking the big one for every row is what made the list slow.
+    private nonisolated static let thumbnailFolder: URL = {
+        let folder = URL.cachesDirectory.appending(path: "ParkThumbnails")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }()
+
+    /// Where the small copy of a photo is kept. A photo that a park data update replaced keeps its name, not its date.
+    private nonisolated static func thumbnailFile(of file: URL) -> URL {
+        let changed = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+        let name = "\(file.deletingPathExtension().lastPathComponent)-\(thumbnailPixels)-\(Int(changed.timeIntervalSince1970)).heic"
+        return thumbnailFolder.appending(path: name)
+    }
+
+    /// Makes the small photos that are not there yet, one after the other, and clears out those of photos that are gone.
+    @concurrent private nonisolated static func storeThumbnails(of files: [URL]) async {
+        let wanted = Set(files.map { thumbnailFile(of: $0).lastPathComponent })
+        for old in (try? FileManager.default.contentsOfDirectory(atPath: thumbnailFolder.path)) ?? [] where !wanted.contains(old) {
+            try? FileManager.default.removeItem(at: thumbnailFolder.appending(path: old))
+        }
+        for file in files where !Task.isCancelled && !FileManager.default.fileExists(atPath: thumbnailFile(of: file).path) {
+            _ = thumbnailImage(file)
+            await Task.yield()
+        }
+    }
+
+    private nonisolated static let thumbnailPixels = 900
+
     /// The whole photo, small: rows turn and zoom it so the cable fits.
     private nonisolated static func thumbnailImage(_ file: URL) -> CGImage? {
+        let stored = thumbnailFile(of: file)
+        if let source = CGImageSourceCreateWithURL(stored as CFURL, nil),
+           let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) {
+            return image
+        }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 900,
+            kCGImageSourceThumbnailMaxPixelSize: thumbnailPixels,
         ]
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
               let full = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        try? ParkStills.heic(full)?.write(to: stored, options: .atomic)
         return full
     }
 
@@ -210,8 +257,16 @@ struct ParkThumbnail {
         let isLoop: Bool
     }
 
+    /// Where a cable starts and which way it travels, as the park map marks it.
+    struct Start {
+        let point: CGPoint
+        /// Degrees clockwise from north, when the next traced point is known.
+        let bearing: Double?
+    }
+
     let image: CGImage
     let lines: [Line]
+    let starts: [Start]
     /// The park's pin in metres from the middle of the photo, when no cable is traced.
     let pin: CGPoint?
 }

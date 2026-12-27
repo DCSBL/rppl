@@ -44,6 +44,9 @@ public struct SkyScene: Hashable, Sendable {
         self.seed = seed
     }
 
+    /// After dusk a moon lights the park.
+    var hasMoon: Bool { sunAltitude < -4 }
+
     /// The sky halfway a session.
     public init(startedAt: Date, endedAt: Date, latitude: Double, longitude: Double, weather: SessionWeather) {
         let middle = startedAt.addingTimeInterval(endedAt.timeIntervalSince(startedAt) / 2)

@@ -1,6 +1,7 @@
 import MapKit
 import RpplCore
 import SwiftUI
+import UIKit
 
 struct ParkDetailView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -38,7 +39,6 @@ struct ParkDetailView: View {
     @State private var confirmRemove = false
     @State private var showReopeningEvent = false
     @State private var showShareWithRppl = false
-    @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
     /// Fixed when the screen opens, so the sky and the camera angle do not change while it is open.
     @State private var openedAt = AppClock.now
     @State private var headerHeight: CGFloat = 0
@@ -72,7 +72,7 @@ struct ParkDetailView: View {
         let daySchedule = park.schedule()
         detailContainer(daySchedule)
             .background(RpplBackdrop())
-            .navigationTitle(parkSceneEnabled ? "" : park.compactName)
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // One group with titled buttons: the bar can lay them out, or move them into its overflow,
@@ -177,31 +177,23 @@ struct ParkDetailView: View {
         )
     }
 
-    @ViewBuilder
     private func detailContainer(_ day: ParkDaySchedule) -> some View {
-        if parkSceneEnabled {
-            ParkSceneScaffold(
-                sessionId: "park-\(park.id)", sky: sky,
-                park: ParkScene(place: park.location, cables: park.cables ?? [], photos: ParkPhotos.centers),
-                headerHeight: headerHeight, parkHeight: parkHeight, title: isTitleScrolledAway ? park.compactName : nil, flies: true
-            ) {
-                detailScroll(day, isOnPark: true)
-                    .environment(\.isOnParkScene, true)
-            }
-        } else {
-            detailScroll(day, isOnPark: false)
+        ParkSceneScaffold(
+            sessionId: "park-\(park.id)", sky: sky,
+            park: ParkScene(place: park.location, cables: park.cables ?? [], photos: ParkPhotos.centers),
+            headerHeight: headerHeight, parkHeight: parkHeight, title: isTitleScrolledAway ? park.compactName : nil, flies: true
+        ) {
+            detailScroll(day)
+                .environment(\.isOnParkScene, true)
         }
     }
 
-    private func detailScroll(_ day: ParkDaySchedule, isOnPark: Bool) -> some View {
+    private func detailScroll(_ day: ParkDaySchedule) -> some View {
         ScrollView {
             VStack(spacing: 12) {
-                if isOnPark {
-                    parkHeader(day)
-                    actionRow
-                }
+                parkHeader(day)
+                actionRow
                 updateCard
-                if !isOnPark { mapCard }
                 if let plannedDay {
                     plannedDayCard(plannedDay)
                 }
@@ -212,19 +204,14 @@ struct ParkDetailView: View {
                 ForEach(Array((park.cables ?? []).enumerated()), id: \.offset) { _, cable in
                     cableCard(cable)
                 }
-                if isOnPark {
-                    // Cable and prices first, then where it is, then who to call.
-                    pricesCard
-                    mapCard
-                    contactCard
-                } else {
-                    contactCard
-                    pricesCard
-                }
+                // Cable and prices first, then where it is, then who to call.
+                pricesCard
+                mapCard
+                contactCard
                 aboutCard
                 linksCard
                 footer
-                if isOnPark, let credit = ParkPhotos.credit(for: park) {
+                if let credit = ParkPhotos.credit(for: park) {
                     Link(destination: credit.license) {
                         Text("Aerial photo, edited: \(credit.owner)").multilineTextAlignment(.leading)
                     }
@@ -287,8 +274,37 @@ struct ParkDetailView: View {
         return day.isOpen ? .green : .red
     }
 
-    /// Navigate, book and the full-screen map, right under the name; the map tile further down keeps the address.
+    /// Navigate, book and the full-screen map, right under the name, with the address under them.
     private var actionRow: some View {
+        VStack(spacing: 8) {
+            actionButtons
+            if let address = park.address {
+                addressButton(address)
+                    .font(.subheadline)
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.5), radius: 2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(.top, 4)
+    }
+
+    /// The address starts directions, like the Navigate button; a long press copies the plain text, not a maps link.
+    private func addressButton(_ address: String) -> some View {
+        Button {
+            ParkNavigation.openDirections(to: park)
+        } label: {
+            Label {
+                Text(address).multilineTextAlignment(.leading)
+            } icon: {
+                Image(systemName: "mappin.and.ellipse")
+            }
+        }
+        .buttonStyle(.plain)
+        .copyable(address)
+    }
+
+    private var actionButtons: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) {
                 navigateButton
@@ -302,8 +318,12 @@ struct ParkDetailView: View {
                     mapButton
                 }
             }
+            VStack(spacing: 8) {
+                navigateButton
+                bookButton
+                mapButton
+            }
         }
-        .padding(.top, 4)
     }
 
     private var navigateButton: some View {
@@ -322,8 +342,8 @@ struct ParkDetailView: View {
         if let bookingURL {
             Link(destination: bookingURL) {
                 Label("Book online", systemImage: "ticket")
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
@@ -337,7 +357,7 @@ struct ParkDetailView: View {
         } label: {
             Label("Map", systemImage: "map")
                 .lineLimit(1)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity)
         }
         .buttonStyle(.bordered)
         .controlSize(.large)
@@ -456,9 +476,8 @@ struct ParkDetailView: View {
                 .buttonStyle(.plain)
             }
             .frame(height: 220)
-            // On the park scene the map runs to the edges of its tile, not inside a second border.
-            .logbookNestedClip(isFlush: parkSceneEnabled)
-            .padding([.top, .horizontal], parkSceneEnabled ? -RpplDesign.tilePadding : 0)
+            // The map runs to the edges of its tile, not inside a second border.
+            .padding([.top, .horizontal], -RpplDesign.tilePadding)
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(Text("Map"))
@@ -470,19 +489,13 @@ struct ParkDetailView: View {
                     .foregroundStyle(Color.rpplMuted)
             }
 
-            // On the park scene these stand under the name.
-            if !parkSceneEnabled {
-                navigateButton
-                bookButton
-            }
-
             if park.wakesys == true {
                 ParkChip(text: "Wakesys", systemImage: "ticket")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .logbookCardChrome()
-        .clipShape(.rect(cornerRadius: parkSceneEnabled ? RpplDesign.tileCornerRadius : 0, style: .continuous))
+        .clipShape(.rect(cornerRadius: RpplDesign.tileCornerRadius, style: .continuous))
     }
 
     /// The filter date when it is a day other than today.
@@ -591,7 +604,7 @@ struct ParkDetailView: View {
                 Text("Closed today")
                     .font(.title3.bold())
                     .foregroundStyle(.red)
-                if let next = park.nextOpening() {
+                if let next = ParkStatusBadge.nextOpening(for: park) {
                     reopeningText(next)
                 }
             }
@@ -927,17 +940,29 @@ struct ParkDetailView: View {
         let phoneURL = park.phone.flatMap { URL(string: "tel:" + $0.filter { $0.isNumber || $0 == "+" }) }
         let mailURL = park.email.flatMap { URL(string: "mailto:\($0)") }
         let webURL = park.website.flatMap { URL(string: $0) }
-        if phoneURL != nil || mailURL != nil || webURL != nil {
+        if park.address != nil || phoneURL != nil || mailURL != nil || webURL != nil {
             VStack(alignment: .leading, spacing: 12) {
                 sectionTitle("Contact")
+                if let address = park.address {
+                    // Looks and works like the links below: a tap starts directions, a long press copies the address.
+                    Button {
+                        ParkNavigation.openDirections(to: park)
+                    } label: {
+                        contactRow(address, short: "Navigate", systemImage: "mappin.and.ellipse")
+                    }
+                    .copyable(address)
+                }
                 if let phone = park.phone, let phoneURL {
                     Link(destination: phoneURL) { contactRow(phone, short: "Call", systemImage: "phone") }
+                        .copyable(phone)
                 }
                 if let email = park.email, let mailURL {
                     Link(destination: mailURL) { contactRow(email, short: "Mail", systemImage: "envelope") }
+                        .copyable(email)
                 }
                 if let website = park.website, let webURL {
                     Link(destination: webURL) { contactRow(website, short: "Website", systemImage: "safari") }
+                        .copyable(website)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1099,13 +1124,19 @@ struct ParkDetailView: View {
     }
 
     private func lineTitle(_ line: ParkScheduleLine) -> String {
-        var parts = [ParkFormatting.days(line.days) ?? String(localized: "Daily")]
+        func date(_ iso: String) -> String { ParkFormatting.exceptionDate(iso, in: park) }
+        var parts: [String] = []
+        if let days = ParkFormatting.days(line.days) { parts.append(days) }
         if let label = line.label, !ParkFormatting.isMonthLabel(label) { parts.append(label) }
-        if let from = line.from { parts.append(String(localized: "from \(from)")) }
-        if let until = line.until { parts.append(String(localized: "until \(until)")) }
-        if let dates = line.dates { parts.append(dates.joined(separator: ", ")) }
         if line.holidays != nil { parts.append(String(localized: "Public holidays")) }
         if line.schoolHolidays != nil { parts.append(String(localized: "School holidays")) }
+        if let from = line.from { parts.append(String(localized: "from \(date(from))")) }
+        if let until = line.until { parts.append(String(localized: "until \(date(until))")) }
+        if let dates = line.dates { parts.append(dates.map(date).joined(separator: ", ")) }
+        // Dates and holidays already say which days it is about.
+        if line.days == nil, line.dates == nil, line.holidays == nil, line.schoolHolidays == nil {
+            parts.insert(String(localized: "Daily"), at: 0)
+        }
         return parts.joined(separator: " · ")
     }
 }
@@ -1281,6 +1312,13 @@ private struct ParkMap: View {
 }
 
 private extension View {
+    /// A long press offers to copy the plain value (a number, an address, a web address), never a link made from it.
+    func copyable(_ value: String) -> some View {
+        contextMenu {
+            Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = value }
+        }
+    }
+
     /// Accent tint layered over the normal nested fill, so highlights stay lighter than the card in dark mode.
     func parkHighlightBackground(_ highlighted: Bool, opacity: Double) -> some View {
         logbookNestedBackground(highlighted ? Color.rpplAccent.opacity(opacity) : Color.clear)

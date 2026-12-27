@@ -117,14 +117,29 @@ final class ParkDisplay: UIView {
         self.motion = motion
         self.scale = scale
         self.reduceMotion = reduceMotion
-        (layer as? CAMetalLayer)?.drawableSize = CGSize(width: stage.request.size.x * scale, height: stage.request.size.y * scale)
+        if window != nil { (layer as? CAMetalLayer)?.drawableSize = pixels }
+    }
+
+    /// The size of the picture on screen, in pixels.
+    private var pixels: CGSize {
+        guard let size = stage?.request.size else { return .zero }
+        return CGSize(width: size.x * scale, height: size.y * scale)
     }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
         link?.invalidate()
         link = nil
-        guard window != nil else { return }
+        guard window != nil else {
+            // Behind another screen or tab nothing is drawn: its pictures, some 50 MB on the GPU, go until it is back.
+            // The last frame stays on the layer.
+            sharp = nil
+            soft = nil
+            drawn = nil
+            (layer as? CAMetalLayer)?.drawableSize = CGSize(width: 1, height: 1)
+            return
+        }
+        (layer as? CAMetalLayer)?.drawableSize = pixels
         let link = CADisplayLink(target: self, selector: #selector(tick))
         rate = 60
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)

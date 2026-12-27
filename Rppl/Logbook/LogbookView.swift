@@ -9,7 +9,6 @@ struct LogbookView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.requestReview) private var requestReview
     @State private var connectivity = PhoneConnectivityService.shared
-    @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
     @State private var iCloud = PhoneICloudDriveController.shared
     /// Owned by `ContentView`, which the Statistics tab reads too; this view reloads it.
     let catalog: SessionCatalog
@@ -34,6 +33,8 @@ struct LogbookView: View {
     @State private var detailStackToken = 0
     /// The session `select(_:)` is about to push on a rebuilt detail stack.
     @State private var switchingToSession: String?
+    /// When the width class last changed (fold or unfold); the list reports a deselection around then.
+    @State private var sizeClassChangedAt = Date.distantPast
     /// Collapsed (narrow), the list is the root; opening a session shows the detail on top.
     @State private var compactColumn = NavigationSplitViewColumn.sidebar
     @Environment(\.showAppSettings) private var showAppSettings
@@ -124,8 +125,26 @@ struct LogbookView: View {
         .onChange(of: iCloud.acceptedSessionIDs) { _, _ in
             reloadCatalog()
         }
-        // A reload also looks up the clouds of older sessions (`SessionBackfill`).
-        .onChange(of: parkSceneEnabled) { _, _ in reloadCatalog() }
+        // Fold and unfold keep the open session: beside the list it has to be pushed on a fresh stack, and
+        // collapsed the detail column has to be on top.
+        .onChange(of: horizontalSizeClass) { old, new in
+            guard old != nil, old != new else { return }
+            sizeClassChangedAt = Date()
+            WakeLog.debug(.ui, "width class \(String(describing: old)) to \(String(describing: new)), selected \(selectedSessionId ?? "nil")")
+            guard let id = selectedSessionId else { return }
+            if new == .compact {
+                compactColumn = .detail
+            } else {
+                switchingToSession = id
+                detailStackToken += 1
+                selectedSessionId = nil
+                DispatchQueue.main.async {
+                    guard switchingToSession == id else { return }
+                    switchingToSession = nil
+                    selectedSessionId = id
+                }
+            }
+        }
         // Back from a session (narrow) or deselected: flash its row, maybe ask for a review.
         .onChange(of: selectedSessionId) { old, new in
             guard let old, new == nil, switchingToSession == nil else { return }
@@ -330,7 +349,11 @@ struct LogbookView: View {
 
     /// The list's selection, through `select(_:)`.
     private var sessionSelection: Binding<String?> {
-        Binding(get: { switchingToSession ?? selectedSessionId }, set: { select($0) })
+        Binding(get: { switchingToSession ?? selectedSessionId }, set: { id in
+            // A deselection right after the width class changed is the list rebuilding itself.
+            if id == nil, Date().timeIntervalSince(sizeClassChangedAt) < 1 { return }
+            select(id)
+        })
     }
 
     /// Session pushed on the detail column's stack beside the list; nil while collapsed, where the session
@@ -594,9 +617,9 @@ extension SetHighlight {
 
 private struct SessionCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
     @State private var headerHeight: CGFloat = 0
     @State private var park: ParkScene?
+    @State private var needsPark = false
     let entry: SessionEntry
     let store: SessionFileStore
     var isHighlighted = false
@@ -609,7 +632,7 @@ private struct SessionCard: View {
     }
 
     var body: some View {
-        if parkSceneEnabled, entry.park != nil || ActivityCodes.isCableSport(entry.manifest.activityCode),
+        if entry.park != nil || ActivityCodes.isCableSport(entry.manifest.activityCode),
            let sky = SkyScene(manifest: entry.manifest, endedAt: entry.stats?.endedAt, place: place) {
             parkCard(sky)
         } else {
@@ -699,7 +722,9 @@ private struct SessionCard: View {
                     park: park,
                     sky: sky,
                     headerBottom: RpplDesign.tilePadding + headerHeight,
-                    parkHeight: parkHeight
+                    parkHeight: parkHeight,
+                    stamp: { parkStamp(sky) },
+                    needsPark: { needsPark = true }
                 )
             }
         }
@@ -712,8 +737,9 @@ private struct SessionCard: View {
         }
         .modifier(SessionRowElement(isSelected: isSelected))
         .rpplAnimation(.easeOut(duration: 0.3), value: isHighlighted)
-        .task(id: entry.id) {
-            guard let place else { return }
+        // Only when the stored picture of the card will not do: the lap means reading the whole session.
+        .task(id: needsPark ? entry.id : nil) {
+            guard needsPark, let place else { return }
             var lap: AverageLap?
             if !isManual, let sets = entry.stats?.sets {
                 let store = store, sessionId = entry.id
@@ -723,6 +749,11 @@ private struct SessionCard: View {
             }
             park = ParkScene(place: place, cables: entry.park?.cables ?? [], lap: lap, photos: ParkPhotos.centers)
         }
+    }
+
+    /// All the picture of the park card is made from: the lap follows from the sets.
+    private func parkStamp(_ sky: SkyScene) -> String {
+        "\(String(describing: place)) \(String(describing: entry.park?.cables)) \(sky) \(String(describing: entry.stats?.sets)) \(isManual) \(ParkPhotos.centers.count)"
     }
 
     private var parkHeader: some View {

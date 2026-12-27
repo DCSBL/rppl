@@ -11,12 +11,11 @@ final class RpplUITests: XCTestCase {
     }
 
     /// `sessions`: generated logbook size (`-rpplUITestSessions`); nil = the default seeded logbook.
-    private func launch(sessions: Int? = nil, textSize: String? = nil, parkScene: Bool = false) {
+    private func launch(sessions: Int? = nil, textSize: String? = nil) {
         app = XCUIApplication()
         app.launchArguments = ["-rpplUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_NL"]
         if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
         if let sessions { app.launchArguments += ["-rpplUITestSessions", String(sessions)] }
-        if parkScene { app.launchArguments += ["-rppl.debugParkScene", "YES"] }
         app.launch()
     }
 
@@ -54,33 +53,23 @@ final class RpplUITests: XCTestCase {
     @MainActor
     func testOpenSessionDetailAndBack() {
         let zwolle = card("Lakeside Zwolle, Wakeboard")
-        XCTAssertTrue(app.scrollToElement(zwolle))
-        zwolle.tap()
+        XCTAssertTrue(app.openCard(zwolle, named: "Lakeside Zwolle"))
         XCTAssertTrue(app.navigationBars.buttons.firstMatch.waitForExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Zwolle'")).firstMatch.exists)
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(zwolle.waitForExistence(timeout: 15))
     }
 
-    /// The immersive map header: the title block starts below the navigation bar and clear of its buttons,
-    /// and stays inside the window. Also runs at the largest text size (`ui-tests-text`).
-    @MainActor
-    func testSessionDetailTitleClearOfBarButtons() {
-        assertSessionDetailTitleClearOfBarButtons()
-    }
-
-    /// The same session behind the debug toggle: the card and the detail on their park.
+    /// The card and the detail on their park. Also runs at the largest text size (`ui-tests-text`).
     @MainActor
     func testParkSceneCardOpensDetail() {
-        app.terminate()
-        launch(parkScene: true)
-        assertSessionDetailTitleClearOfBarButtons(tapsName: true)
+        assertSessionDetailTitleClearOfBarButtons()
         XCTAssertTrue(app.descendants(matching: .any)["Session map"].firstMatch.exists)
         attachScreenshot(named: "park-scene-detail", of: app)
         XCTAssertTrue(waitForPark(), "no park behind the first session")
         // The next session finds everything still in memory, which once left it on a plain colour.
         app.navigationBars.buttons.firstMatch.tap()
-        assertSessionDetailTitleClearOfBarButtons(tapsName: true)
+        assertSessionDetailTitleClearOfBarButtons()
         XCTAssertTrue(waitForPark(), "no park behind the second session")
         app.swipeUp()
         attachScreenshot(named: "park-scene-tiles", of: app)
@@ -119,22 +108,10 @@ final class RpplUITests: XCTestCase {
         return Set(colors).count
     }
 
+    /// The title block starts below the navigation bar and clear of its buttons, and stays inside the window.
     @MainActor
-    private func assertSessionDetailTitleClearOfBarButtons(tapsName: Bool = false) {
-        let project7 = card("Project 7 Cablepark, Wakeboard")
-        XCTAssertTrue(app.scrollToElement(project7))
-        if tapsName {
-            // On a park the badges, which explain themselves when tapped, end up anywhere below the name.
-            let name = project7.staticTexts["Project 7 Cablepark"].firstMatch
-            if name.frame.minY < app.navigationBars.firstMatch.frame.maxY {
-                let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 150)))
-            }
-            name.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        } else {
-            // Low on the card's right: the middle may hold a link (as in RpplSplitNavigationTests).
-            project7.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.8)).tap()
-        }
+    private func assertSessionDetailTitleClearOfBarButtons() {
+        XCTAssertTrue(app.openCard(card("Project 7 Cablepark, Wakeboard"), named: "Project 7 Cablepark"))
         let title = app.descendants(matching: .any)["session-title"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 20))
         let bar = app.navigationBars.firstMatch

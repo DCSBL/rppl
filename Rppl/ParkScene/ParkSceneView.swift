@@ -28,6 +28,10 @@ struct ParkSceneView: View {
     var insets = EdgeInsets()
     /// What moves the park of a whole screen; a card without it is a still.
     var motion: ParkMotion?
+    /// Describes all the park of a card is made from. With it the card can leave `park` nil, which takes long to work
+    /// out, until `needsPark` says its stored picture is missing or no longer right.
+    var stamp: (() -> String)?
+    var needsPark: (() -> Void)?
 
     /// The picture of a card, or of a screen until its park moves.
     @State private var still: CGImage?
@@ -62,7 +66,7 @@ struct ParkSceneView: View {
             }
             .task(id: run) {
                 guard motion == nil, !isPlain, proxy.size.width > 0, proxy.size.height > 0 else { return }
-                await loadStill(request, key: key)
+                await loadStill(request, key: key, size: proxy.size)
             }
             // Not a `.task`: SwiftUI cancels those while a screen is pushed, and does not always start them again.
             .onChange(of: run, initial: true) {
@@ -106,6 +110,8 @@ struct ParkSceneView: View {
     }
 
     private func loadStage(_ request: ParkRequest, key: ParkStills.Key) async {
+        // What this screen looked like last time, while its park loads.
+        if still == nil, let stored = await ParkStills.shared.stored(key), !Task.isCancelled { still = stored.image }
         guard let ground = await ParkPhotos.shared.ground(for: request.park) else { return }
         let camera = await request.preparedCamera()
         guard !Task.isCancelled else { return }
@@ -118,14 +124,24 @@ struct ParkSceneView: View {
         _ = await ParkStills.shared.still(request, key: key)
     }
 
-    private func loadStill(_ request: ParkRequest?, key: ParkStills.Key) async {
-        // The picture of last time first: the lap takes a moment to work out.
-        if still == nil, ParkStills.shared.known(key) == nil, let stored = await ParkStills.shared.stored(key) {
-            guard !Task.isCancelled else { return }
-            // At once: the card should look as if it was always there.
-            still = stored
+    private func loadStill(_ request: ParkRequest?, key: ParkStills.Key, size: CGSize) async {
+        // The picture of last time first, at once: the card should look as if it was always there.
+        let stored = await ParkStills.shared.stored(key)
+        guard !Task.isCancelled else { return }
+        if still == nil, let stored { still = stored.image }
+        var fingerprint: String?
+        if let stamp {
+            let text = "\(stamp()) \(size) \(headerBottom) \(parkHeight) \(insets) \(dynamicTypeSize.hidesDecoration)"
+            fingerprint = await ParkStills.fingerprint(text)
+            // Still right: nothing to work out or draw.
+            if stored?.fingerprint == fingerprint { return }
         }
-        guard let request, let image = await ParkStills.shared.still(request, key: key), !Task.isCancelled, image !== still else { return }
+        guard let request else {
+            needsPark?()
+            return
+        }
+        guard let image = await ParkStills.shared.still(request, key: key, fingerprint: fingerprint), !Task.isCancelled,
+              image !== still else { return }
         withRpplAnimation(.easeOut(duration: 0.3)) { still = image }
     }
 }
