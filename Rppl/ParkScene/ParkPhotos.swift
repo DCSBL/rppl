@@ -96,6 +96,11 @@ final class ParkPhotos {
         let scene = ParkScene(place: park.location, cables: park.cables ?? [], photos: Self.centers)
         guard scene.hasPhoto, let file = Self.pictures[scene.center]?.files["aerial"] else { return nil }
         let key = file.lastPathComponent as NSString
+        if !hasWarmedThumbnails {
+            hasWarmedThumbnails = true
+            let all = Self.pictures.values.compactMap { $0.files["aerial"] }
+            Task(priority: .utility) { await Self.storeThumbnails(of: all) }
+        }
         let image: CGImage
         if let known = thumbnails.object(forKey: key) {
             image = known
@@ -123,15 +128,51 @@ final class ParkPhotos {
         return CGPoint(x: (place.lon - center.lon) * scale * perDegree, y: (place.lat - center.lat) * perDegree)
     }
 
+    private var hasWarmedThumbnails = false
+
+    /// The small photos, made once and kept on disk: unpacking the big one for every row is what made the list slow.
+    private nonisolated static let thumbnailFolder: URL = {
+        let folder = URL.cachesDirectory.appending(path: "ParkThumbnails")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }()
+
+    /// Where the small copy of a photo is kept. A photo that a park data update replaced keeps its name, not its date.
+    private nonisolated static func thumbnailFile(of file: URL) -> URL {
+        let changed = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+        let name = "\(file.deletingPathExtension().lastPathComponent)-\(thumbnailPixels)-\(Int(changed.timeIntervalSince1970)).heic"
+        return thumbnailFolder.appending(path: name)
+    }
+
+    /// Makes the small photos that are not there yet, one after the other, and clears out those of photos that are gone.
+    @concurrent private nonisolated static func storeThumbnails(of files: [URL]) async {
+        let wanted = Set(files.map { thumbnailFile(of: $0).lastPathComponent })
+        for old in (try? FileManager.default.contentsOfDirectory(atPath: thumbnailFolder.path)) ?? [] where !wanted.contains(old) {
+            try? FileManager.default.removeItem(at: thumbnailFolder.appending(path: old))
+        }
+        for file in files where !Task.isCancelled && !FileManager.default.fileExists(atPath: thumbnailFile(of: file).path) {
+            _ = thumbnailImage(file)
+            await Task.yield()
+        }
+    }
+
+    private nonisolated static let thumbnailPixels = 900
+
     /// The whole photo, small: rows turn and zoom it so the cable fits.
     private nonisolated static func thumbnailImage(_ file: URL) -> CGImage? {
+        let stored = thumbnailFile(of: file)
+        if let source = CGImageSourceCreateWithURL(stored as CFURL, nil),
+           let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) {
+            return image
+        }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 900,
+            kCGImageSourceThumbnailMaxPixelSize: thumbnailPixels,
         ]
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
               let full = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        try? ParkStills.heic(full)?.write(to: stored, options: .atomic)
         return full
     }
 

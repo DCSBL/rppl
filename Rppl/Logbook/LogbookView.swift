@@ -597,6 +597,7 @@ private struct SessionCard: View {
     @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
     @State private var headerHeight: CGFloat = 0
     @State private var park: ParkScene?
+    @State private var needsPark = false
     let entry: SessionEntry
     let store: SessionFileStore
     var isHighlighted = false
@@ -699,7 +700,9 @@ private struct SessionCard: View {
                     park: park,
                     sky: sky,
                     headerBottom: RpplDesign.tilePadding + headerHeight,
-                    parkHeight: parkHeight
+                    parkHeight: parkHeight,
+                    stamp: { parkStamp(sky) },
+                    needsPark: { needsPark = true }
                 )
             }
         }
@@ -712,8 +715,9 @@ private struct SessionCard: View {
         }
         .modifier(SessionRowElement(isSelected: isSelected))
         .rpplAnimation(.easeOut(duration: 0.3), value: isHighlighted)
-        .task(id: entry.id) {
-            guard let place else { return }
+        // Only when the stored picture of the card will not do: the lap means reading the whole session.
+        .task(id: needsPark ? entry.id : nil) {
+            guard needsPark, let place else { return }
             var lap: AverageLap?
             if !isManual, let sets = entry.stats?.sets {
                 let store = store, sessionId = entry.id
@@ -723,6 +727,11 @@ private struct SessionCard: View {
             }
             park = ParkScene(place: place, cables: entry.park?.cables ?? [], lap: lap, photos: ParkPhotos.centers)
         }
+    }
+
+    /// All the picture of the park card is made from: the lap follows from the sets.
+    private func parkStamp(_ sky: SkyScene) -> String {
+        "\(String(describing: place)) \(String(describing: entry.park?.cables)) \(sky) \(String(describing: entry.stats?.sets)) \(isManual) \(ParkPhotos.centers.count)"
     }
 
     private var parkHeader: some View {
