@@ -258,7 +258,16 @@ opening:
 - Several names mean any of them. Combine with `months`, `from` and `until` to limit the season.
 - A rule or slot with `holidays` **replaces** the ordinary rules on a matching day; without one the ordinary hours stay. An exception such as `closed` with `holidays` does not need dates.
 - Holidays that only some German states have (`epiphany`, `corpus_christi`, `assumption`, `reformation_day`, `all_saints`, `repentance_day`) apply only when `opening.holiday_region` names the state (`BY`, `NW`, …).
-- Only add holiday rules when the park's own site says so. Without one, the holiday follows the ordinary hours. School holidays are not supported yet.
+- Only add holiday rules when the park's own site says so. Without one, the holiday follows the ordinary hours. See School holidays below for school holidays.
+
+### School holidays
+
+`school_holidays:` works like `holidays:` for school holidays: `any`, `autumn`, `christmas`, `spring` (voorjaars-/krokusvakantie), `easter`, `may`, `summer`. The dates live in `ParkSchoolHolidays` (official calendars, source in the file) and the region comes from `opening.holiday_region`.
+
+- NL: region `north`, `middle` or `south` (ministry's advised dates). Without a region only the holidays that are the same everywhere count (`christmas`, `may`).
+- BE: region `VLG` (Flanders). The other communities are not in the tables yet.
+- Germany, England and the school years after 2026-2027 are not in the tables yet: such a day simply has no school holiday and follows the ordinary hours. Add a school year once a year.
+- Order on a day: rules with `holidays` (public holiday) win over rules with `school_holidays`, which win over the ordinary rules.
 
 ### Reopening around a month
 
