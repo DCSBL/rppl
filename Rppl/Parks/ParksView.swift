@@ -941,6 +941,10 @@ private struct ParkCard: View {
     /// Two-pane: the park open beside the list. Tapping the card selects its list row, which opens it.
     var isSelected = false
 
+    @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
+    /// Aerial photo of the park, with "Park scene" on.
+    @State private var thumbnail: CGImage?
+
     private var statusBadge: (text: String, color: Color)? {
         ParkStatusBadge.text(for: park, filterDate: filterDate)
     }
@@ -1043,9 +1047,27 @@ private struct ParkCard: View {
         .contentShape(Rectangle())
     }
 
+    private var rowContent: some View {
+        HStack(alignment: .top, spacing: 12) {
+            if let thumbnail, !dynamicTypeSize.hidesDecoration {
+                Image(decorative: thumbnail, scale: 1)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 80, height: 80)
+                    .clipShape(.rect(cornerRadius: 16, style: .continuous))
+                    .accessibilityHidden(true)
+            }
+            cardContent
+        }
+    }
+
     var body: some View {
-        cardContent
+        rowContent
             .logbookCardChrome()
+            .task(id: park.id) {
+                guard parkSceneEnabled else { return }
+                thumbnail = await ParkPhotos.shared.thumbnail(for: park)
+            }
             .overlay {
                 RoundedRectangle(cornerRadius: LogbookLayout.cardCornerRadius, style: .continuous)
                     .stroke(Color.rpplAccent, lineWidth: 2)

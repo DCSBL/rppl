@@ -68,6 +68,32 @@ final class ParkPhotos {
         park.map { ParkScene(place: $0.location, cables: $0.cables ?? [], photos: centers).hasPhoto } ?? false
     }
 
+    private let thumbnails = NSCache<NSString, CGImage>()
+
+    /// A small square of the aerial photo around the park, for rows of a list. Nil without a photo.
+    func thumbnail(for park: Park) async -> CGImage? {
+        let scene = ParkScene(place: park.location, cables: park.cables ?? [], photos: Self.centers)
+        guard scene.hasPhoto, let file = Self.pictures[scene.center]?.files["aerial"] else { return nil }
+        let key = file.lastPathComponent as NSString
+        if let known = thumbnails.object(forKey: key) { return known }
+        guard let image = try? await StoreIO.runOffMain({ Self.thumbnailImage(file) }) else { return nil }
+        thumbnails.setObject(image, forKey: key)
+        return image
+    }
+
+    /// The middle half of the photo: the park and its shore, not the streets around it.
+    private nonisolated static func thumbnailImage(_ file: URL) -> CGImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 480,
+        ]
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+              let full = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let side = min(full.width, full.height) / 2
+        return full.cropping(to: CGRect(x: (full.width - side) / 2, y: (full.height - side) / 2, width: side, height: side))
+    }
+
     /// Nil without a GPU.
     func ground(for park: ParkScene) async -> ParkGround? {
         let pictures = Self.pictures[park.center]
