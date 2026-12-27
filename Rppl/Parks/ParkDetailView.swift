@@ -350,6 +350,10 @@ struct ParkDetailView: View {
                         .font(.title3.bold())
                         .foregroundStyle(.yellow)
                 }
+            } else if day.isExpectedOpen {
+                Text("Probably open on \(dayText)")
+                    .font(.title3.bold())
+                    .foregroundStyle(.yellow)
             } else {
                 Text("Closed on \(dayText)")
                     .font(.title3.bold())
@@ -445,7 +449,19 @@ struct ParkDetailView: View {
     }
 
     /// "Opens again on Thursday 21 October from 15:00", with the day opening the add-to-calendar sheet.
+    @ViewBuilder
     private func reopeningText(_ next: ParkNextOpening) -> some View {
+        if next.isApproximate {
+            let month = next.day.monthText
+            Text("Opens again around \(month)")
+                .font(.subheadline)
+                .foregroundStyle(Color.rpplMuted)
+        } else {
+            datedReopeningText(next)
+        }
+    }
+
+    private func datedReopeningText(_ next: ParkNextOpening) -> some View {
         let zone = park.resolvedTimeZone
         let tomorrow = String(localized: "tomorrow")
         let day = next.isTomorrow

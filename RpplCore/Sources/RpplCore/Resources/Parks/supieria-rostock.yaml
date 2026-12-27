@@ -11,6 +11,8 @@ history:
     description: remove length_m (length is computed from the traced points)
   - date: 2026-12-27
     description: winter break until May 2027, replace the 2026 hours with the announcement
+  - date: 2026-12-27
+    description: reopens_around 2027-05 for the date filter and the list
 
 name: Supieria Wasser- und Wakepark Rostock
 short_name: Supieria
@@ -58,6 +60,7 @@ opening:
   note: >-
     Winterpause. Wakeboard, Wasserski, SUP und Aquapark starten im Mai 2027 in die Saison. Den
     genauen Eröffnungstag und die Öffnungszeiten gibt der Park noch bekannt.
+  reopens_around: "2027-05"
   exceptions:
     - kind: closed
       label: Winter break

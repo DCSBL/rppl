@@ -323,6 +323,11 @@
           "items": { "type": "integer", "exclusiveMinimum": 0 }
         },
         "note": { "type": "string" },
+        "reopens_around": {
+          "description": "Month (yyyy-MM) the park says it reopens around, when no exact date or hours are published yet. Shown as 'Reopens around March 2027'; the date filter treats the park as probably open from that month until hours are filled in.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+        },
         "hours_unknown": { "type": "boolean", "description": "Deprecated and ignored: a park without rules or slots has unknown hours." }
       }
     }

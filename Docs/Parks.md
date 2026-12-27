@@ -250,6 +250,14 @@ opening:
 - The in-app editor keeps exceptions when saving but cannot edit them yet; add them in the YAML.
 - Record the source (for example the park's Instagram story and the date you saw it) in the PR description. Exceptions from a story or post are announcements, not the park's regular schedule; do not fold them into `rules`.
 
+### Reopening around a month
+
+A park that says "open again in March" without a date or hours gets `opening.reopens_around: "2027-03"` (`yyyy-MM`). Use it only for an announcement like that; exact hours and `closed` exceptions stay the way to record anything with dates.
+
+- The list chip and the detail read "Reopens around March 2027" (the widgets too), never a day. An exact opening that comes before that month still wins.
+- The Open date filter treats the park as probably open from that month on (`ParkDaySchedule.isExpectedOpen`, chip "Probably open") until a day with real hours has passed. `isOpen` stays false.
+- Once the month has begun and no hours are published, no later exact date is shown. Fill in the hours or move the month when the park says more.
+
 ### Park hours widget
 
 `RpplWidgets` is an iPhone widget extension: **small** (2x2) and **medium** (4x2). Long-press the widget, Edit Widget, pick one park. The picker shows the town and country under each park (`Park.placeSubtitle`; the country comes from the time zone, as park files have no country field) and searches name and address, so the town is searchable, the country is not. Everything is local: it reads the bundled and user park files from the App Group, no network.

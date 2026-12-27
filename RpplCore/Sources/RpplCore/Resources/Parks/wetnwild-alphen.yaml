@@ -35,6 +35,8 @@ history:
     description: move the pin onto the park, using the traced cables
   - date: 2026-12-27
     description: winter break until March 2027
+  - date: 2026-12-27
+    description: reopens_around 2027-03 for the date filter and the list
 
 name: Wet 'n Wild
 languages:
@@ -123,6 +125,7 @@ opening:
       open: "12:00"
       close: "13:00"
       note: Cable runs at 27 km/h
+  reopens_around: "2027-03"
   exceptions:
     - kind: closed
       label: Winter break

@@ -159,6 +159,10 @@ public struct ParkOpening: Codable, Equatable, Sendable {
     public var note: String?
     /// Temporary or one-off changes (extra opening hours, closures, events) on top of `rules`.
     public var exceptions: [ParkOpeningException]?
+    /// `yyyy-MM`: the park said it reopens "around" that month but has not published hours yet.
+    /// Shown as "Reopens around March 2027" instead of a day, and the date filter counts the park as
+    /// probably open from that month until real hours say otherwise.
+    public var reopensAround: String?
 
     /// Whether any `rules` or `slots` are filled in. Without them the park has not told us when it is
     /// open, which reads as unknown, never as closed.
@@ -169,6 +173,7 @@ public struct ParkOpening: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case booking, rules, slots, numbered, note, exceptions
+        case reopensAround = "reopens_around"
         case bookingMinutes = "booking_minutes"
         case sourceURL = "source_url"
     }
@@ -181,7 +186,8 @@ public struct ParkOpening: Codable, Equatable, Sendable {
         numbered: Bool? = nil,
         bookingMinutes: [Int]? = nil,
         note: String? = nil,
-        exceptions: [ParkOpeningException]? = nil
+        exceptions: [ParkOpeningException]? = nil,
+        reopensAround: String? = nil
     ) {
         self.sourceURL = sourceURL
         self.booking = booking
@@ -191,6 +197,7 @@ public struct ParkOpening: Codable, Equatable, Sendable {
         self.bookingMinutes = bookingMinutes
         self.note = note
         self.exceptions = exceptions
+        self.reopensAround = reopensAround
     }
 }
 
@@ -233,17 +240,22 @@ public struct ParkDaySchedule: Equatable, Sendable {
     public var isScheduleKnown: Bool
     /// Exceptions (closures, changed or extra hours, events) that apply to this day.
     public var notices: [ParkDayNotice]
+    /// The park has no hours for this day but announced a rough reopening (`reopens_around`) that has
+    /// begun, so it is probably open. `isOpen` stays `false`; the date filter still keeps the park.
+    public var isExpectedOpen: Bool
 
     public init(
         windows: [ParkTimeWindow],
         availableSlots: [ParkSlot],
         isScheduleKnown: Bool = true,
-        notices: [ParkDayNotice] = []
+        notices: [ParkDayNotice] = [],
+        isExpectedOpen: Bool = false
     ) {
         self.windows = windows
         self.availableSlots = availableSlots
         self.isScheduleKnown = isScheduleKnown
         self.notices = notices
+        self.isExpectedOpen = isExpectedOpen
     }
 
     /// Closed all day by a `closed` exception (unplanned closure), not just by the regular hours.
@@ -312,6 +324,9 @@ public struct ParkNextOpening: Equatable, Sendable {
     public var isTomorrow: Bool
     /// The calendar day of `start` in the park's time zone, ready to show without the zone.
     public var day: ParkCalendarDay
+    /// `true` when only a month is known (`reopens_around`): `day` is the first of that month and the
+    /// UI names the month, not the day.
+    public var isApproximate: Bool = false
 }
 
 /// A calendar day without a time zone, so "1 April 2027" reads the same wherever the rider is.
@@ -324,6 +339,14 @@ public struct ParkCalendarDay: Equatable, Sendable {
         self.year = year
         self.month = month
         self.day = day
+    }
+
+    /// "March 2027", for a reopening that only names a month.
+    public var monthText: String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+        guard let date = calendar.date(from: DateComponents(year: year, month: month, day: 1, hour: 12)) else { return "" }
+        return date.formatted(Date.FormatStyle(timeZone: calendar.timeZone).month(.wide).year())
     }
 
     /// "1 Apr 2027", in the device's date order.
@@ -376,6 +399,45 @@ public enum ParkSchedule {
     }
 
     public static func day(
+        for opening: ParkOpening?,
+        on date: Date,
+        timeZone: TimeZone
+    ) -> ParkDaySchedule {
+        var result = exactDay(for: opening, on: date, timeZone: timeZone)
+        if result.isScheduleKnown, !result.isOpen, !result.isClosedByException,
+           isExpectedOpen(for: opening, on: date, timeZone: timeZone) {
+            result.isExpectedOpen = true
+        }
+        return result
+    }
+
+    /// First day (00:00 in the park's zone) of the month in `reopens_around`, if it parses.
+    static func reopeningStart(for opening: ParkOpening?, timeZone: TimeZone) -> Date? {
+        guard let text = opening?.reopensAround else { return nil }
+        let parts = text.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 2, (1...12).contains(parts[1]) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: 1))
+    }
+
+    /// `date` is in or after the announced reopening month and no exact opening day has come since.
+    static func isExpectedOpen(for opening: ParkOpening?, on date: Date, timeZone: TimeZone) -> Bool {
+        guard let start = reopeningStart(for: opening, timeZone: timeZone), date >= start else { return false }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let target = calendar.startOfDay(for: date)
+        guard let span = calendar.dateComponents([.day], from: start, to: target).day, span <= 366 else { return false }
+        var cursor = start
+        while cursor < target {
+            if exactDay(for: opening, on: cursor, timeZone: timeZone).isOpen { return false }
+            guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { return false }
+            cursor = next
+        }
+        return true
+    }
+
+    private static func exactDay(
         for opening: ParkOpening?,
         on date: Date,
         timeZone: TimeZone
@@ -504,6 +566,37 @@ public enum ParkSchedule {
         after date: Date,
         timeZone: TimeZone,
         horizon: Int = 366
+    ) -> ParkNextOpening? {
+        let exact = exactNextOpening(for: opening, after: date, timeZone: timeZone, horizon: horizon)
+        guard let around = reopeningStart(for: opening, timeZone: timeZone) else { return exact }
+        if around > date {
+            // An announced month that comes before the first exact opening wins ("Reopens around March").
+            let exactIsLater = exact.map { $0.start > around } ?? true
+            if exactIsLater {
+                var calendar = Calendar(identifier: .gregorian)
+                calendar.timeZone = timeZone
+                let parts = calendar.dateComponents([.year, .month], from: around)
+                guard let year = parts.year, let month = parts.month else { return exact }
+                return ParkNextOpening(
+                    start: around,
+                    end: around,
+                    isTomorrow: false,
+                    day: ParkCalendarDay(year: year, month: month, day: 1),
+                    isApproximate: true
+                )
+            }
+            return exact
+        }
+        // The announced month has begun and no hours came: do not point at a far later exact opening.
+        if isExpectedOpen(for: opening, on: date, timeZone: timeZone) { return nil }
+        return exact
+    }
+
+    private static func exactNextOpening(
+        for opening: ParkOpening?,
+        after date: Date,
+        timeZone: TimeZone,
+        horizon: Int
     ) -> ParkNextOpening? {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
