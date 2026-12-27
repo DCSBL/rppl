@@ -55,8 +55,8 @@ opening:
   booking: optional
   note: >-
     Die Saison 2027 läuft vom 25. März bis 1. November. An Feiertagen ist wie sonntags geöffnet.
-    Im Frühjahr und Herbst schließt die Anlage bei Sonnenuntergang, falls der vor dem Ende der
-    Öffnungszeit liegt. Vom 21. bis 25. Juni ist sie wegen Mäh- und Wartungsarbeiten geschlossen.
+    Im Frühjahr und Herbst ist nur bis Sonnenuntergang geöffnet, wenn dieser vor Schluss liegt.
+    Vom 21. bis 25. Juni bleibt die Anlage wegen Mäh- und Wartungsarbeiten zu.
   rules:
     - from: "2027-03-25"
       until: "2027-04-01"

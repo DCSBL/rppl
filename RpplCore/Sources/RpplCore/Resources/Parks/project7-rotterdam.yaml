@@ -1,7 +1,7 @@
 version: 1
 id: project7-rotterdam
 created_at: 2026-09-24
-updated_at: 2026-10-22
+updated_at: 2026-12-27
 history:
   - date: 2026-09-24
     description: initial
@@ -27,6 +27,8 @@ history:
     description: add short_name
   - date: 2026-10-22
     description: closed for the rest of 2026, add closed days 2026-10-24, 2026-10-25 and 2026-10-31
+  - date: 2026-12-27
+    description: parking is paid (3 euro per hour, times as supplied by the owner)
 
 name: Project 7 Cablepark Rotterdam
 short_name: Project 7 Cablepark
@@ -57,7 +59,7 @@ links:
     url: "https://nossa.nl"
 
 facilities:
-  - Free parking
+  - "Paid parking: €3 per hour by app or pay machine, Mon to Sat 9:00 to 23:00, Sun 12:00 to 23:00"
   - Skis included
   - Board rental
   - Restaurant Nossa Nesselande

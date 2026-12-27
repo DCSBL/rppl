@@ -126,6 +126,7 @@ opening:
   exceptions:
     - kind: closed
       label: Winter break
+      from: "2026-11-01"
       until: "2027-02-28"
       note: Back in March 2027, opening day not announced yet.
   slots:
