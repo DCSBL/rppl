@@ -1104,13 +1104,19 @@ struct ParkDetailView: View {
     }
 
     private func lineTitle(_ line: ParkScheduleLine) -> String {
-        var parts = [ParkFormatting.days(line.days) ?? String(localized: "Daily")]
+        func date(_ iso: String) -> String { ParkFormatting.exceptionDate(iso, in: park) }
+        var parts: [String] = []
+        if let days = ParkFormatting.days(line.days) { parts.append(days) }
         if let label = line.label, !ParkFormatting.isMonthLabel(label) { parts.append(label) }
-        if let from = line.from { parts.append(String(localized: "from \(from)")) }
-        if let until = line.until { parts.append(String(localized: "until \(until)")) }
-        if let dates = line.dates { parts.append(dates.joined(separator: ", ")) }
         if line.holidays != nil { parts.append(String(localized: "Public holidays")) }
         if line.schoolHolidays != nil { parts.append(String(localized: "School holidays")) }
+        if let from = line.from { parts.append(String(localized: "from \(date(from))")) }
+        if let until = line.until { parts.append(String(localized: "until \(date(until))")) }
+        if let dates = line.dates { parts.append(dates.map(date).joined(separator: ", ")) }
+        // Dates and holidays already say which days it is about.
+        if line.days == nil, line.dates == nil, line.holidays == nil, line.schoolHolidays == nil {
+            parts.insert(String(localized: "Daily"), at: 0)
+        }
         return parts.joined(separator: " · ")
     }
 }

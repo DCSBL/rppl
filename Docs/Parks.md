@@ -272,7 +272,7 @@ opening:
 
 ### Older app versions
 
-App versions before a selector existed skip it, so a rule with only `holidays:` or `school_holidays:` applies to **every** day there (2026.12.2 and older for both). Over-the-air park data reaches those versions too. Give such a rule the dates of the coming years as well (`dates`, or `from` and `until`); newer versions need both to match.
+App versions before a selector existed skip it, so a rule with only `holidays:` or `school_holidays:` applies to **every** day there (2026.12.2 and older for both). Over-the-air park data reaches those versions too. Give such a rule the dates of the coming season as well (`dates`, or `from` and `until`); newer versions need both to match. Only that season: the park page lists every date. Renew them together with the other hours of the park, and leave a rule out when none of its holidays fall in the season.
 
 ### Reopening around a month
 
