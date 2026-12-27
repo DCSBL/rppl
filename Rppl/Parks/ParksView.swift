@@ -1178,9 +1178,19 @@ private struct ParkCard: View {
     /// Width of the aerial photo along the left edge of the card.
     private static let photoWidth: CGFloat = 92
 
-    private var photo: ParkThumbnail? { dynamicTypeSize.hidesDecoration ? nil : thumbnail }
+    /// Below this card width (an unfolded Duo's list, say) the name would be cut short, so the photo makes room.
+    private static let narrowestWithPhoto: CGFloat = 330
 
-    private var showsStartMap: Bool { hasNoPhoto && photo == nil && !dynamicTypeSize.hidesDecoration }
+    @State private var cardWidth: CGFloat = .infinity
+
+    /// Larger text or a narrow card needs the whole row for words.
+    private var showsPicture: Bool {
+        !dynamicTypeSize.isAccessibilitySize && cardWidth >= Self.narrowestWithPhoto
+    }
+
+    private var photo: ParkThumbnail? { showsPicture ? thumbnail : nil }
+
+    private var showsStartMap: Bool { hasNoPhoto && showsPicture }
 
     var body: some View {
         cardContent
@@ -1203,6 +1213,7 @@ private struct ParkCard: View {
                 }
             }
             .clipShape(.rect(cornerRadius: RpplDesign.tileCornerRadius, style: .continuous))
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cardWidth = $0 }
             .task(id: park.id) {
                 guard parkSceneEnabled else { return }
                 thumbnail = await ParkPhotos.shared.thumbnail(for: park)
