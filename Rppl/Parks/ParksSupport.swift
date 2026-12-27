@@ -702,6 +702,25 @@ enum ParkStatusBadge {
         return badge
     }
 
+    /// A park and a quarter of an hour. The next opening only changes at midnight in the park's time zone, and every
+    /// time zone is a whole number of quarters off.
+    private struct Quarter: Hashable {
+        let park: Park
+        let quarter: Int
+    }
+
+    private static var knownNext: [Quarter: ParkNextOpening?] = [:]
+
+    /// `park.nextOpening(after:)`, worked out once. It can look a year ahead, too much for every `body`.
+    static func nextOpening(for park: Park, now: Date = AppClock.now) -> ParkNextOpening? {
+        let quarter = Quarter(park: park, quarter: Int((now.timeIntervalSinceReferenceDate / 900).rounded(.down)))
+        if let next = knownNext[quarter] { return next }
+        if knownNext.count > 400 { knownNext.removeAll(keepingCapacity: true) }
+        let next = park.nextOpening(after: now)
+        knownNext.updateValue(next, forKey: quarter)
+        return next
+    }
+
     private static func worked(for park: Park, filterDate: Date?, now: Date) -> (text: String, color: Color)? {
         if let filterDate {
             let day = park.schedule(on: filterDate)
@@ -736,7 +755,7 @@ enum ParkStatusBadge {
             let today = park.schedule(on: now)
             // A labelled closure ("Closed · Wind") keeps its reason; otherwise name the day it opens again.
             if !today.notices.contains(where: { $0.kind == ParkExceptionKind.closed && !($0.label ?? "").isEmpty }),
-               let next = park.nextOpening(after: now) {
+               let next = nextOpening(for: park, now: now) {
                 if next.isApproximate {
                     let month = next.day.monthText
                     return (String(localized: "Reopens around \(month)"), .red)

@@ -575,7 +575,7 @@ struct ParkDetailView: View {
                 Text("Closed today")
                     .font(.title3.bold())
                     .foregroundStyle(.red)
-                if let next = park.nextOpening() {
+                if let next = ParkStatusBadge.nextOpening(for: park) {
                     reopeningText(next)
                 }
             }

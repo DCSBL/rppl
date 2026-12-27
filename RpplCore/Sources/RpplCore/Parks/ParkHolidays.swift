@@ -27,6 +27,17 @@ public enum ParkHolidays {
         return Set(table.filter { $0.value.month == month && $0.value.day == day }.keys)
     }
 
+    /// The holiday tokens of a whole year by day (`month * 100 + day`), for a search that asks many
+    /// days of the same year. Holds the same tokens as `names(year:month:day:country:region:)`.
+    static func byDay(year: Int, country: String?, region: String? = nil) -> [Int: Set<String>] {
+        guard let country else { return [:] }
+        var result: [Int: Set<String>] = [:]
+        for (name, day) in holidays(year: year, country: country, region: region?.uppercased()) {
+            result[day.month * 100 + day.day, default: []].insert(name)
+        }
+        return result
+    }
+
     /// Every token that exists for a country (used to validate YAML and to document it).
     public static func knownNames(country: String) -> Set<String> {
         Set(holidays(year: 2027, country: country, region: "ALL").keys)
@@ -53,11 +64,12 @@ public enum ParkHolidays {
 
     private struct MonthDay { var month: Int; var day: Int }
 
-    private static var calendar: Calendar {
+    /// Made once: a year's table asks for it some twenty times.
+    private static let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
         return calendar
-    }
+    }()
 
     private static func date(_ year: Int, _ month: Int, _ day: Int) -> Date {
         calendar.date(from: DateComponents(year: year, month: month, day: day)) ?? Date(timeIntervalSince1970: 0)

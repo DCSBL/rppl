@@ -518,9 +518,10 @@ public enum ParkSchedule {
         calendar.timeZone = timeZone
         let target = calendar.startOfDay(for: date)
         guard let span = calendar.dateComponents([.day], from: start, to: target).day, span <= 366 else { return false }
+        var days = Days(timeZone: timeZone, holidayRegion: opening?.holidayRegion)
         var cursor = start
         while cursor < target {
-            if exactDay(for: opening, on: cursor, timeZone: timeZone).isOpen { return false }
+            if exactDay(for: opening, on: cursor, days: &days).isOpen { return false }
             guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { return false }
             cursor = next
         }
@@ -532,10 +533,21 @@ public enum ParkSchedule {
         on date: Date,
         timeZone: TimeZone
     ) -> ParkDaySchedule {
+        var days = Days(timeZone: timeZone, holidayRegion: opening?.holidayRegion)
+        return exactDay(for: opening, on: date, days: &days)
+    }
+
+    /// The day's schedule from the hours alone, without `reopens_around`. A search over many days
+    /// passes the same `days` each time, so the calendar and the holiday tables are made once.
+    private static func exactDay(
+        for opening: ParkOpening?,
+        on date: Date,
+        days: inout Days
+    ) -> ParkDaySchedule {
         // No opening times filled in at all is "unknown", not "closed": nobody told us either way.
         let unknown = ParkDaySchedule(windows: [], availableSlots: [], isScheduleKnown: false)
         guard let opening else { return unknown }
-        guard let context = DayContext(date: date, timeZone: timeZone, holidayRegion: opening.holidayRegion) else {
+        guard let context = days.context(for: date) else {
             return ParkDaySchedule(windows: [], availableSlots: [], isScheduleKnown: true)
         }
 
@@ -592,12 +604,12 @@ public enum ParkSchedule {
         timeZone: TimeZone
     ) -> [ParkExceptionOccurrence] {
         guard let opening, !(opening.exceptions ?? []).isEmpty, horizon > 0 else { return [] }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
+        var days = Days(timeZone: timeZone, holidayRegion: opening.holidayRegion)
+        let calendar = days.calendar
         var result: [ParkExceptionOccurrence] = []
         for offset in 0..<horizon {
             guard let day = calendar.date(byAdding: .day, value: offset, to: date),
-                  let context = DayContext(date: day, timeZone: timeZone, holidayRegion: opening.holidayRegion)
+                  let context = days.context(for: day)
             else { continue }
             for exception in activeExceptions(in: opening, on: context) {
                 let kind = exception.normalizedKind
@@ -697,11 +709,14 @@ public enum ParkSchedule {
         timeZone: TimeZone,
         horizon: Int
     ) -> ParkNextOpening? {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
+        guard horizon >= 1 else { return nil }
+        var days = Days(timeZone: timeZone, holidayRegion: opening?.holidayRegion)
+        let calendar = days.calendar
         for offset in 1...horizon {
             guard let candidate = calendar.date(byAdding: .day, value: offset, to: date) else { return nil }
-            let schedule = day(for: opening, on: candidate, timeZone: timeZone)
+            // Only the hours count here. `day(for:on:timeZone:)` would also work out "probably open"
+            // for every closed day, a search of its own that this one never reads.
+            let schedule = exactDay(for: opening, on: candidate, days: &days)
             guard schedule.isScheduleKnown else { return nil }
             guard schedule.isOpen else { continue }
             guard let window = schedule.windows.first else { return nil }
@@ -745,6 +760,45 @@ public enum ParkSchedule {
         return Date(timeIntervalSinceReferenceDate: TimeInterval(wrapped * 60)).formatted(style)
     }
 
+    /// Makes the `DayContext` of each day of one park. It keeps the calendar and the public holidays
+    /// of a year, so a search over many days does not build them again for every day.
+    private struct Days {
+        let calendar: Calendar
+        private let country: String?
+        private let region: String?
+        private var holidays: [Int: [Int: Set<String>]] = [:]
+
+        init(timeZone: TimeZone, holidayRegion: String?) {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = timeZone
+            self.calendar = calendar
+            self.country = ParkHolidays.country(for: timeZone)
+            self.region = holidayRegion
+        }
+
+        mutating func context(for date: Date) -> DayContext? {
+            let parts = calendar.dateComponents([.year, .month, .day, .weekday], from: date)
+            guard let year = parts.year, let month = parts.month,
+                  let day = parts.day, let weekday = parts.weekday
+            else { return nil }
+            let ofYear: [Int: Set<String>]
+            if let known = holidays[year] {
+                ofYear = known
+            } else {
+                ofYear = ParkHolidays.byDay(year: year, country: country, region: region)
+                holidays[year] = ofYear
+            }
+            let isoDate = String(format: "%04d-%02d-%02d", year, month, day)
+            return DayContext(
+                isoDate: isoDate,
+                month: month,
+                weekday: weekday,
+                holidayNames: ofYear[month * 100 + day] ?? [],
+                schoolHolidayNames: ParkSchoolHolidays.names(isoDate: isoDate, country: country, region: region)
+            )
+        }
+    }
+
     /// A calendar day in the park's time zone, with the selector matching rules and slots share.
     private struct DayContext {
         let isoDate: String
@@ -755,25 +809,6 @@ public enum ParkSchedule {
         let holidayNames: Set<String>
         /// School holidays on this day (`ParkSchoolHolidays` tokens).
         let schoolHolidayNames: Set<String>
-
-        init?(date: Date, timeZone: TimeZone, holidayRegion: String? = nil) {
-            var calendar = Calendar(identifier: .gregorian)
-            calendar.timeZone = timeZone
-            let parts = calendar.dateComponents([.year, .month, .day, .weekday], from: date)
-            guard let year = parts.year, let month = parts.month,
-                  let day = parts.day, let weekday = parts.weekday
-            else { return nil }
-            self.isoDate = String(format: "%04d-%02d-%02d", year, month, day)
-            self.month = month
-            self.weekday = weekday
-            self.holidayNames = ParkHolidays.names(
-                year: year, month: month, day: day,
-                country: ParkHolidays.country(for: timeZone), region: holidayRegion
-            )
-            self.schoolHolidayNames = ParkSchoolHolidays.names(
-                isoDate: isoDate, country: ParkHolidays.country(for: timeZone), region: holidayRegion
-            )
-        }
 
         func matches(_ selector: some ParkDateSelector) -> Bool {
             if let months = selector.months, !months.contains(month) { return false }
