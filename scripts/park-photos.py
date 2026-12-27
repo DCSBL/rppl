@@ -86,7 +86,7 @@ SOURCES = {
         ("wakepark-grossbeeren", "wasserskipark-zossen", "wet-and-wild-velten"),
     ),
     "Hamburg": (
-        "https://geodienste.hamburg.de/HH_WMS_DOP", "DOP",
+        "https://geodienste.hamburg.de/wms_dop_zeitreihe_belaubt", "dop_zeitreihe_belaubt",
         "Freie und Hansestadt Hamburg, Landesbetrieb Geoinformation und Vermessung", DL_BY,
         ("wasserski-wakeboard-hamburg",),
     ),
@@ -146,6 +146,7 @@ NEIGHBORS = {
     "goodlife-hoogstraten": "Netherlands",
     "gufi-see-gundelfingen": "Baden-Württemberg",
     "wake-and-beach-halbendorf": "Brandenburg",
+    "wasserski-wakeboard-hamburg": "Lower Saxony",
 }
 OVERTURE = "overturemaps-us-west-2/release/2026-12-16.0/theme=base/type=water"
 CANOPY = "/vsicurl/https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm"
