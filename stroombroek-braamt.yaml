@@ -1,7 +1,7 @@
 version: 1
 id: stroombroek-braamt
 created_at: 2026-10-15
-updated_at: 2026-10-15
+updated_at: 2026-12-27
 history:
   - date: 2026-10-15
     description: initial
@@ -9,6 +9,8 @@ history:
     description: Add GPS points for cable
   - date: 2026-11-16
     description: remove length_m (length is computed from the traced points)
+  - date: 2026-12-27
+    description: reopens on 1 April 2027 (supplied by the owner from the park site)
 
 name: Beachclub & Kabelwaterskibaan Stroombroek
 short_name: Kabelwaterskibaan Stroombroek
@@ -31,6 +33,12 @@ email: info@kabelwaterskibaan.nl
 website: https://kabelwaterskibaan.nl
 opening:
   source_url: "https://kabelwaterskibaan.nl"
+  reopens_around: "2027-04"
+  exceptions:
+    - kind: closed
+      label: Winter break
+      until: "2027-03-31"
+      note: Open again from 1 April 2027.
 links:
   - kind: booking
     url: "https://kabelwaterskibaan.nl/reserveren-activiteit?type=watersport"
