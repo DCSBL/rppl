@@ -270,6 +270,10 @@ opening:
 - Germany, England and the school years after 2026-2027 are not in the tables yet: such a day simply has no school holiday and follows the ordinary hours. Add a school year once a year.
 - Order on a day: rules with `holidays` (public holiday) win over rules with `school_holidays`, which win over the ordinary rules.
 
+### Older app versions
+
+App versions before a selector existed skip it, so a rule with only `holidays:` or `school_holidays:` applies to **every** day there (2026.12.2 and older for both). Over-the-air park data reaches those versions too. Give such a rule the dates of the coming years as well (`dates`, or `from` and `until`); newer versions need both to match.
+
 ### Reopening around a month
 
 A park that says "open again in March" without a date or hours gets `opening.reopens_around: "2027-03"` (`yyyy-MM`). Use it only for an announcement like that; exact hours and `closed` exceptions stay the way to record anything with dates.

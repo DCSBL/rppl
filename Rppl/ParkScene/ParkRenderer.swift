@@ -10,6 +10,8 @@ nonisolated struct ParkGround: @unchecked Sendable {
     let terrain: MTLTexture
     /// A coarse photo of a wide square around the park; water in its alpha.
     let around: MTLTexture
+    /// Nil for drawn land.
+    var water: ParkWater?
 }
 
 /// Runs `ParkShader`: into a normal image for a card, or straight onto the screen for `ParkMetalView`.

@@ -31,6 +31,8 @@ history:
     description: parking is paid (3 euro per hour, times as supplied by the owner)
   - date: 2026-12-27
     description: Easter, Ascension and Pentecost as holiday rules with weekend hours (as the park's note says)
+  - date: 2026-12-27
+    description: add the dates of the public holidays up to 2030, for app versions that do not know public holidays
 
 name: Project 7 Cablepark Rotterdam
 short_name: Project 7 Cablepark
@@ -177,6 +179,13 @@ opening:
       holidays:
         - easter_sunday
         - easter_monday
+      dates:
+        - "2028-04-16"
+        - "2028-04-17"
+        - "2029-04-01"
+        - "2029-04-02"
+        - "2030-04-21"
+        - "2030-04-22"
       open: "12:30"
       close: "17:00"
     - months:
@@ -185,6 +194,15 @@ opening:
         - ascension
         - pentecost_sunday
         - pentecost_monday
+      dates:
+        - "2027-05-06"
+        - "2027-05-16"
+        - "2027-05-17"
+        - "2028-05-25"
+        - "2029-05-10"
+        - "2029-05-20"
+        - "2029-05-21"
+        - "2030-05-30"
       open: "12:30"
       close: "20:00"
     - months:

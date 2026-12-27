@@ -100,6 +100,8 @@ public struct ParkTower: Hashable, Sendable {
     /// Where the boom leaves the mast, and its free end above the wheel.
     public let joint: SIMD3<Double>
     public let tip: SIMD3<Double>
+    /// Only the towers of a 2.0 cable have one, instead of the leaning mast and its boom.
+    public let frame: ParkTowerFrame?
 
     /// Taller than life: nobody measured the towers, and at true height they vanish on a card.
     public static let height = 26.0
@@ -115,21 +117,50 @@ public struct ParkTower: Hashable, Sendable {
         top = at(Self.arm * 0.38, Self.height)
         joint = at(Self.arm * (1 - 0.62 * jointHeight / Self.height), jointHeight)
         tip = at(0, Self.cableHeight + 1)
+        frame = nil
+    }
+
+    /// A tower of a 2.0 cable: the wheel sits right on top of it.
+    init(frameUnder wheel: SIMD2<Double>, outward: SIMD2<Double>) {
+        self.wheel = SIMD3(wheel, Self.cableHeight)
+        foot = SIMD3(wheel, 0)
+        top = self.wheel
+        joint = self.wheel
+        tip = self.wheel
+        frame = ParkTowerFrame(wheel: wheel, outward: outward)
     }
 
     /// A tower pulls its bend outward, so it stands on the bisector of the two cable stretches. That is within 5° of
-    /// the towers riders marked by hand.
+    /// the towers riders marked by hand. A cable with two points is a 2.0.
     static func towers(at cable: [SIMD2<Double>]) -> [ParkTower] {
         cable.indices.map { index in
             let wheel = cable[index]
             let before = unit(wheel - cable[(index + cable.count - 1) % cable.count])
             let after = unit(wheel - cable[(index + 1) % cable.count])
-            return ParkTower(wheel: wheel, outward: unit(before + after))
+            let outward = unit(before + after)
+            return cable.count == 2 ? ParkTower(frameUnder: wheel, outward: outward) : ParkTower(wheel: wheel, outward: outward)
         }
     }
 
     private static func unit(_ vector: SIMD2<Double>) -> SIMD2<Double> {
         let length = hypot(vector.x, vector.y)
         return length > 0 ? vector / length : SIMD2(0, 1)
+    }
+}
+
+/// The tower of a 2.0 cable: two ladders stand as an A across the cable. In the water two struts hold them to a float
+/// on the outside.
+public struct ParkTowerFrame: Hashable, Sendable {
+    /// Where the ladders stand, and where the crossbar holds them.
+    public let feet: [SIMD3<Double>]
+    public let crossbar: [SIMD3<Double>]
+    /// The middle of the float, on the water.
+    public let float: SIMD3<Double>
+
+    init(wheel: SIMD2<Double>, outward: SIMD2<Double>) {
+        let across = SIMD2(-outward.y, outward.x) * 4.0, part = 0.35
+        feet = [-1.0, 1].map { SIMD3(wheel + across * $0, 0) }
+        crossbar = [-1.0, 1].map { SIMD3(wheel + across * $0 * (1 - part), ParkTower.cableHeight * part) }
+        float = SIMD3(wheel + outward * 7, 0)
     }
 }

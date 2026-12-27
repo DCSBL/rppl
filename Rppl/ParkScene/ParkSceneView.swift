@@ -166,10 +166,11 @@ nonisolated struct ParkRequest: Hashable, Sendable {
     /// The moment a still shows, another one for every session.
     var stillTime: Double { 40 + Double(sky.seed % 97) }
 
-    /// `ground` is how many pixels a point the ground gets. Below `tilesTop` tiles cover the park; `dim` is 0...1.
+    /// `water` is that of the park's `ParkGround`. `ground` is how many pixels a point the ground gets.
+    /// Below `tilesTop` tiles cover the park; `dim` is 0...1.
     func moment(
-        camera: ParkCamera, time: Double, scale: Double, ground: Double = groundScale, tilesTop: Double = .infinity,
-        dim: Double = 0
+        camera: ParkCamera, time: Double, scale: Double, water: ParkWater?, ground: Double = groundScale,
+        tilesTop: Double = .infinity, dim: Double = 0
     ) -> ParkRenderer.Moment {
         ParkRenderer.Moment(
             uniforms: ParkUniforms.values(
@@ -178,13 +179,15 @@ nonisolated struct ParkRequest: Hashable, Sendable {
                 tilesTop: tilesTop, dim: dim
             ),
             corners: hasPark
-                ? ParkDrawing(scene: park, sky: sky, camera: camera, zones: zones, time: time, tilesTop: tilesTop).corners : []
+                ? ParkDrawing(
+                    scene: park, sky: sky, camera: camera, zones: zones, time: time, water: water, tilesTop: tilesTop
+                ).corners : []
         )
     }
 
     @concurrent func image(on ground: ParkGround, scale: Double) async -> CGImage? {
         await ParkRenderer.shared?.image(
-            ground, moment: moment(camera: camera, time: stillTime, scale: scale), points: size,
+            ground, moment: moment(camera: camera, time: stillTime, scale: scale, water: ground.water), points: size,
             ground: SIMD2(Int(size.x * Self.groundScale), Int(size.y * Self.groundScale)),
             width: Int(size.x * scale), height: Int(size.y * scale)
         )
@@ -319,8 +322,8 @@ private struct ParkSceneTop: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44, alignment: hasBar ? .center : .leading)
                 .padding(.leading, insets.leading + (hasBar ? 72 : 20))
-                .padding(.trailing, insets.trailing + (hasBar ? 72 : 20))
-                .padding(.top, middle - 22)
+                .padding(.trailing, insets.trailing + (hasBar ? 130 : 20))
+                .padding(.top, middle - (hasBar ? 32 : 22))
                 .opacity(title == nil ? 0 : 1)
                 .accessibilityHidden(title == nil)
                 .accessibilityAddTraits(.isHeader)
