@@ -51,6 +51,20 @@ class BuildParksDistributionTests(unittest.TestCase):
         self.assertEqual(m["dataVersion"], 2)
         self.assertFalse(m["enabled"])
 
+    def test_photos_go_along(self):
+        build(self.parks, self.out, None, NOW)
+        photos = self.tmp / "photos"
+        photos.mkdir()
+        photo = photos / "aerial_52.1_5.1.webp"
+        photo.write_bytes(b"one")
+        self.assertTrue(build(self.parks, self.out, self.manifest(), NOW, photos))
+        m = self.manifest()
+        self.assertEqual((m["dataVersion"], m["photos"][0]["file"]), (2, photo.name))
+        self.assertEqual((self.out / photo.name).read_bytes(), b"one")
+        self.assertFalse(build(self.parks, self.out, m, NOW, photos))
+        photo.write_bytes(b"two")
+        self.assertTrue(build(self.parks, self.out, m, NOW, photos))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -35,7 +35,7 @@ struct ParkSceneView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let request = park.map { request($0, size: proxy.size) }
+            let request = park.map { makeRequest($0, size: proxy.size) }
             ZStack {
                 backdrop
                 if isPlain {
@@ -83,7 +83,7 @@ struct ParkSceneView: View {
         ParkStills.Key(sessionId: sessionId, width: Int(size.width * displayScale), height: Int(size.height * displayScale))
     }
 
-    private func request(_ park: ParkScene, size: CGSize) -> ParkRequest {
+    private func makeRequest(_ park: ParkScene, size: CGSize) -> ParkRequest {
         ParkRequest(
             park: park, sky: sky, size: SIMD2(size.width.rounded(), size.height.rounded()),
             zones: ParkTextZones(

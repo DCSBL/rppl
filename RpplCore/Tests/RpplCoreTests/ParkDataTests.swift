@@ -242,6 +242,43 @@ struct ParkDataTests {
         #expect(store.pointer()?.dataVersion == 1)
     }
 
+    @Test func updaterGetsOnlyPhotosTheAppDoesNotHave() async throws {
+        let store = tempStore()
+        defer { store.removeAll() }
+        let a = yaml(id: "a"), own = Data("own".utf8), new = Data("new".utf8)
+        var manifest = makeManifest(version: 1, parks: [("a", a)])
+        manifest.photos = [
+            .init(file: "aerial_52.1_5.1.webp", sha256: ParkDataHash.sha256Hex(own)),
+            .init(file: "aerial_52.2_-5.2.webp", sha256: ParkDataHash.sha256Hex(new)),
+        ]
+        let updater = ParkDataUpdater(store: store) { $0 == "aerial_52.1_5.1.webp" ? own : nil }
+
+        // Without its photo the park does not come in either.
+        let first = try fetcher(manifest, [("a", a)])
+        await #expect(throws: ParkDataError.self) { try await updater.update(using: first) }
+        #expect(store.pointer() == nil && store.activePhotosDirectory() == nil)
+        await first.set("aerial_52.2_-5.2.webp", own)
+        await #expect(throws: ParkDataError.hashMismatch("aerial_52.2_-5.2.webp")) { try await updater.update(using: first) }
+
+        await first.set("aerial_52.2_-5.2.webp", new)
+        #expect(try await updater.update(using: first) == .updated(dataVersion: 1))
+        #expect(await !first.requested.contains("aerial_52.1_5.1.webp"))
+        let directory = try #require(store.activePhotosDirectory())
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["aerial_52.2_-5.2.webp"])
+
+        manifest.dataVersion = 2
+        manifest.photos = nil
+        #expect(try await updater.update(using: fetcher(manifest, [("a", a)])) == .updated(dataVersion: 2))
+        #expect(store.photo("aerial_52.2_-5.2.webp") == nil)
+    }
+
+    @Test(arguments: ["../aerial.webp", "photos/aerial.webp", ".webp", "manifest.json", "a..webp"])
+    func photosWithAnotherNameAreRejected(_ file: String) {
+        var manifest = makeManifest(version: 1, parks: [])
+        manifest.photos = [.init(file: file, sha256: "")]
+        #expect(throws: ParkDataError.self) { try manifest.validateHeader() }
+    }
+
     // MARK: catalog layering
 
     @Test func catalogLayersBundledOtaAndUserFiles() throws {

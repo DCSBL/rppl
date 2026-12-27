@@ -1,5 +1,5 @@
 # Over-the-air park data. When park files change on main, open (or update) a PR from
-# `parks-distribution-auto` into `parks-distribution` with the park YAMLs plus a regenerated
+# `parks-distribution-auto` into `parks-distribution` with the park YAMLs and photos plus a regenerated
 # manifest.json. A human merges that PR; the app reads the branch through raw.githubusercontent.com.
 #
 # Kill switch: edit `"enabled": false` in manifest.json on `parks-distribution`. The build keeps it.
@@ -12,6 +12,7 @@ on:
     branches: [main]
     paths:
       - 'RpplCore/Sources/RpplCore/Resources/Parks/*.yaml'
+      - 'Rppl/Resources/ParkPhotos/*.webp'
       - 'scripts/ci/build_parks_distribution.py'
       - '.github/workflows/parks-distribution.yml'
   workflow_dispatch:
@@ -56,7 +57,7 @@ jobs:
           args=()
           if [ -f "$RUNNER_TEMP/previous/manifest.json" ]; then args=(--previous "$RUNNER_TEMP/previous/manifest.json"); fi
           python3 scripts/ci/build_parks_distribution.py \
-            RpplCore/Sources/RpplCore/Resources/Parks "$RUNNER_TEMP/out" "${args[@]}"
+            RpplCore/Sources/RpplCore/Resources/Parks "$RUNNER_TEMP/out" --photos Rppl/Resources/ParkPhotos "${args[@]}"
 
       - name: Bootstrap the distribution branch
         if: steps.build.outputs.changed == 'true' && steps.dist.outputs.exists == 'false'
@@ -67,7 +68,7 @@ jobs:
           git checkout --orphan "$DIST_BRANCH"
           git rm -rf --quiet .
           cp "$RUNNER_TEMP"/out/* .
-          git add manifest.json ./*.yaml
+          git add manifest.json ./*.yaml ./*.webp
           git commit -q -m "parks-distribution: initial park data"
           git push origin "$DIST_BRANCH"
 
@@ -82,7 +83,7 @@ jobs:
           git checkout -q -B "$AUTO_BRANCH" FETCH_HEAD
           git rm -rf --quiet .
           cp "$RUNNER_TEMP"/out/* .
-          git add manifest.json ./*.yaml
+          git add manifest.json ./*.yaml ./*.webp
           version="$(python3 -c "import json; print(json.load(open('manifest.json'))['dataVersion'])")"
           git commit -q -m "parks-distribution: data version $version" -m "Source: main @ ${GITHUB_SHA}"
           git push --force origin "$AUTO_BRANCH"

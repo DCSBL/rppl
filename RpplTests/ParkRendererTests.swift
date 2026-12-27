@@ -32,17 +32,18 @@ struct ParkRendererTests {
         let image: CGImage?
     }
 
-    private func frame(_ park: ParkScene, _ sky: SkyScene, on ground: ParkGround) async -> Frame {
-        let request = ParkRequest(park: park, sky: sky, size: Self.size, zones: Self.zones)
+    private func frame(_ park: ParkScene, _ sky: SkyScene, on ground: ParkGround, hasPark: Bool = true) async -> Frame {
+        let request = ParkRequest(park: park, sky: sky, size: Self.size, zones: Self.zones, hasPark: hasPark)
         return Frame(camera: request.camera, image: await request.image(on: ground, scale: 2))
     }
 
-    private func frame(_ sky: SkyScene) async throws -> Frame {
+    /// The ground alone without `hasPark`: flakes and drops pass over the text, but faintly.
+    private func frame(_ sky: SkyScene, hasPark: Bool = true) async throws -> Frame {
         let cable = ParkCable(points: [(-0.0016, 0.0006), (0.0016, 0.0006), (0.0016, -0.0006), (-0.0016, -0.0006)].map {
             ParkCablePoint(lat: 52 + $0.1, lon: 5 + $0.0)
         })
         let park = ParkScene(place: ParkCoordinate(lat: 52, lon: 5), cables: [cable])
-        return await frame(park, sky, on: try ground())
+        return await frame(park, sky, on: try ground(), hasPark: hasPark)
     }
 
     /// Linear red, green and blue at a point of the picture.
@@ -64,7 +65,7 @@ struct ParkRendererTests {
         SkyScene(sunAltitude: 20, cloud: 0.8, fog: 0.9, seed: 6),
         SkyScene(sunAltitude: 20, cloud: 1, rain: 1, hasThunder: true, windKmh: 40, seed: 7),
     ]) func staysDarkEnoughBehindWhiteText(_ sky: SkyScene) async throws {
-        let color = try colors(try await frame(sky))
+        let color = try colors(try await frame(sky, hasPark: false))
         for y in stride(from: 2.0, to: Self.size.y, by: 5) where y < Self.zones.headerBottom || y > Self.zones.footerTop {
             for x in stride(from: 2.0, to: Self.size.x, by: 7) {
                 let luminance = (color(x, y) * SIMD3(0.2126, 0.7152, 0.0722)).sum()

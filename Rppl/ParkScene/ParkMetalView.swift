@@ -1,4 +1,5 @@
 import CoreMotion
+import Metal
 import RpplCore
 import SwiftUI
 
@@ -169,7 +170,7 @@ private final class TiltMeter {
         manager.startDeviceMotionUpdates()
     }
 
-    deinit { manager.stopDeviceMotionUpdates() }
+    isolated deinit { manager.stopDeviceMotionUpdates() }
 
     func read(orientation: UIInterfaceOrientation?) -> SIMD2<Double> {
         var wanted = SIMD2<Double>()

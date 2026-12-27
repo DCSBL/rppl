@@ -84,7 +84,7 @@ final class ParkDataUpdateController {
 
         let result: Result<ParkDataUpdateOutcome, Error>
         do {
-            result = .success(try await ParkDataUpdater(store: .app).update(using: fetcher))
+            result = .success(try await ParkDataUpdater(store: .app, bundledPhoto: ParkPhotos.bundled).update(using: fetcher))
         } catch {
             result = .failure(error)
         }
@@ -107,6 +107,7 @@ final class ParkDataUpdateController {
                 successCount += 1
             }
             pointer = ParkDataStore.app.pointer()
+            ParkPhotos.reload()
             ParkStore.shared.reload()
             WidgetCenter.shared.reloadAllTimelines()
         case .failure(let error):
