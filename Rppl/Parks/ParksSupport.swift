@@ -320,6 +320,13 @@ enum ParkFormatting {
         return date.formatted(Date.FormatStyle(timeZone: park.resolvedTimeZone).weekday(.abbreviated).month(.abbreviated).day())
     }
 
+    /// "vr 1 jan" for one day, "vr 1 jan – di 9 mrt" for a period.
+    static func exceptionPeriod(_ period: ParkExceptionPeriod, in park: Park) -> String {
+        let from = exceptionDate(period.from, in: park)
+        if period.isSingleDay { return from }
+        return "\(from) – \(exceptionDate(period.until, in: park))"
+    }
+
     static func openFromTo(_ window: ParkTimeWindow) -> String {
         let from = time(window.startMinute)
         let to = end(window)

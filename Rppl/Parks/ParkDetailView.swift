@@ -676,7 +676,7 @@ struct ParkDetailView: View {
 
     /// Announced one-offs (extra opening hours, closures, events) still ahead. Hidden when there are none.
     private var upcomingChangesCard: some View {
-        let occurrences = park.upcomingExceptions()
+        let occurrences = park.upcomingExceptionPeriods()
         return Group {
             if !occurrences.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
@@ -684,7 +684,7 @@ struct ParkDetailView: View {
                     ForEach(occurrences) { occurrence in
                         AdaptiveStack(rowAlignment: .firstTextBaseline) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(ParkFormatting.exceptionDate(occurrence.date, in: park))
+                                Text(ParkFormatting.exceptionPeriod(occurrence, in: park))
                                     .font(.subheadline)
                                     .foregroundStyle(Color.rpplText)
                                 Text([ParkFormatting.exceptionKind(occurrence.kind), occurrence.label].compactMap { $0 }.joined(separator: " · "))
