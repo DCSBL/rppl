@@ -219,6 +219,8 @@ struct ParkSceneScaffold<Content: View>: View {
     let parkHeight: CGFloat
     /// The bar has its own title and is taller for it.
     let isTitleShown: Bool
+    /// The park slowly sweeps from side to side by itself, for a screen about the park rather than one of its sessions.
+    var flies = false
     @ViewBuilder let content: Content
 
     /// The screen before anything scrolled. A bar that grows halfway must not move the park.
@@ -252,6 +254,7 @@ struct ParkSceneScaffold<Content: View>: View {
                         motion.scrolled = offset + rest.insets.top
                     }
             }
+            .onChange(of: flies, initial: true) { motion.flies = flies }
             .onChange(of: now, initial: true) {
                 if !isTitleShown || self.rest?.size != now.size { self.rest = now }
             }

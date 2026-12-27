@@ -941,6 +941,10 @@ private struct ParkCard: View {
     /// Two-pane: the park open beside the list. Tapping the card selects its list row, which opens it.
     var isSelected = false
 
+    @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
+    /// Aerial photo of the park, with "Park scene" on.
+    @State private var thumbnail: CGImage?
+
     private var statusBadge: (text: String, color: Color)? {
         ParkStatusBadge.text(for: park, filterDate: filterDate)
     }
@@ -1043,9 +1047,32 @@ private struct ParkCard: View {
         .contentShape(Rectangle())
     }
 
+    /// Width of the aerial photo along the left edge of the card.
+    private static let photoWidth: CGFloat = 92
+
+    private var photo: CGImage? { dynamicTypeSize.hidesDecoration ? nil : thumbnail }
+
     var body: some View {
         cardContent
+            // Room for the photo, which lies over the card's own padding.
+            .padding(.leading, photo == nil ? 0 : Self.photoWidth)
             .logbookCardChrome()
+            .overlay(alignment: .leading) {
+                if let photo {
+                    Image(decorative: photo, scale: 1)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: Self.photoWidth)
+                        .frame(maxHeight: .infinity)
+                        .clipped()
+                        .accessibilityHidden(true)
+                }
+            }
+            .clipShape(.rect(cornerRadius: RpplDesign.tileCornerRadius, style: .continuous))
+            .task(id: park.id) {
+                guard parkSceneEnabled else { return }
+                thumbnail = await ParkPhotos.shared.thumbnail(for: park)
+            }
             .overlay {
                 RoundedRectangle(cornerRadius: LogbookLayout.cardCornerRadius, style: .continuous)
                     .stroke(Color.rpplAccent, lineWidth: 2)
