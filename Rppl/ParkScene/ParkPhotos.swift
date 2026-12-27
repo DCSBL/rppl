@@ -101,32 +101,35 @@ final class ParkPhotos {
             thumbnails.setObject(made, forKey: key)
             image = made
         }
-        return ParkThumbnail(image: image, lines: Self.lines(of: park, around: scene.center))
+        let lines = Self.lines(of: park, around: scene.center)
+        // Without a traced cable the pin of the park is all there is to show.
+        let pin = lines.isEmpty ? Self.metres(park.location, from: scene.center) : nil
+        return ParkThumbnail(image: image, lines: lines, pin: pin)
     }
 
     /// Every traced cable of the park, in metres east and north of the middle of the photo.
     private static func lines(of park: Park, around center: ParkCoordinate) -> [ParkThumbnail.Line] {
-        let perDegree = 111_320.0, scale = cos(center.lat * .pi / 180)
-        return (park.cables ?? []).compactMap { cable in
+        (park.cables ?? []).compactMap { cable in
             guard let points = cable.points, points.count >= 2 else { return nil }
-            return ParkThumbnail.Line(
-                points: points.map { CGPoint(x: ($0.lon - center.lon) * scale * perDegree, y: ($0.lat - center.lat) * perDegree) },
-                isLoop: cable.direction?.isLoop == true
-            )
+            return ParkThumbnail.Line(points: points.map { metres($0.coordinate, from: center) }, isLoop: cable.direction?.isLoop == true)
         }
     }
 
-    /// The middle half of the photo: the park and its shore, not the streets around it.
+    private static func metres(_ place: ParkCoordinate, from center: ParkCoordinate) -> CGPoint {
+        let perDegree = 111_320.0, scale = cos(center.lat * .pi / 180)
+        return CGPoint(x: (place.lon - center.lon) * scale * perDegree, y: (place.lat - center.lat) * perDegree)
+    }
+
+    /// The whole photo, small: rows turn and zoom it so the cable fits.
     private nonisolated static func thumbnailImage(_ file: URL) -> CGImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 480,
+            kCGImageSourceThumbnailMaxPixelSize: 900,
         ]
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
               let full = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        let side = min(full.width, full.height) / 2
-        return full.cropping(to: CGRect(x: (full.width - side) / 2, y: (full.height - side) / 2, width: side, height: side))
+        return full
     }
 
     /// Nil without a GPU.
@@ -150,12 +153,16 @@ final class ParkPhotos {
             return try await StoreIO.runOffMain {
                 guard let renderer = ParkRenderer.shared else { return nil }
                 guard let files = pictures?.files else { return renderer.ground(for: park) }
-                guard let aerial = image(files["aerial"]), let ground = image(files["ground"]),
+                guard let aerial = image(files["aerial"]),
+                      let ground = image(files["ground"]).map({ pixels($0, side: groundPixels) }),
                       let wide = image(files["wide"]), let wideWater = image(files["widewater"]),
                       let photo = renderer.texture(pixels(aerial, side: photoPixels), side: photoPixels),
-                      let terrain = renderer.texture(pixels(ground, side: groundPixels), side: groundPixels),
+                      let terrain = renderer.texture(ground, side: groundPixels),
                       let around = renderer.texture(pixels(wide, water: wideWater, side: widePixels), side: widePixels) else { return nil }
-                return ParkGround(photo: photo, terrain: terrain, around: around)
+                return ParkGround(
+                    photo: photo, terrain: terrain, around: around,
+                    water: ParkWater(terrain: ground, side: groundPixels, meters: sideMeters)
+                )
             }
         } catch {
             WakeLog.error(.ui, "park photo: \(error.localizedDescription)")
@@ -205,4 +212,6 @@ struct ParkThumbnail {
 
     let image: CGImage
     let lines: [Line]
+    /// The park's pin in metres from the middle of the photo, when no cable is traced.
+    let pin: CGPoint?
 }
