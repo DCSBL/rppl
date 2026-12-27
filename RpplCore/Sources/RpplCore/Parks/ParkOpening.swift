@@ -11,6 +11,8 @@ public protocol ParkDateSelector {
     var until: String? { get }
     /// Explicit `yyyy-MM-dd` dates (holidays, special days).
     var dates: [String]? { get }
+    /// Public holiday names (`easter_sunday`, `christmas_day`, …) or `any`, see `ParkHolidays`.
+    var holidays: [String]? { get }
 }
 
 public struct ParkOpeningRule: Codable, Equatable, Sendable, ParkDateSelector {
@@ -20,6 +22,7 @@ public struct ParkOpeningRule: Codable, Equatable, Sendable, ParkDateSelector {
     public var from: String?
     public var until: String?
     public var dates: [String]?
+    public var holidays: [String]?
     /// `HH:mm`
     public var open: String
     public var close: String
@@ -32,6 +35,7 @@ public struct ParkOpeningRule: Codable, Equatable, Sendable, ParkDateSelector {
         from: String? = nil,
         until: String? = nil,
         dates: [String]? = nil,
+        holidays: [String]? = nil,
         open: String,
         close: String,
         note: String? = nil
@@ -42,6 +46,7 @@ public struct ParkOpeningRule: Codable, Equatable, Sendable, ParkDateSelector {
         self.from = from
         self.until = until
         self.dates = dates
+        self.holidays = holidays
         self.open = open
         self.close = close
         self.note = note
@@ -57,6 +62,7 @@ public struct ParkSlot: Codable, Equatable, Sendable, ParkDateSelector {
     public var from: String?
     public var until: String?
     public var dates: [String]?
+    public var holidays: [String]?
     public var start: String
     public var end: String
 
@@ -68,6 +74,7 @@ public struct ParkSlot: Codable, Equatable, Sendable, ParkDateSelector {
         from: String? = nil,
         until: String? = nil,
         dates: [String]? = nil,
+        holidays: [String]? = nil,
         start: String,
         end: String
     ) {
@@ -78,6 +85,7 @@ public struct ParkSlot: Codable, Equatable, Sendable, ParkDateSelector {
         self.from = from
         self.until = until
         self.dates = dates
+        self.holidays = holidays
         self.start = start
         self.end = end
     }
@@ -110,6 +118,7 @@ public struct ParkOpeningException: Codable, Equatable, Sendable, ParkDateSelect
     public var from: String?
     public var until: String?
     public var dates: [String]?
+    public var holidays: [String]?
     /// `HH:mm` or `sunset`. Used by `hours` and `extra`.
     public var open: String?
     public var close: String?
@@ -123,6 +132,7 @@ public struct ParkOpeningException: Codable, Equatable, Sendable, ParkDateSelect
         from: String? = nil,
         until: String? = nil,
         dates: [String]? = nil,
+        holidays: [String]? = nil,
         open: String? = nil,
         close: String? = nil,
         note: String? = nil
@@ -134,13 +144,14 @@ public struct ParkOpeningException: Codable, Equatable, Sendable, ParkDateSelect
         self.from = from
         self.until = until
         self.dates = dates
+        self.holidays = holidays
         self.open = open
         self.close = close
         self.note = note
     }
 
     /// `false` for an exception without any date bound; those are ignored.
-    var isDateBound: Bool { from != nil || until != nil || dates != nil }
+    var isDateBound: Bool { from != nil || until != nil || dates != nil || holidays != nil }
 
     var normalizedKind: String { kind.lowercased() }
 }
@@ -163,6 +174,8 @@ public struct ParkOpening: Codable, Equatable, Sendable {
     /// Shown as "Reopens around March 2027" instead of a day, and the date filter counts the park as
     /// probably open from that month until real hours say otherwise.
     public var reopensAround: String?
+    /// Region code (German state such as `BY`) for holidays that only some states have.
+    public var holidayRegion: String?
 
     /// Whether any `rules` or `slots` are filled in. Without them the park has not told us when it is
     /// open, which reads as unknown, never as closed.
@@ -174,6 +187,7 @@ public struct ParkOpening: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case booking, rules, slots, numbered, note, exceptions
         case reopensAround = "reopens_around"
+        case holidayRegion = "holiday_region"
         case bookingMinutes = "booking_minutes"
         case sourceURL = "source_url"
     }
@@ -187,7 +201,8 @@ public struct ParkOpening: Codable, Equatable, Sendable {
         bookingMinutes: [Int]? = nil,
         note: String? = nil,
         exceptions: [ParkOpeningException]? = nil,
-        reopensAround: String? = nil
+        reopensAround: String? = nil,
+        holidayRegion: String? = nil
     ) {
         self.sourceURL = sourceURL
         self.booking = booking
@@ -198,6 +213,7 @@ public struct ParkOpening: Codable, Equatable, Sendable {
         self.note = note
         self.exceptions = exceptions
         self.reopensAround = reopensAround
+        self.holidayRegion = holidayRegion
     }
 }
 
@@ -272,6 +288,7 @@ public struct ParkScheduleLine: Equatable, Sendable {
     public var from: String?
     public var until: String?
     public var dates: [String]?
+    public var holidays: [String]?
     public var open: String
     public var close: String
     public var note: String?
@@ -382,6 +399,7 @@ public enum ParkSchedule {
                 from: rule.from,
                 until: rule.until,
                 dates: rule.dates,
+                holidays: rule.holidays,
                 open: rule.open,
                 close: rule.close,
                 note: rule.note
@@ -445,7 +463,7 @@ public enum ParkSchedule {
         // No opening times filled in at all is "unknown", not "closed": nobody told us either way.
         let unknown = ParkDaySchedule(windows: [], availableSlots: [], isScheduleKnown: false)
         guard let opening else { return unknown }
-        guard let context = DayContext(date: date, timeZone: timeZone) else {
+        guard let context = DayContext(date: date, timeZone: timeZone, holidayRegion: opening.holidayRegion) else {
             return ParkDaySchedule(windows: [], availableSlots: [], isScheduleKnown: true)
         }
 
@@ -463,14 +481,19 @@ public enum ParkSchedule {
         }
 
         let rules: [ParkOpeningRule] = opening.rules ?? []
-        let regular: [ParkTimeWindow] = rules.filter { context.matches($0) }.compactMap { rule in
+        // Rules that name a holiday replace the ordinary rules on that day.
+        let matching = rules.filter { context.matches($0) }
+        let holidayRules = matching.filter { $0.holidays != nil }
+        let regular: [ParkTimeWindow] = (holidayRules.isEmpty ? matching : holidayRules).compactMap { rule in
             makeWindow(open: rule.open, close: rule.close, label: rule.label, note: rule.note)
         }
         let replacing = windows(of: active, kind: ParkExceptionKind.hours)
         let extra = windows(of: active, kind: ParkExceptionKind.extra)
         let windows = ((replacing.isEmpty ? regular : replacing) + extra).sorted { $0.startMinute < $1.startMinute }
 
-        let slots = (opening.slots ?? []).filter { context.matches($0) }
+        let matchingSlots = (opening.slots ?? []).filter { context.matches($0) }
+        let holidaySlots = matchingSlots.filter { $0.holidays != nil }
+        let slots = holidaySlots.isEmpty ? matchingSlots : holidaySlots
         let available: [ParkSlot]
         if rules.isEmpty, replacing.isEmpty, extra.isEmpty {
             available = slots
@@ -498,7 +521,7 @@ public enum ParkSchedule {
         var result: [ParkExceptionOccurrence] = []
         for offset in 0..<horizon {
             guard let day = calendar.date(byAdding: .day, value: offset, to: date),
-                  let context = DayContext(date: day, timeZone: timeZone)
+                  let context = DayContext(date: day, timeZone: timeZone, holidayRegion: opening.holidayRegion)
             else { continue }
             for exception in activeExceptions(in: opening, on: context) {
                 let kind = exception.normalizedKind
@@ -652,8 +675,10 @@ public enum ParkSchedule {
         let month: Int
         /// Gregorian, 1 = Sunday.
         let weekday: Int
+        /// Public holidays on this day (`ParkHolidays` tokens).
+        let holidayNames: Set<String>
 
-        init?(date: Date, timeZone: TimeZone) {
+        init?(date: Date, timeZone: TimeZone, holidayRegion: String? = nil) {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = timeZone
             let parts = calendar.dateComponents([.year, .month, .day, .weekday], from: date)
@@ -663,6 +688,10 @@ public enum ParkSchedule {
             self.isoDate = String(format: "%04d-%02d-%02d", year, month, day)
             self.month = month
             self.weekday = weekday
+            self.holidayNames = ParkHolidays.names(
+                year: year, month: month, day: day,
+                country: ParkHolidays.country(for: timeZone), region: holidayRegion
+            )
         }
 
         func matches(_ selector: some ParkDateSelector) -> Bool {
@@ -671,6 +700,11 @@ public enum ParkSchedule {
             if let from = selector.from, isoDate < from { return false }
             if let until = selector.until, isoDate > until { return false }
             if let dates = selector.dates, !dates.contains(isoDate) { return false }
+            if let holidays = selector.holidays {
+                let wanted = Set(holidays.map { $0.lowercased() })
+                let hit = wanted.contains(ParkHolidays.any) ? !holidayNames.isEmpty : !wanted.isDisjoint(with: holidayNames)
+                if !hit { return false }
+            }
             return true
         }
     }

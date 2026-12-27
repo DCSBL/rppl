@@ -943,6 +943,7 @@ struct ParkDetailView: View {
         if let from = line.from { parts.append(String(localized: "from \(from)")) }
         if let until = line.until { parts.append(String(localized: "until \(until)")) }
         if let dates = line.dates { parts.append(dates.joined(separator: ", ")) }
+        if line.holidays != nil { parts.append(String(localized: "Public holidays")) }
         return parts.joined(separator: " · ")
     }
 }

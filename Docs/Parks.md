@@ -250,6 +250,16 @@ opening:
 - The in-app editor keeps exceptions when saving but cannot edit them yet; add them in the YAML.
 - Record the source (for example the park's Instagram story and the date you saw it) in the PR description. Exceptions from a story or post are announcements, not the park's regular schedule; do not fold them into `rules`.
 
+### Public holidays
+
+`holidays:` on a rule, slot or exception makes it apply on public holidays, so "Easter Sunday uses weekend hours" is a real rule that works in every year. Holidays are computed in code (`ParkHolidays`), nothing to keep up to date. The country comes from the park's time zone: NL (Europe/Amsterdam), BE (Europe/Brussels), DE (Europe/Berlin) and GB (Europe/London, England and Wales). Other time zones have no holidays.
+
+- Names (snake_case): `any` (every public holiday), `new_year`, `good_friday`, `easter_sunday`, `easter_monday`, `ascension`, `pentecost_sunday`, `pentecost_monday`, `labour_day`, `christmas_day`, `boxing_day`, plus `kings_day` (NL), `national_day`, `assumption`, `all_saints`, `armistice_day` (BE), `german_unity_day`, `epiphany`, `corpus_christi`, `reformation_day`, `repentance_day` (DE) and `early_may_bank_holiday`, `spring_bank_holiday`, `summer_bank_holiday` (GB; New Year, Christmas and Boxing Day move to the next weekday when they fall on a weekend).
+- Several names mean any of them. Combine with `months`, `from` and `until` to limit the season.
+- A rule or slot with `holidays` **replaces** the ordinary rules on a matching day; without one the ordinary hours stay. An exception such as `closed` with `holidays` does not need dates.
+- Holidays that only some German states have (`epiphany`, `corpus_christi`, `assumption`, `reformation_day`, `all_saints`, `repentance_day`) apply only when `opening.holiday_region` names the state (`BY`, `NW`, …).
+- Only add holiday rules when the park's own site says so. Without one, the holiday follows the ordinary hours. School holidays are not supported yet.
+
 ### Reopening around a month
 
 A park that says "open again in March" without a date or hours gets `opening.reopens_around: "2027-03"` (`yyyy-MM`). Use it only for an announcement like that; exact hours and `closed` exceptions stay the way to record anything with dates.
