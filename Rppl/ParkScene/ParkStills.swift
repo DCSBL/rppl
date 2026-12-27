@@ -4,8 +4,8 @@ import ImageIO
 import RpplCore
 import UniformTypeIdentifiers
 
-/// The pictures of the logbook cards. Kept on disk too, so the logbook opens with its parks in place instead of
-/// drawing them one by one.
+/// The pictures of the logbook cards, and the first moment of the screens behind them. Kept on disk too, so the logbook
+/// opens with its parks in place instead of drawing them one by one.
 final class ParkStills {
     static let shared = ParkStills()
 
@@ -30,15 +30,20 @@ final class ParkStills {
     }
 
     private let memory = NSCache<NSString, Still>()
+    /// The last picture of every session, whatever its size.
+    private var latest: [String: Key] = [:]
 
     private init() { memory.totalCostLimit = 96 * 1_024 * 1_024 }
 
     func known(_ key: Key) -> Still? { memory.object(forKey: key.name as NSString) }
 
+    /// Any picture of this session, to stand in for one of the right size.
+    func anyKnown(sessionId: String) -> CGImage? { latest[sessionId].flatMap(known)?.image }
+
     /// The picture made for this card in an earlier run of the app, whether or not it is still right.
     func stored(_ key: Key) async -> CGImage? {
         guard let stored = await Self.read(key.name + "_").first else { return nil }
-        keep(stored.image, stored.fingerprint, key.name)
+        keep(stored.image, stored.fingerprint, key)
         return stored.image
     }
 
@@ -49,8 +54,9 @@ final class ParkStills {
         Task {
             for sessionId in sessionIds {
                 // One for every size the card had, such as upright and on its side.
-                for stored in await Self.read(sessionId + "-") where memory.object(forKey: stored.name as NSString) == nil {
-                    keep(stored.image, stored.fingerprint, stored.name)
+                for stored in await Self.read(sessionId + "-") {
+                    let key = Key(sessionId: sessionId, width: stored.image.width, height: stored.image.height)
+                    if known(key) == nil { keep(stored.image, stored.fingerprint, key) }
                 }
             }
             isReady = true
@@ -65,13 +71,14 @@ final class ParkStills {
         if let known = known(key), known.fingerprint == fingerprint { return known.image }
         guard let ground = await ParkPhotos.shared.ground(for: request.park),
               let image = await request.image(on: ground, scale: Double(key.width) / request.size.x) else { return nil }
-        keep(image, fingerprint, key.name)
+        keep(image, fingerprint, key)
         Task(priority: .utility) { await Self.write(image, fingerprint, key) }
         return image
     }
 
-    private func keep(_ image: CGImage, _ fingerprint: String, _ name: String) {
-        memory.setObject(Still(image: image, fingerprint: fingerprint), forKey: name as NSString, cost: image.bytesPerRow * image.height)
+    private func keep(_ image: CGImage, _ fingerprint: String, _ key: Key) {
+        memory.setObject(Still(image: image, fingerprint: fingerprint), forKey: key.name as NSString, cost: image.bytesPerRow * image.height)
+        latest[key.sessionId] = key
     }
 
     // MARK: Disk
@@ -91,7 +98,6 @@ final class ParkStills {
     }()
 
     private nonisolated struct Stored: Sendable {
-        let name: String
         let fingerprint: String
         let image: CGImage
     }
@@ -108,11 +114,11 @@ final class ParkStills {
     @concurrent private nonisolated static func read(_ prefix: String) async -> [Stored] {
         files(prefix).compactMap { file in
             let parts = file.deletingPathExtension().lastPathComponent.split(separator: "_")
-            guard parts.count > 1, let fingerprint = parts.last,
+            guard let fingerprint = parts.last,
                   let source = CGImageSourceCreateWithURL(file as CFURL, nil),
                   let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
             else { return nil }
-            return Stored(name: parts.dropLast().joined(separator: "_"), fingerprint: String(fingerprint), image: image)
+            return Stored(fingerprint: String(fingerprint), image: image)
         }
     }
 

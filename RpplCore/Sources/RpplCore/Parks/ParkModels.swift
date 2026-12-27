@@ -457,6 +457,11 @@ public struct Park: Codable, Equatable, Hashable, Sendable, Identifiable {
             timeZone: resolvedTimeZone
         )
     }
+
+    /// Same exceptions, with consecutive identical days merged into one period.
+    public func upcomingExceptionPeriods(from date: Date = AppClock.now, days: Int = 90) -> [ParkExceptionPeriod] {
+        ParkExceptionPeriod.grouping(upcomingExceptions(from: date, days: days))
+    }
 }
 
 /// Opaque-string values for `SessionManifest.parkIdSource`.

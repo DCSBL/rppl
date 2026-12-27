@@ -70,7 +70,7 @@ struct ParkDetailView: View {
         let daySchedule = park.schedule()
         detailContainer(daySchedule)
             .background(RpplBackdrop())
-            .navigationTitle(parkSceneEnabled && !isTitleScrolledAway ? "" : park.compactName)
+            .navigationTitle(parkSceneEnabled ? "" : park.compactName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // One group with titled buttons: the bar can lay them out, or move them into its overflow,
@@ -180,11 +180,10 @@ struct ParkDetailView: View {
             ParkSceneScaffold(
                 sessionId: "park-\(park.id)", sky: sky,
                 park: ParkScene(place: park.location, cables: park.cables ?? [], photos: ParkPhotos.centers),
-                headerHeight: headerHeight, parkHeight: parkHeight, isTitleShown: isTitleScrolledAway, flies: true
+                headerHeight: headerHeight, parkHeight: parkHeight, title: isTitleScrolledAway ? park.compactName : nil, flies: true
             ) {
                 detailScroll(day, isOnPark: true)
                     .environment(\.isOnParkScene, true)
-                    .modifier(ParkSceneBar(isOnPark: true, isTitleShown: isTitleScrolledAway))
             }
         } else {
             detailScroll(day, isOnPark: false)
@@ -676,7 +675,7 @@ struct ParkDetailView: View {
 
     /// Announced one-offs (extra opening hours, closures, events) still ahead. Hidden when there are none.
     private var upcomingChangesCard: some View {
-        let occurrences = park.upcomingExceptions()
+        let occurrences = park.upcomingExceptionPeriods()
         return Group {
             if !occurrences.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
@@ -684,7 +683,7 @@ struct ParkDetailView: View {
                     ForEach(occurrences) { occurrence in
                         AdaptiveStack(rowAlignment: .firstTextBaseline) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(ParkFormatting.exceptionDate(occurrence.date, in: park))
+                                Text(ParkFormatting.exceptionPeriod(occurrence, in: park))
                                     .font(.subheadline)
                                     .foregroundStyle(Color.rpplText)
                                 Text([ParkFormatting.exceptionKind(occurrence.kind), occurrence.label].compactMap { $0 }.joined(separator: " · "))

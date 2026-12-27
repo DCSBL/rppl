@@ -141,3 +141,26 @@ struct ParkSchoolHolidaysTests {
         #expect(tuesday.windows.first?.startMinute == 15 * 60)
     }
 }
+
+struct ParkExceptionPeriodTests {
+    private func occurrence(_ date: String, kind: String = "closed", label: String? = "Winter break") -> ParkExceptionOccurrence {
+        ParkExceptionOccurrence(date: date, kind: kind, label: label, note: nil, windows: [])
+    }
+
+    @Test func consecutiveDaysBecomeOnePeriod() {
+        let periods = ParkExceptionPeriod.grouping([
+            occurrence("2027-02-27"), occurrence("2027-02-28"), occurrence("2027-03-01"),
+            occurrence("2027-03-05"),
+        ])
+        #expect(periods.map(\.from) == ["2027-02-27", "2027-03-05"])
+        #expect(periods.first?.until == "2027-03-01")
+        #expect(periods.last?.isSingleDay == true)
+    }
+
+    @Test func differentContentStaysApart() {
+        let periods = ParkExceptionPeriod.grouping([
+            occurrence("2027-01-01"), occurrence("2027-01-02", label: "Other"),
+        ])
+        #expect(periods.count == 2)
+    }
+}

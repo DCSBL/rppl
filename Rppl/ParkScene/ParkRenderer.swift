@@ -23,6 +23,7 @@ nonisolated final class ParkRenderer: @unchecked Sendable {
     let device: MTLDevice
     private let queue: MTLCommandQueue
     private let park: MTLRenderPipelineState
+    private let blur: MTLRenderPipelineState
     private let lens: MTLRenderPipelineState
     private let strokes: MTLRenderPipelineState
     private let land: MTLRenderPipelineState
@@ -47,6 +48,7 @@ nonisolated final class ParkRenderer: @unchecked Sendable {
                 return try device.makeRenderPipelineState(descriptor: descriptor)
             }
             park = try pipeline("parkFragment", .rgba16Float)
+            blur = try pipeline("parkBlur", .rgba16Float)
             lens = try pipeline("parkLens", Self.pictureFormat)
             strokes = try pipeline("parkStrokeColor", Self.pictureFormat, vertex: "parkStroke", blends: true)
             land = try pipeline("parkLand", .rgba8Unorm)
@@ -108,9 +110,16 @@ nonisolated final class ParkRenderer: @unchecked Sendable {
         blit.endEncoding()
     }
 
+    /// What the lens puts well out of focus, on a `softCanvas`: again whenever the ground or the tiles moved.
+    func drawBlur(of sharp: MTLTexture, uniforms: [SIMD4<Float>], to soft: MTLTexture, in commands: MTLCommandBuffer) {
+        draw(blur, reading: [sharp], uniforms: uniforms, to: soft, in: commands)
+    }
+
     /// The ground through the lens, with the park and its weather on it.
-    func drawPicture(_ moment: Moment, ground sharp: MTLTexture, to target: MTLTexture, in commands: MTLCommandBuffer) {
-        draw(lens, reading: [sharp], uniforms: moment.uniforms, to: target, in: commands) { encoder in
+    func drawPicture(
+        _ moment: Moment, ground sharp: MTLTexture, blur soft: MTLTexture, to target: MTLTexture, in commands: MTLCommandBuffer
+    ) {
+        draw(lens, reading: [sharp, soft], uniforms: moment.uniforms, to: target, in: commands) { encoder in
             let stride = MemoryLayout<SIMD4<Float>>.stride
             guard !moment.corners.isEmpty,
                   let corners = device.makeBuffer(bytes: moment.corners, length: moment.corners.count * stride) else { return }
@@ -125,18 +134,27 @@ nonisolated final class ParkRenderer: @unchecked Sendable {
         canvas(.rgba16Float, width: width, height: height, mipmapped: true)
     }
 
+    /// One pixel a point: `points` is the size of the picture.
+    func softCanvas(points: SIMD2<Double>) -> MTLTexture? {
+        canvas(.rgba16Float, width: max(1, Int(points.x)), height: max(1, Int(points.y)))
+    }
+
     func makeCommands() -> MTLCommandBuffer? { queue.makeCommandBuffer() }
 
     /// Nil when the GPU refused, such as in the background.
-    func image(_ ground: ParkGround, moment: Moment, ground size: SIMD2<Int>, width: Int, height: Int) async -> CGImage? {
+    func image(
+        _ ground: ParkGround, moment: Moment, points: SIMD2<Double>, ground size: SIMD2<Int>, width: Int, height: Int
+    ) async -> CGImage? {
         let bytesPerRow = width * 4
         guard width > 0, height > 0, size.x > 0, size.y > 0,
               let sharp = groundCanvas(width: size.x, height: size.y),
+              let soft = softCanvas(points: points),
               let target = canvas(Self.pictureFormat, width: width, height: height),
               let output = device.makeBuffer(length: bytesPerRow * height, options: .storageModeShared),
               let commands = makeCommands() else { return nil }
         drawGround(ground, uniforms: moment.uniforms, to: sharp, in: commands)
-        drawPicture(moment, ground: sharp, to: target, in: commands)
+        drawBlur(of: sharp, uniforms: moment.uniforms, to: soft, in: commands)
+        drawPicture(moment, ground: sharp, blur: soft, to: target, in: commands)
         guard let copy = commands.makeBlitCommandEncoder() else { return nil }
         copy.copy(
             from: target, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(),
