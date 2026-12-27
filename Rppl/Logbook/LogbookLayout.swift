@@ -1,3 +1,4 @@
+import RpplCore
 import SwiftUI
 
 enum LogbookLayout {
