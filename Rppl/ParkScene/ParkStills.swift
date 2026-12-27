@@ -68,9 +68,13 @@ final class ParkStills {
 
     /// The right picture, drawn when there is none. Nil without a GPU. `fingerprint` is that of what the request was made
     /// from, for whoever can tell without the request.
-    func still(_ request: ParkRequest, key: Key, fingerprint known: String? = nil) async -> CGImage? {
-        let described = known == nil ? await Self.fingerprint(String(describing: request)) : nil
-        guard let fingerprint = known ?? described else { return nil }
+    func still(_ request: ParkRequest, key: Key, fingerprint given: String? = nil) async -> CGImage? {
+        let fingerprint: String
+        if let given {
+            fingerprint = given
+        } else {
+            fingerprint = await Self.fingerprint(String(describing: request))
+        }
         if let known = known(key), known.fingerprint == fingerprint { return known.image }
         guard let ground = await ParkPhotos.shared.ground(for: request.park),
               let image = await request.image(on: ground, scale: Double(key.width) / request.size.x) else { return nil }
