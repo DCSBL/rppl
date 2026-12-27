@@ -1,7 +1,7 @@
 import RpplCore
 import SwiftUI
 
-/// Sessions, distance and speed over the whole logbook, in one row right under the title of the Logbook and
+/// Sessions, distance and speed over the whole logbook, in one small line right under the title of the Logbook and
 /// Statistics tabs. No tile of its own, so the first card starts higher. A tap on a figure cycles what it shows
 /// (quiet easter egg, no visual affordance); the choice is stored, so both tabs show the same.
 struct SeasonTotals: View {
@@ -13,52 +13,13 @@ struct SeasonTotals: View {
     let isLoading: Bool
 
     var body: some View {
-        let loading = isLoading
-        let countLabel: LocalizedStringKey
-        let countValue: Int
-        switch countTotal {
-        case .sessions:
-            countLabel = "Sessions"
-            countValue = season.sessionCount
-        case .sets:
-            countLabel = "Sets"
-            countValue = season.totalSets
-        case .laps:
-            countLabel = "Laps"
-            countValue = season.totalLaps
+        // Side by side when it fits on one line, else below each other. Never scaled, so the text size stays the
+        // same when a tap swaps the metric.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) { totals }
+            VStack(alignment: .leading, spacing: 0) { totals }
         }
-        let sessionsValue = loading ? "-" : "\(countValue)"
-
-        let distanceLabel: LocalizedStringKey
-        let distanceValue: String
-        switch distanceTotal {
-        case .distance:
-            distanceLabel = "Distance"
-            distanceValue = DistanceFormat.kilometers(season.totalDistanceMeters, fixedFraction: 1)
-        case .duration:
-            distanceLabel = "Total time"
-            distanceValue = DurationFormat.total(season.totalDuration, fractionDigits: 1)
-        case .riding:
-            distanceLabel = "Total riding time"
-            distanceValue = DurationFormat.total(season.totalRidingDuration, fractionDigits: 1)
-        }
-
-        let speedLabel: LocalizedStringKey = speedTotal == .max ? "Maximum speed" : "Average speed"
-        let speedShortLabel: LocalizedStringKey = speedTotal == .max ? "Max speed" : "Avg speed"
-        let speed = speedTotal == .max ? season.topSpeedKmh : season.typicalSpeedKmh
-        let speedValue = if let speed, speed > 0 { DistanceFormat.kilometersPerHour(speed) } else { "-" }
-
-        return AdaptiveStack(rowAlignment: .top, spacing: 12) {
-            totalMetric(value: sessionsValue, label: countLabel, id: "logbook-total-sessions") {
-                countTotal = countTotal.cycled()
-            }
-            totalMetric(value: loading ? "-" : distanceValue, label: distanceLabel, id: "logbook-total-distance") {
-                distanceTotal = distanceTotal.cycled()
-            }
-            totalMetric(value: loading ? "-" : speedValue, label: speedLabel, shortLabel: speedShortLabel, id: "logbook-total-speed") {
-                speedTotal = speedTotal.cycled()
-            }
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, LogbookLayout.titleInset)
         .sensoryFeedback(.selection, trigger: countTotal)
         .sensoryFeedback(.selection, trigger: speedTotal)
@@ -67,31 +28,86 @@ struct SeasonTotals: View {
         .accessibilityLabel(Text("Total"))
     }
 
-    /// A tap on `action` cycles what the total shows.
-    private func totalMetric(
-        value: String,
-        label: LocalizedStringKey,
-        shortLabel: LocalizedStringKey? = nil,
+    @ViewBuilder
+    private var totals: some View {
+        total(count, id: "logbook-total-sessions") { countTotal = countTotal.cycled() }
+
+        total(distance, suffix: distanceSuffix, label: distanceLabel, id: "logbook-total-distance") {
+            distanceTotal = distanceTotal.cycled()
+        }
+
+        let speed = speedTotal == .max ? season.topSpeedKmh : season.typicalSpeedKmh
+        total(
+            speed.flatMap { $0 > 0 ? DistanceFormat.kilometersPerHour($0) : nil } ?? "-",
+            suffix: speedTotal == .max ? "max" : "avg",
+            label: speedTotal == .max ? "Maximum speed" : "Average speed",
+            id: "logbook-total-speed"
+        ) {
+            speedTotal = speedTotal.cycled()
+        }
+    }
+
+    private var count: String {
+        switch countTotal {
+        case .sessions: LogbookFormatting.sessionCount(season.sessionCount)
+        case .sets: LogbookFormatting.setCount(season.totalSets)
+        case .laps: LogbookFormatting.lapCount(season.totalLaps)
+        }
+    }
+
+    private var distance: String {
+        switch distanceTotal {
+        case .distance: DistanceFormat.kilometers(season.totalDistanceMeters, fixedFraction: 1)
+        case .duration: DurationFormat.total(season.totalDuration, fractionDigits: 1)
+        case .riding: DurationFormat.total(season.totalRidingDuration, fractionDigits: 1)
+        }
+    }
+
+    private var distanceSuffix: LocalizedStringResource? {
+        switch distanceTotal {
+        case .distance: nil
+        case .duration: "total"
+        case .riding: "riding"
+        }
+    }
+
+    private var distanceLabel: LocalizedStringResource {
+        switch distanceTotal {
+        case .distance: "Distance"
+        case .duration: "Total time"
+        case .riding: "Total riding time"
+        }
+    }
+
+    /// A bold number with its unit and `suffix` in smaller text; a tap on `action` cycles what it shows. `label` is
+    /// the full name for VoiceOver, for a number whose unit does not name it.
+    private func total(
+        _ formatted: String,
+        suffix: LocalizedStringResource? = nil,
+        label: LocalizedStringResource? = nil,
         id: String,
         action: @escaping () -> Void
     ) -> some View {
-        // Full label when it fits on one line, else the abbreviation. Never scaled, so the text size
-        // stays the same when a tap swaps the metric.
-        let content = VStack(alignment: .leading, spacing: 2) {
-            MetricValue(value, size: .total)
-            ViewThatFits(in: .horizontal) {
-                if shortLabel != nil { Text(label).lineLimit(1) }
-                Text(shortLabel ?? label).lineLimit(2)
+        let shown = isLoading ? "-" : formatted
+        let parts = MetricDisplay.split(shown)
+        let small = [parts.unit, suffix.map { String(localized: $0) }].compactMap(\.self).joined(separator: " ")
+        return Button(action: action) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(parts.value)
+                    .font(.headline.monospacedDigit())
+                    .foregroundStyle(Color.rpplText)
+                if !small.isEmpty {
+                    Text(small)
+                        .font(.subheadline)
+                        .foregroundStyle(RpplDesign.secondaryText)
+                }
             }
-            .font(.subheadline)
-            .multilineTextAlignment(.leading)
-            .foregroundStyle(RpplDesign.secondaryText)
+            .lineLimit(1)
+            .padding(.vertical, 8)
+            .contentShape(.rect)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: [shown, label.map { String(localized: $0) }].compactMap(\.self).joined(separator: ", ")))
         .accessibilityIdentifier(id)
-
-        return Button(action: action) { content.contentShape(.rect) }
-            .buttonStyle(.plain)
     }
 }

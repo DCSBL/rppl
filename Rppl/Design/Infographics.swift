@@ -9,8 +9,6 @@ struct MetricValue: View {
     enum Size {
         case hero
         case large
-        /// Between `.medium` and `.large`: the logbook totals row.
-        case total
         case medium
         case small
 
@@ -18,7 +16,6 @@ struct MetricValue: View {
             switch self {
             case .hero: .largeTitle.bold().monospacedDigit()
             case .large: .title.bold().monospacedDigit()
-            case .total: .title2.bold().monospacedDigit() // replaced by a scaled 25 pt font in `MetricValue`
             case .medium: .title2.bold().monospacedDigit()
             case .small: .title3.bold().monospacedDigit()
             }
@@ -28,15 +25,12 @@ struct MetricValue: View {
             switch self {
             case .hero: .title3.weight(.semibold)
             case .large: .headline
-            case .total: .subheadline.weight(.semibold)
             case .medium: .subheadline.weight(.semibold)
             case .small: .footnote.weight(.semibold)
             }
         }
     }
 
-    /// `.total` size: 25 pt at default size (between `.title2` 22 and `.title` 28), scales with Dynamic Type.
-    @ScaledMetric(relativeTo: .title2) private var totalPointSize: CGFloat = 25
     private let parts: MetricDisplay.Parts
     private let size: Size
     private let caption: LocalizedStringKey?
@@ -53,7 +47,7 @@ struct MetricValue: View {
         VStack(alignment: .leading, spacing: 2) {
             if dynamicTypeSize.isAccessibilitySize {
                 Text(parts.value)
-                    .font(valueFont)
+                    .font(size.valueFont)
                     .foregroundStyle(valueColor)
                 if let unit = parts.unit {
                     Text(unit)
@@ -77,14 +71,9 @@ struct MetricValue: View {
     private var valueColor: Color { isOnParkScene ? .white : Color.rpplText }
     private var unitColor: Color { isOnParkScene ? .white : RpplDesign.secondaryText }
 
-    /// `.total` stops growing at 56 pt, where `.title2` ends at the largest accessibility size.
-    private var valueFont: Font {
-        size == .total ? .system(size: min(totalPointSize, 56), weight: .bold).monospacedDigit() : size.valueFont
-    }
-
     private var attributed: AttributedString {
         var value = AttributedString(parts.value)
-        value.font = valueFont
+        value.font = size.valueFont
         guard let unit = parts.unit else { return value }
         var suffix = AttributedString("\u{00A0}" + unit)
         suffix.font = size.unitFont

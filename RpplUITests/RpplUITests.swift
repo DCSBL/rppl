@@ -194,7 +194,7 @@ final class RpplUITests: XCTestCase {
         let save = app.buttons["Save"]
         XCTAssertTrue(save.waitForExistence(timeout: 15))
         save.tap()
-        // The totals tile is one combined button; its label reads "5, Sessions".
+        // The totals tile is one combined button; its label reads "5 sessions".
         let sessions = total("logbook-total-sessions")
         XCTAssertTrue(sessions.waitForExistence(timeout: 15))
         expectation(for: NSPredicate(format: "label BEGINSWITH '5'"), evaluatedWith: sessions)
@@ -305,13 +305,13 @@ final class RpplUITests: XCTestCase {
         let sessions = total("logbook-total-sessions")
         XCTAssertTrue(sessions.waitForExistence(timeout: 30))
         app.scrollTo(sessions)
-        XCTAssertTrue(sessions.label.contains("Sessions"), sessions.label)
+        XCTAssertTrue(sessions.label.contains("sessions"), sessions.label)
         sessions.tap()
-        XCTAssertTrue(sessions.label.contains("Sets"), sessions.label)
+        XCTAssertTrue(sessions.label.contains("sets"), sessions.label)
         sessions.tap()
-        XCTAssertTrue(sessions.label.contains("Laps"), sessions.label)
+        XCTAssertTrue(sessions.label.contains("laps"), sessions.label)
         sessions.tap()
-        XCTAssertTrue(sessions.label.contains("Sessions"), sessions.label)
+        XCTAssertTrue(sessions.label.contains("sessions"), sessions.label)
     }
 
     @MainActor

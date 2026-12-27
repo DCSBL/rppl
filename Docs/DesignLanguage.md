@@ -28,7 +28,7 @@ Code lives in `Rppl/Design/`. `DesignGallery.swift` has previews for light, dark
 | `Gauge` + `.rpplBar(tint:)` | A value against a max: avg vs max speed, sets vs laps. `dot: true` shows the value as a dot on a full-width track (cable speed). |
 | `TimelineBar` | Spans on a timeline at their real position and length (sets across a session, `MetricDisplay.span` in Core). Decorative. |
 | `StatChip` | Symbol + value (+ caption) in compact rows, like session cards. |
-| `SeasonTotals` | Three numbers of the whole logbook in one row under the large title (Logbook and Statistics). No tile: it belongs to the title, and the first card starts higher. |
+| `SeasonTotals` | Three numbers of the whole logbook in one small line under the large title (Logbook and Statistics). No tile: it belongs to the title, and the first card starts higher. |
 | Month header | Logbook sections (`MonthGroup` in Core): month on the left, sessions and distance on the right. Loose text between cards takes `LogbookLayout.titleInset`, in line with the title. |
 | Swift Charts | Series over time or per set. Always with an accessibility chart descriptor. |
 | `ImmersiveMapScaffold` | A full-bleed map behind a scrolling screen (session detail). The map keeps a fixed height per window and text tier; the scroll content starts below it with a spacer (the tap target for the full-screen map) and slides over it. Buttons stay in the navigation bar and text never overlays the map, so nothing overlaps. The park detail is meant to reuse it. |

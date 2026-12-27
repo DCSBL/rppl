@@ -77,6 +77,10 @@ enum LogbookFormatting {
         String(localized: "\(count) laps")
     }
 
+    static func sessionCount(_ count: Int) -> String {
+        String(localized: "\(count) sessions")
+    }
+
     static func setsAndLaps(sets: Int?, laps: Int?) -> String {
         let setsText = sets.map(setCount) ?? unknownCount
         let lapsText = laps.map(lapCount) ?? unknownCount
@@ -94,7 +98,7 @@ enum LogbookFormatting {
 
     /// "3 sessions · 48 km"; without the distance when no session has one.
     static func sessionsAndDistance(sessions: Int, meters: Double) -> String {
-        let count = String(localized: "\(sessions) sessions")
+        let count = sessionCount(sessions)
         return meters > 0 ? "\(count) · \(DistanceFormat.kilometers(meters))" : count
     }
 
