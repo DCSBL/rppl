@@ -33,10 +33,12 @@ struct ParkSceneView: View {
     @State private var still: CGImage?
     /// The park of a whole screen.
     @State private var stage: ParkStage?
+    @State private var loading: Task<Void, Never>?
 
     var body: some View {
         GeometryReader { proxy in
             let request = park.flatMap { makeRequest($0, size: proxy.size) }, key = self.key(proxy.size)
+            let run = Run(request: request, size: proxy.size, isPlain: isPlain)
             ZStack {
                 backdrop
                 if isPlain {
@@ -58,21 +60,15 @@ struct ParkSceneView: View {
                     }
                 }
             }
-            .task(id: Run(request: request, size: proxy.size, isPlain: isPlain)) {
-                guard !isPlain, proxy.size.width > 0, proxy.size.height > 0 else { return }
-                if motion == nil {
-                    await loadStill(request, key: key)
-                } else if let request, stage?.request != request, let ground = await ParkPhotos.shared.ground(for: request.park) {
-                    let camera = await request.preparedCamera()
-                    guard !Task.isCancelled else { return }
-                    withRpplAnimation(stage == nil ? .easeOut(duration: 0.3) : nil) {
-                        stage = ParkStage(request: request, camera: camera, ground: ground)
-                    }
-                    // For the next time this screen opens, once it has come to rest.
-                    try? await Task.sleep(for: .seconds(1.5))
-                    guard !Task.isCancelled else { return }
-                    _ = await ParkStills.shared.still(request, key: key)
-                }
+            .task(id: run) {
+                guard motion == nil, !isPlain, proxy.size.width > 0, proxy.size.height > 0 else { return }
+                await loadStill(request, key: key)
+            }
+            // Not a `.task`: SwiftUI cancels those while a screen is pushed, and does not always start them again.
+            .onChange(of: run, initial: true) {
+                loading?.cancel()
+                guard motion != nil, !isPlain, let request, stage?.request != request else { return }
+                loading = Task { await loadStage(request, key: key) }
             }
         }
         .accessibilityHidden(true)
@@ -107,6 +103,19 @@ struct ParkSceneView: View {
             ),
             hasPark: !dynamicTypeSize.hidesDecoration
         )
+    }
+
+    private func loadStage(_ request: ParkRequest, key: ParkStills.Key) async {
+        guard let ground = await ParkPhotos.shared.ground(for: request.park) else { return }
+        let camera = await request.preparedCamera()
+        guard !Task.isCancelled else { return }
+        withRpplAnimation(stage == nil ? .easeOut(duration: 0.3) : nil) {
+            stage = ParkStage(request: request, camera: camera, ground: ground)
+        }
+        // For the next time this screen opens, once it has come to rest.
+        try? await Task.sleep(for: .seconds(1.5))
+        guard !Task.isCancelled else { return }
+        _ = await ParkStills.shared.still(request, key: key)
     }
 
     private func loadStill(_ request: ParkRequest?, key: ParkStills.Key) async {
