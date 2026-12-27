@@ -1101,11 +1101,26 @@ private struct ParkThumbnailView: View {
 /// edited picture: MapKit shows its own logo and legal text, and nothing is cropped away.
 private struct ParkStartMap: View {
     let park: Park
+    /// A map takes over a tenth of a second to make, on the main thread: a row gets one once it has stayed in view for a
+    /// moment, so scrolling past makes none.
+    @State private var isShown = false
 
     var body: some View {
+        ZStack {
+            Color.rpplFill
+            if isShown { map.transition(.opacity) }
+        }
+        .task {
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            withRpplAnimation(.easeOut(duration: 0.3)) { isShown = true }
+        }
+    }
+
+    private var map: some View {
         let place = (park.cables ?? []).lazy.compactMap { $0.starts.first?.point.coordinate }.first ?? park.location
         let coordinate = CLLocationCoordinate2D(latitude: place.lat, longitude: place.lon)
-        Map(initialPosition: .camera(MapCamera(centerCoordinate: coordinate, distance: 900)), interactionModes: []) {
+        return Map(initialPosition: .camera(MapCamera(centerCoordinate: coordinate, distance: 900)), interactionModes: []) {
             Annotation("", coordinate: coordinate, anchor: .center) {
                 Circle()
                     .fill(Color.rpplAccent)
@@ -1159,12 +1174,14 @@ private struct ParkCard: View {
     /// (a wrapping Layout inside a List row does not grow the row, see the chips below).
     @ViewBuilder private var cableBadges: some View {
         let cables = (park.cables ?? []).filter(ParkCableBadge.shows)
-        if !cables.isEmpty {
+        // Only the rows that differ: most parks have one cable, and every candidate is laid out to see whether it fits.
+        let perRow = [3, 2, 1].filter { $0 < cables.count }
+        if cables.count == 1 {
+            badgeRows(cables, perRow: 1)
+        } else if !cables.isEmpty {
             ViewThatFits(in: .horizontal) {
                 badgeRows(cables, perRow: cables.count)
-                badgeRows(cables, perRow: 3)
-                badgeRows(cables, perRow: 2)
-                badgeRows(cables, perRow: 1)
+                ForEach(perRow, id: \.self) { badgeRows(cables, perRow: $0) }
             }
         }
     }

@@ -682,7 +682,27 @@ extension ParkOpenStatusDetail {
 /// reads green when the filtered date is open. "Opens tomorrow" and "Closed" never gain a time,
 /// they're plain status, not a window.
 enum ParkStatusBadge {
+    /// What a park's badge says in one minute. A closed park looks up to a year ahead for its next opening, and a list
+    /// asks again for every card each time it is drawn.
+    private struct Moment: Hashable {
+        let park: Park
+        let filterDate: Date?
+        let minute: Int
+    }
+
+    private static var known: [Moment: (text: String, color: Color)?] = [:]
+
     static func text(for park: Park, filterDate: Date?, now: Date = AppClock.now) -> (text: String, color: Color)? {
+        let moment = Moment(park: park, filterDate: filterDate, minute: Int(now.timeIntervalSinceReferenceDate / 60))
+        if let badge = known[moment] { return badge }
+        // The minute before is of no use any more.
+        if known.count > 400 { known.removeAll(keepingCapacity: true) }
+        let badge = worked(for: park, filterDate: filterDate, now: now)
+        known.updateValue(badge, forKey: moment)
+        return badge
+    }
+
+    private static func worked(for park: Park, filterDate: Date?, now: Date) -> (text: String, color: Color)? {
         if let filterDate {
             let day = park.schedule(on: filterDate)
             guard day.isScheduleKnown else {
