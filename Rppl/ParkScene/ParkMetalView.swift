@@ -1,6 +1,7 @@
 import Metal
 import RpplCore
 import SwiftUI
+import Synchronization
 
 /// A park ready to be drawn.
 struct ParkStage {
@@ -36,6 +37,11 @@ struct ParkMetalView: UIViewRepresentable {
     }
 }
 
+/// Frames handed to the GPU that it has not finished. Counted off the main thread, where the GPU reports.
+private nonisolated final class ParkFrames: Sendable {
+    let waiting = Atomic<Int>(0)
+}
+
 final class ParkDisplay: UIView {
     override class var layerClass: AnyClass { CAMetalLayer.self }
 
@@ -62,6 +68,7 @@ final class ParkDisplay: UIView {
     private var rate: Float = 60
     private var hurry = 0.0
     private var lastScrolled: CGFloat = 0
+    private let frames = ParkFrames()
 
     private var time = 0.0
     /// Degrees a finger turned the park; springs back.
@@ -187,6 +194,9 @@ final class ParkDisplay: UIView {
         let settles = rested == 20 && sharpScale < ParkRequest.groundScale
         guard movesGround || settles || falls || drawn?.tilesTop != next.tilesTop || drawn?.dim != next.dim else { return }
         guard let layer = layer as? CAMetalLayer, layer.drawableSize.width > 0, let renderer = ParkRenderer.shared else { return }
+        // A GPU that is behind, such as while another park loads, gets no more: with all its pictures in use the screen
+        // would make the main thread wait for one, up to a second every frame.
+        guard frames.waiting.load(ordering: .relaxed) < 2 else { return }
         let request = stage.request
         // The lap stays with ground that is not drawn again.
         var next = next
@@ -212,11 +222,12 @@ final class ParkDisplay: UIView {
         }
         if blurs { renderer.drawBlur(of: sharp, uniforms: moment.uniforms, to: soft, in: commands) }
         renderer.drawPicture(moment, ground: sharp, blur: soft, to: drawable.texture, in: commands)
-        if movesGround {
-            commands.addCompletedHandler { [weak self] done in
-                let seconds = done.gpuEndTime - done.gpuStartTime
-                Task { @MainActor [weak self] in self?.adapt(seconds) }
-            }
+        frames.waiting.add(1, ordering: .relaxed)
+        commands.addCompletedHandler { [weak self, frames] done in
+            frames.waiting.subtract(1, ordering: .relaxed)
+            guard movesGround else { return }
+            let seconds = done.gpuEndTime - done.gpuStartTime
+            Task { @MainActor [weak self] in self?.adapt(seconds) }
         }
         commands.present(drawable)
         commands.commit()

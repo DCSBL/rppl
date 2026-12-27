@@ -134,7 +134,12 @@ final class ParkPhotos {
         let pictures = Self.pictures[park.center]
         let key = [SIMD2(park.center.lat, park.center.lon)] + (pictures == nil ? park.waterline : [])
         if let known = grounds.first(where: { $0.key == key }) { return await known.task.value }
-        let task = Task { await Self.load(pictures, for: park) }
+        // One at a time: a logbook of many parks would otherwise unpack all their photos at once, some 70 MB each.
+        let earlier = grounds.last?.task
+        let task = Task<ParkGround?, Never> {
+            _ = await earlier?.value
+            return await Self.load(pictures, for: park)
+        }
         grounds.append((key, task))
         if grounds.count > Self.keepOnGPU { grounds.removeFirst() }
         return await task.value
