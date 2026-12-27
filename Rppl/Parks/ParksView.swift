@@ -958,6 +958,28 @@ private struct ParkThumbnailView: View {
     }
 }
 
+/// The Apple Maps satellite around where a park starts, for a park without an aerial photo of our own. A live map, not an
+/// edited picture: MapKit shows its own logo and legal text, and nothing is cropped away.
+private struct ParkStartMap: View {
+    let park: Park
+
+    var body: some View {
+        let place = (park.cables ?? []).lazy.compactMap { $0.starts.first?.point }.first ?? park.location
+        let coordinate = CLLocationCoordinate2D(latitude: place.lat, longitude: place.lon)
+        Map(initialPosition: .camera(MapCamera(centerCoordinate: coordinate, distance: 900)), interactionModes: []) {
+            Annotation("", coordinate: coordinate, anchor: .center) {
+                Circle()
+                    .fill(Color.rpplAccent)
+                    .frame(width: 14, height: 14)
+                    .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+            }
+        }
+        .mapStyle(.imagery)
+        .mapControlVisibility(.hidden)
+        .allowsHitTesting(false)
+    }
+}
+
 private struct ParkCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let park: Park
@@ -972,6 +994,8 @@ private struct ParkCard: View {
     @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
     /// Aerial photo of the park, with "Park scene" on.
     @State private var thumbnail: ParkThumbnail?
+    /// The park has no aerial photo of our own: its row shows the Apple Maps satellite at the start instead.
+    @State private var hasNoPhoto = false
 
     private var statusBadge: (text: String, color: Color)? {
         ParkStatusBadge.text(for: park, filterDate: filterDate)
@@ -1080,14 +1104,22 @@ private struct ParkCard: View {
 
     private var photo: ParkThumbnail? { dynamicTypeSize.hidesDecoration ? nil : thumbnail }
 
+    private var showsStartMap: Bool { hasNoPhoto && photo == nil && !dynamicTypeSize.hidesDecoration }
+
     var body: some View {
         cardContent
             // Room for the photo, which lies over the card's own padding.
-            .padding(.leading, photo == nil ? 0 : Self.photoWidth)
+            .padding(.leading, photo == nil && !showsStartMap ? 0 : Self.photoWidth)
             .logbookCardChrome()
             .overlay(alignment: .leading) {
                 if let photo {
                     ParkThumbnailView(thumbnail: photo)
+                        .frame(width: Self.photoWidth)
+                        .frame(maxHeight: .infinity)
+                        .clipped()
+                        .accessibilityHidden(true)
+                } else if showsStartMap {
+                    ParkStartMap(park: park)
                         .frame(width: Self.photoWidth)
                         .frame(maxHeight: .infinity)
                         .clipped()
@@ -1098,6 +1130,7 @@ private struct ParkCard: View {
             .task(id: park.id) {
                 guard parkSceneEnabled else { return }
                 thumbnail = await ParkPhotos.shared.thumbnail(for: park)
+                hasNoPhoto = thumbnail == nil
             }
             .overlay {
                 RoundedRectangle(cornerRadius: LogbookLayout.cardCornerRadius, style: .continuous)
