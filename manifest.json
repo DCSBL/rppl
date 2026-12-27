@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "dataVersion": 7,
-  "publishedAt": "2026-12-27T14:10:15Z",
+  "dataVersion": 8,
+  "publishedAt": "2026-12-27T19:20:37Z",
   "enabled": true,
   "minAppSchema": 1,
   "maxAppSchema": 1,
@@ -159,7 +159,7 @@
     {
       "id": "outsider-oudenaarde",
       "file": "outsider-oudenaarde.yaml",
-      "sha256": "e40de02ec7e674871d9aba2cd8d4376aaac3d41ca3a3b739ba57a5b440af6f1a"
+      "sha256": "c74a3fca8f8582100f54069b70d3265bbc68486226ce4d9543ed97e301588875"
     },
     {
       "id": "pineapple-wakepark-rossau",
@@ -169,7 +169,7 @@
     {
       "id": "project7-rotterdam",
       "file": "project7-rotterdam.yaml",
-      "sha256": "f466ead13d3eac5a923ca0c05021cf396669a8342c3aa8ca9e0363453b37c784"
+      "sha256": "d23e5e5a9e64c4ffd41b4288ae1917d9e62bf03af3ef2980913eea9904e4cdc2"
     },
     {
       "id": "schotsman-kamperland",

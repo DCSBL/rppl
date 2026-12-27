@@ -17,6 +17,8 @@ history:
     description: winter break, reopens on 27 March 2027
   - date: 2026-12-27
     description: add the Paasvakantie hours from the park's hours image as school holiday rules (Flanders)
+  - date: 2026-12-27
+    description: add the dates of the Paasvakantie of 2027, for app versions that do not know school holidays
 
 name: The Outsider Cablepark
 short_name: The Outsider
@@ -76,6 +78,8 @@ opening:
     - label: Paasvakantie
       school_holidays:
         - easter
+      from: "2027-03-29"
+      until: "2027-04-11"
       days:
         - weekdays
       open: "15:00"
@@ -83,6 +87,8 @@ opening:
     - label: Paasvakantie
       school_holidays:
         - easter
+      from: "2027-03-29"
+      until: "2027-04-11"
       days:
         - sat
       open: "13:00"
@@ -90,6 +96,8 @@ opening:
     - label: Paasvakantie
       school_holidays:
         - easter
+      from: "2027-03-29"
+      until: "2027-04-11"
       days:
         - sun
       open: "15:00"
