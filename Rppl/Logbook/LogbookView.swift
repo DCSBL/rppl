@@ -767,7 +767,8 @@ private struct SessionCard: View {
             .font(.footnote)
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            Text(sessionMetaParts.joined(separator: " · "))
+            // No breaks inside a part, so a narrow column (iPhone Duo unfolded) wraps at a dot.
+            Text(sessionMetaParts.map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: " · "))
                 .font(.footnote)
                 .lineLimit(2)
                 .minimumScaleFactor(0.85)
