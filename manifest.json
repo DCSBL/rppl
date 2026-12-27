@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "dataVersion": 8,
-  "publishedAt": "2026-12-27T19:20:37Z",
+  "dataVersion": 9,
+  "publishedAt": "2026-12-27T21:00:13Z",
   "enabled": true,
   "minAppSchema": 1,
   "maxAppSchema": 1,
@@ -169,7 +169,7 @@
     {
       "id": "project7-rotterdam",
       "file": "project7-rotterdam.yaml",
-      "sha256": "d23e5e5a9e64c4ffd41b4288ae1917d9e62bf03af3ef2980913eea9904e4cdc2"
+      "sha256": "f12450b6f430ab14040bf20c8fd8cf27e52119d5d238d282202292bbe033faba"
     },
     {
       "id": "schotsman-kamperland",
