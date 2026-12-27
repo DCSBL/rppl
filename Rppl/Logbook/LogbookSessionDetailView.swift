@@ -136,13 +136,6 @@ struct LogbookSessionDetailView: View {
 
     private var parkHeight: CGFloat { dynamicTypeSize.hidesDecoration ? 40 : 220 }
 
-    /// Changes when the park behind the screen has to be worked out; nil until everything it needs is there.
-    private var parkSceneKey: String? {
-        guard parkSceneEnabled, loadPhase == .ready, !parks.isEmpty, let manifest,
-              isManual || !allLocations.isEmpty || loadedToken == reloadToken else { return nil }
-        return "\(manifest.sessionId)|\(matchedPark?.id ?? "")|\(allLocations.count)"
-    }
-
     var body: some View {
         detailContainer
             .background(RpplBackdrop())
@@ -162,8 +155,6 @@ struct LogbookSessionDetailView: View {
                 Text(flagSaveError ?? "")
             }
             .task { await loadParks() }
-            // Here and not on the scaffold, which can go away and come back while the session loads.
-            .task(id: parkSceneKey) { await loadParkScene() }
             .task(id: waterEstimateKey) {
                 guard waterEstimateKey != nil, let store, let manifest, let sessionStats else { return }
                 if let estimate = await SessionWaterEstimate.fetchIfNeeded(
@@ -520,10 +511,14 @@ struct LogbookSessionDetailView: View {
         }
     }
 
+    /// Part of the session load, not a `.task` of the view: from the second session on SwiftUI cancels those while the
+    /// screen slides in and never starts them again, which left every later session without its park.
     private func loadParkScene() async {
-        ParkTrace.add("load key \(parkSceneKey ?? "nil") place \(place != nil) manifest \(manifest != nil)")
+        ParkTrace.add("load place \(place != nil) manifest \(manifest != nil)")
         defer { ParkTrace.add("load done \(parkScene != nil) cancelled \(Task.isCancelled)") }
-        guard parkSceneKey != nil, let place, let manifest else { return }
+        guard parkSceneEnabled, let manifest else { return }
+        if parks.isEmpty { await loadParks() }
+        guard let place else { return }
         let locations = allLocations, cables = matchedPark?.cables ?? []
         var lap: AverageLap?
         if !locations.isEmpty, let sessionStats {
@@ -594,6 +589,7 @@ struct LogbookSessionDetailView: View {
                 }
                 if skyScene != nil, ParkPhotos.covers(matchedPark), let license = ParkPhotos.license {
                     Link("Aerial photo, edited: \(ParkPhotos.credit)", destination: license)
+                        .multilineTextAlignment(.leading)
                         .font(.caption2)
                         .foregroundStyle(.white)
                 }
@@ -1229,6 +1225,7 @@ struct LogbookSessionDetailView: View {
                 try Task.checkCancellation()
                 applyFullBundle(bundle)
                 loadPhase = .ready
+                await loadParkScene()
             }
             loadedToken = token
         } catch is CancellationError {
@@ -1279,6 +1276,8 @@ struct LogbookSessionDetailView: View {
         let sortedLocations = locations.sorted { $0.timestamp < $1.timestamp }
         allLocations = sortedLocations
         applyTrackLayers(locations: sortedLocations, sets: sets)
+        await loadParkScene()
+        try Task.checkCancellation()
         let wantsCharts = UserDefaults.standard.bool(forKey: AppSettingsKey.debugSetCharts)
         let (telemetry, impacts) = try await StoreIO.runOffMain {
             let motion = (try? store.readMotionSamples(sessionId: sessionId)) ?? []
