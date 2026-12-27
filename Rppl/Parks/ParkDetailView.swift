@@ -36,6 +36,11 @@ struct ParkDetailView: View {
     @State private var confirmRemove = false
     @State private var showReopeningEvent = false
     @State private var showShareWithRppl = false
+    @AppStorage(AppSettingsKey.debugParkScene) private var parkSceneEnabled = false
+    /// Fixed when the screen opens, so the sky and the camera angle do not change while it is open.
+    @State private var openedAt = AppClock.now
+    @State private var headerHeight: CGFloat = 0
+    @State private var isTitleScrolledAway = false
 
     private var bookingURL: URL? {
         park.links?.first { $0.kind.lowercased() == "booking" }.flatMap { URL(string: $0.url) }
@@ -63,17 +68,142 @@ struct ParkDetailView: View {
     var body: some View {
         // Without opening times the Today card says so ("Opening hours unknown"); nothing to switch on.
         let daySchedule = park.schedule()
+        detailContainer(daySchedule)
+            .background(RpplBackdrop())
+            .navigationTitle(parkSceneEnabled && !isTitleScrolledAway ? "" : park.compactName)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                // One group with titled buttons: the bar can lay them out, or move them into its overflow,
+                // as one stable item instead of rebuilding loose icon-only items.
+                ToolbarItemGroup(placement: .primaryAction) {
+                    if isFavorite {
+                        Button("Remove favorite", systemImage: "star.fill", action: onToggleFavorite)
+                    } else {
+                        Button("Add favorite", systemImage: "star", action: onToggleFavorite)
+                    }
+                    if editorEnabled {
+                        editMenu
+                    }
+                }
+            }
+            .alert("Share with Rppl?", isPresented: $showShareWithRppl) {
+                Button("Share with Rppl") { sendToRppl() }
+                Button("Other app or file") { ParkShare.share(park) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Your changes to this park can go to the developers. Otherwise pick any app.")
+            }
+            .sheet(isPresented: $showEditor) {
+                ParkEditorView(original: park, resuming: resumeDraft)
+            }
+            .alert("Continue your unsaved changes?", isPresented: $askAboutDraft) {
+                Button("Continue editing") {
+                    resumeDraft = drafts.draft(editing: park.id)
+                    showEditor = true
+                }
+                Button("Start over", role: .destructive) {
+                    if let draft = drafts.draft(editing: park.id) { drafts.delete(draft) }
+                    resumeDraft = nil
+                    showEditor = true
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("You have changes to this park that were not saved.")
+            }
+            .sheet(isPresented: $showMail) {
+                ParkMailComposer(park: park, changedSections: changedSections) { showMail = false }
+                    .ignoresSafeArea()
+            }
+            .alert(removeTitle, isPresented: $confirmRemove) {
+                Button(removeTitle, role: .destructive) {
+                    let removesCustomPark = entry?.origin == .custom
+                    ParkStore.shared.removeUserVersion(id: park.id)
+                    if removesCustomPark { dismiss() }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(removeMessage)
+            }
+            .task {
+                drafts.reload()
+                async let weatherResult = weatherProvider.weather(for: park)
+                async let waterTemperatureResult = waterTemperatureProvider.temperature(for: park)
+                weather = await weatherResult
+                if let plannedDay {
+                    plannedForecast = await weatherProvider.forecast(for: park, on: plannedDay)
+                }
+                waterTemperature = await waterTemperatureResult
+                waterTemperatureChecked = true
+            }
+            .onChange(of: waterTemperatureEnabled) { _, isEnabled in
+                guard isEnabled else { return }
+                Task {
+                    waterTemperature = await waterTemperatureProvider.temperature(for: park)
+                    waterTemperatureChecked = true
+                }
+            }
+            .alert(
+                String(localized: "Show water temperature?"),
+                isPresented: $showWaterTemperaturePrompt
+            ) {
+                Button(String(localized: "Not now"), role: .cancel) {
+                    didDeclineWaterTemperaturePrompt = true
+                }
+                Button(String(localized: "OK")) {
+                    waterTemperatureEnabled = true
+                }
+            } message: {
+                Text(
+                    "Rppl fetches this from an external, official water-monitoring service. The reading is an estimate. You can change this later in Settings."
+                )
+            }
+    }
+
+    // MARK: Park scene
+
+    private var parkHeight: CGFloat { dynamicTypeSize.hidesDecoration ? 40 : 220 }
+
+    /// The sky of the park now. What the phone has not measured stays clear.
+    private var sky: SkyScene {
+        SkyScene(
+            startedAt: openedAt, endedAt: openedAt, latitude: park.location.lat, longitude: park.location.lon,
+            weather: SessionWeather(
+                temperatureCelsius: weather?.temperatureCelsius ?? 12, humidityPercent: 60,
+                windSpeedKmh: weather?.windKmh, windDirectionDegrees: weather?.windDirectionDegrees
+            )
+        )
+    }
+
+    @ViewBuilder
+    private func detailContainer(_ day: ParkDaySchedule) -> some View {
+        if parkSceneEnabled {
+            ParkSceneScaffold(
+                sessionId: "park-\(park.id)", sky: sky,
+                park: ParkScene(place: park.location, cables: park.cables ?? [], photos: ParkPhotos.centers),
+                headerHeight: headerHeight, parkHeight: parkHeight, isTitleShown: isTitleScrolledAway, flies: true
+            ) {
+                detailScroll(day, isOnPark: true)
+                    .environment(\.isOnParkScene, true)
+                    .modifier(ParkSceneBar(isOnPark: true, isTitleShown: isTitleScrolledAway))
+            }
+        } else {
+            detailScroll(day, isOnPark: false)
+        }
+    }
+
+    private func detailScroll(_ day: ParkDaySchedule, isOnPark: Bool) -> some View {
         ScrollView {
             VStack(spacing: 12) {
+                if isOnPark { parkHeader(day) }
                 updateCard
                 mapCard
                 if let plannedDay {
                     plannedDayCard(plannedDay)
                 }
-                todayCard(daySchedule)
+                todayCard(day)
                 upcomingChangesCard
                 openingTimesCard
-                blocksCard(daySchedule)
+                blocksCard(day)
                 ForEach(Array((park.cables ?? []).enumerated()), id: \.offset) { _, cable in
                     cableCard(cable)
                 }
@@ -82,6 +212,13 @@ struct ParkDetailView: View {
                 aboutCard
                 linksCard
                 footer
+                if isOnPark, ParkPhotos.covers(park), let license = ParkPhotos.license {
+                    Link(destination: license) {
+                        Text("Aerial photo, edited: \(ParkPhotos.credit)").multilineTextAlignment(.leading)
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.white)
+                }
             }
             .padding(.vertical, 8)
             .readableWidth()
@@ -89,94 +226,35 @@ struct ParkDetailView: View {
         .detailMargins(isBesideList ? LogbookLayout.wideInset : LogbookLayout.horizontalInset)
         // UI tests find the open park by its id (RpplSplitNavigationTests).
         .accessibilityIdentifier("park-detail-\(park.id)")
-        .background(RpplBackdrop())
-        .navigationTitle(park.compactName)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            // One group with titled buttons: the bar can lay them out, or move them into its overflow,
-            // as one stable item instead of rebuilding loose icon-only items.
-            ToolbarItemGroup(placement: .primaryAction) {
-                if isFavorite {
-                    Button("Remove favorite", systemImage: "star.fill", action: onToggleFavorite)
-                } else {
-                    Button("Add favorite", systemImage: "star", action: onToggleFavorite)
-                }
-                if editorEnabled {
-                    editMenu
-                }
+    }
+
+    /// The name and today's opening on the park, then the open space it shows in. The map card below keeps the address.
+    private func parkHeader(_ day: ParkDaySchedule) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(park.compactName)
+                    .font(.largeTitle.bold())
+                    .foregroundStyle(.white)
+                Text(headerStatus(day))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
             }
+            .padding(.top, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+            .onGeometryChange(for: Bool.self) { proxy in
+                // The name has left the top of the screen, whatever the text size.
+                proxy.frame(in: .scrollView).minY < -proxy.size.height * 0.4
+            } action: { isTitleScrolledAway = $0 }
+            // The stack's own spacing follows the gap.
+            Color.clear.frame(height: parkHeight - 20).parkTurnArea()
         }
-        .alert("Share with Rppl?", isPresented: $showShareWithRppl) {
-            Button("Share with Rppl") { sendToRppl() }
-            Button("Other app or file") { ParkShare.share(park) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Your changes to this park can go to the developers. Otherwise pick any app.")
-        }
-        .sheet(isPresented: $showEditor) {
-            ParkEditorView(original: park, resuming: resumeDraft)
-        }
-        .alert("Continue your unsaved changes?", isPresented: $askAboutDraft) {
-            Button("Continue editing") {
-                resumeDraft = drafts.draft(editing: park.id)
-                showEditor = true
-            }
-            Button("Start over", role: .destructive) {
-                if let draft = drafts.draft(editing: park.id) { drafts.delete(draft) }
-                resumeDraft = nil
-                showEditor = true
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("You have changes to this park that were not saved.")
-        }
-        .sheet(isPresented: $showMail) {
-            ParkMailComposer(park: park, changedSections: changedSections) { showMail = false }
-                .ignoresSafeArea()
-        }
-        .alert(removeTitle, isPresented: $confirmRemove) {
-            Button(removeTitle, role: .destructive) {
-                let removesCustomPark = entry?.origin == .custom
-                ParkStore.shared.removeUserVersion(id: park.id)
-                if removesCustomPark { dismiss() }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(removeMessage)
-        }
-        .task {
-            drafts.reload()
-            async let weatherResult = weatherProvider.weather(for: park)
-            async let waterTemperatureResult = waterTemperatureProvider.temperature(for: park)
-            weather = await weatherResult
-            if let plannedDay {
-                plannedForecast = await weatherProvider.forecast(for: park, on: plannedDay)
-            }
-            waterTemperature = await waterTemperatureResult
-            waterTemperatureChecked = true
-        }
-        .onChange(of: waterTemperatureEnabled) { _, isEnabled in
-            guard isEnabled else { return }
-            Task {
-                waterTemperature = await waterTemperatureProvider.temperature(for: park)
-                waterTemperatureChecked = true
-            }
-        }
-        .alert(
-            String(localized: "Show water temperature?"),
-            isPresented: $showWaterTemperaturePrompt
-        ) {
-            Button(String(localized: "Not now"), role: .cancel) {
-                didDeclineWaterTemperaturePrompt = true
-            }
-            Button(String(localized: "OK")) {
-                waterTemperatureEnabled = true
-            }
-        } message: {
-            Text(
-                "Rppl fetches this from an external, official water-monitoring service. The reading is an estimate. You can change this later in Settings."
-            )
-        }
+    }
+
+    private func headerStatus(_ day: ParkDaySchedule) -> String {
+        if !day.isScheduleKnown { return String(localized: "Opening hours unknown") }
+        if day.isOpen, let window = day.windows.first { return ParkFormatting.openFromTo(window) }
+        return String(localized: "Closed today")
     }
 
     // MARK: Editing
