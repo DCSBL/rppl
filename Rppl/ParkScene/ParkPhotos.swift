@@ -85,7 +85,7 @@ final class ParkPhotos {
 
     private let thumbnails = NSCache<NSString, CGImage>()
 
-    /// Side in metres of the square `thumbnail` shows when no cable asks for more.
+    /// Side in metres of the square `thumbnail` shows.
     nonisolated static let thumbnailMeters = sideMeters / 2
 
     /// A small square of the aerial photo around the park with its cables on it, for rows of a list. Nil without a photo.
