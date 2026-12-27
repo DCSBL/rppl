@@ -14,6 +14,8 @@ public struct ParkDrawing: Sendable {
     private let zones: ParkTextZones
     private let time: Double
     private let light: ParkLight
+    /// Nil when the land is drawn: the water lies around the cable there.
+    private let water: ParkWater?
     /// Below this the park is out of focus, behind tiles.
     private let tilesTop: Double
 
@@ -22,13 +24,14 @@ public struct ParkDrawing: Sendable {
 
     public init(
         scene: ParkScene, sky: SkyScene, camera: ParkCamera, zones: ParkTextZones, time: Double, hasGround: Bool = true,
-        tilesTop: Double = .infinity
+        water: ParkWater? = nil, tilesTop: Double = .infinity
     ) {
         self.scene = scene
         self.sky = sky
         self.camera = camera
         self.zones = zones
         self.time = time
+        self.water = water
         self.tilesTop = tilesTop
         light = ParkLight(sky)
         if hasGround { addShadows() }
@@ -139,9 +142,11 @@ public struct ParkDrawing: Sendable {
     private mutating func addCable(_ towers: [ParkTower]) {
         guard towers.count > 1 else { return }
         var points: [SIMD3<Double>] = []
-        for (index, tower) in towers.enumerated() {
+        // Between two towers it runs back the way it came: one line, both ends on a wheel.
+        let isLoop = towers.count > 2
+        for (index, tower) in towers.enumerated() where isLoop || index == 0 {
             let next = towers[(index + 1) % towers.count]
-            for step in 0..<12 {
+            for step in 0..<(isLoop ? 12 : 13) {
                 let part = Double(step) / 12
                 var point = tower.wheel + (next.wheel - tower.wheel) * part
                 point.z -= 4 * part * (1 - part)
@@ -149,11 +154,12 @@ public struct ParkDrawing: Sendable {
             }
         }
         let shown = project(points)
-        line(shown, width: 1.8, [black(0.3)], closed: true)
-        line(shown, width: 0.8, [color(steel, 0.85)], closed: true)
+        line(shown, width: 1.8, [black(0.3)], closed: isLoop)
+        line(shown, width: 0.8, [color(steel, 0.85)], closed: isLoop)
     }
 
     private mutating func add(_ tower: ParkTower) {
+        if let frame = tower.frame { return add(frame, under: tower.wheel) }
         let steel = steel, scale = camera.project(tower.wheel).scale
         addLattice(from: tower.foot, to: tower.top, widths: (1.05, 0.6), bays: 12, foot: steel * 0.55)
         addLattice(from: tower.joint, to: tower.tip, widths: (0.75, 0.6), bays: 7, foot: steel)
@@ -165,9 +171,34 @@ public struct ParkDrawing: Sendable {
         line(rim, width: max(1.1, 0.5 * scale), [color(steel)], closed: true)
     }
 
-    /// Two chords with cross bracing; `widths` are half widths in metres at both ends.
+    private mutating func add(_ frame: ParkTowerFrame, under wheel: SIMD3<Double>) {
+        let steel = steel, scale = camera.project(wheel).scale, up = SIMD3(0, 0, 1.0)
+        let bar = max(0.8, 0.34 * scale)
+        if water?.contains(SIMD2(frame.float.x, frame.float.y)) ?? true {
+            // The float: a black drum with a post.
+            let rubber = steel * 0.14
+            dot(camera.project(frame.float + up * 0.5).point, radius: 1.5 * scale, color(rubber))
+            line(project([frame.float + up, frame.float + up * 4]), width: bar, [color(rubber)])
+            for end in frame.crossbar { line(project([end, frame.float + up]), width: bar * 0.7, [color(steel)]) }
+        }
+        for foot in frame.feet {
+            addLattice(from: foot, to: wheel - up, widths: (0.5, 0.35), bays: 10, foot: steel * 0.55, isLadder: true)
+        }
+        line(project(frame.crossbar), width: bar, [color(steel * 0.8)])
+        // The platform under the wheel, and the wheel upright in line with the cable.
+        let across = (frame.feet[1] - frame.feet[0]) / 8, along = (frame.float - SIMD3(wheel.x, wheel.y, 0)) / 7
+        line(project([wheel - up * 2.2 - across * 1.4, wheel - up * 2.2 + across * 1.4]), width: 0.7 * scale, [color(steel * 0.7)])
+        let rim = project((0..<16).map { step in
+            let angle = Double(step) / 8 * .pi
+            return wheel + (along * cos(angle) + up * sin(angle)) * 1.1
+        })
+        line(rim, width: max(1.1, 0.5 * scale), [color(steel)], closed: true)
+    }
+
+    /// Two chords with cross bracing, or rungs for a ladder; `widths` are half widths in metres at both ends.
     private mutating func addLattice(
-        from start: SIMD3<Double>, to end: SIMD3<Double>, widths: (Double, Double), bays: Int, foot: SIMD3<Double>
+        from start: SIMD3<Double>, to end: SIMD3<Double>, widths: (Double, Double), bays: Int, foot: SIMD3<Double>,
+        isLadder: Bool = false
     ) {
         let near = camera.project(start), far = camera.project(end), steel = steel
         let along = far.point - near.point, length = max(1, hypot(along.x, along.y))
@@ -181,7 +212,7 @@ public struct ParkDrawing: Sendable {
         var side = -1.0
         for bay in 0..<bays {
             let from = Double(bay) / Double(bays), to = Double(bay + 1) / Double(bays)
-            line([at(from, side), at(to, -side)], width: max(0.35, 0.17 * scale), [shade(from), shade(to)])
+            line([at(isLadder ? to : from, side), at(to, -side)], width: max(0.35, 0.17 * scale), [shade(from), shade(to)])
             side = -side
         }
         for side in [-1.0, 1] {
@@ -198,6 +229,10 @@ public struct ParkDrawing: Sendable {
         }
         for tower in cables.joined() {
             let scale = camera.project(tower.foot).scale
+            if let frame = tower.frame {
+                for foot in frame.feet { line(project([foot, shadow(tower.wheel)]), width: max(0.9, scale * 0.9), [dark]) }
+                continue
+            }
             line(project([shadow(tower.foot), shadow(tower.top)]), width: max(1, scale * 1.5), [dark])
             line(project([shadow(tower.joint), shadow(tower.wheel)]), width: max(0.9, scale * 1.1), [dark])
         }

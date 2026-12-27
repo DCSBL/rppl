@@ -212,8 +212,8 @@ final class ParkDisplay: UIView {
         }
         guard let sharp, let soft, let commands = renderer.makeCommands(), let drawable = layer.nextDrawable() else { return }
         let moment = request.moment(
-            camera: stage.camera.turned(by: SIMD2(next.turn, 0)), time: next.time, scale: scale, ground: ground,
-            tilesTop: next.tilesTop, dim: next.dim
+            camera: stage.camera.turned(by: SIMD2(next.turn, 0)), time: next.time, scale: scale,
+            water: stage.ground.water, ground: ground, tilesTop: next.tilesTop, dim: next.dim
         )
         if movesGround || settles {
             renderer.drawGround(stage.ground, uniforms: moment.uniforms, to: sharp, in: commands)
