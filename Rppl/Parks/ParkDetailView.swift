@@ -1,6 +1,7 @@
 import MapKit
 import RpplCore
 import SwiftUI
+import UIKit
 
 struct ParkDetailView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -273,8 +274,37 @@ struct ParkDetailView: View {
         return day.isOpen ? .green : .red
     }
 
-    /// Navigate, book and the full-screen map, right under the name; the map tile further down keeps the address.
+    /// Navigate, book and the full-screen map, right under the name, with the address under them.
     private var actionRow: some View {
+        VStack(spacing: 8) {
+            actionButtons
+            if let address = park.address {
+                addressButton(address)
+                    .font(.subheadline)
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.5), radius: 2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(.top, 4)
+    }
+
+    /// The address starts directions, like the Navigate button; a long press copies the plain text, not a maps link.
+    private func addressButton(_ address: String) -> some View {
+        Button {
+            ParkNavigation.openDirections(to: park)
+        } label: {
+            Label {
+                Text(address).multilineTextAlignment(.leading)
+            } icon: {
+                Image(systemName: "mappin.and.ellipse")
+            }
+        }
+        .buttonStyle(.plain)
+        .copyable(address)
+    }
+
+    private var actionButtons: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) {
                 navigateButton
@@ -294,7 +324,6 @@ struct ParkDetailView: View {
                 mapButton
             }
         }
-        .padding(.top, 4)
     }
 
     private var navigateButton: some View {
@@ -911,17 +940,29 @@ struct ParkDetailView: View {
         let phoneURL = park.phone.flatMap { URL(string: "tel:" + $0.filter { $0.isNumber || $0 == "+" }) }
         let mailURL = park.email.flatMap { URL(string: "mailto:\($0)") }
         let webURL = park.website.flatMap { URL(string: $0) }
-        if phoneURL != nil || mailURL != nil || webURL != nil {
+        if park.address != nil || phoneURL != nil || mailURL != nil || webURL != nil {
             VStack(alignment: .leading, spacing: 12) {
                 sectionTitle("Contact")
+                if let address = park.address {
+                    // Looks and works like the links below: a tap starts directions, a long press copies the address.
+                    Button {
+                        ParkNavigation.openDirections(to: park)
+                    } label: {
+                        contactRow(address, short: "Navigate", systemImage: "mappin.and.ellipse")
+                    }
+                    .copyable(address)
+                }
                 if let phone = park.phone, let phoneURL {
                     Link(destination: phoneURL) { contactRow(phone, short: "Call", systemImage: "phone") }
+                        .copyable(phone)
                 }
                 if let email = park.email, let mailURL {
                     Link(destination: mailURL) { contactRow(email, short: "Mail", systemImage: "envelope") }
+                        .copyable(email)
                 }
                 if let website = park.website, let webURL {
                     Link(destination: webURL) { contactRow(website, short: "Website", systemImage: "safari") }
+                        .copyable(website)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1271,6 +1312,13 @@ private struct ParkMap: View {
 }
 
 private extension View {
+    /// A long press offers to copy the plain value (a number, an address, a web address), never a link made from it.
+    func copyable(_ value: String) -> some View {
+        contextMenu {
+            Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = value }
+        }
+    }
+
     /// Accent tint layered over the normal nested fill, so highlights stay lighter than the card in dark mode.
     func parkHighlightBackground(_ highlighted: Bool, opacity: Double) -> some View {
         logbookNestedBackground(highlighted ? Color.rpplAccent.opacity(opacity) : Color.clear)
