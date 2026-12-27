@@ -364,7 +364,9 @@ struct ParkDetailView: View {
                 .buttonStyle(.plain)
             }
             .frame(height: 220)
-            .logbookNestedClip()
+            // On the park scene the map runs to the edges of its tile, not inside a second border.
+            .logbookNestedClip(isFlush: parkSceneEnabled)
+            .padding([.top, .horizontal], parkSceneEnabled ? -RpplDesign.tilePadding : 0)
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(Text("Map"))
@@ -400,6 +402,7 @@ struct ParkDetailView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .logbookCardChrome()
+        .clipShape(.rect(cornerRadius: parkSceneEnabled ? RpplDesign.tileCornerRadius : 0, style: .continuous))
     }
 
     /// The filter date when it is a day other than today.

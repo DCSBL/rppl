@@ -1047,23 +1047,28 @@ private struct ParkCard: View {
         .contentShape(Rectangle())
     }
 
-    private var rowContent: some View {
-        HStack(alignment: .top, spacing: 12) {
-            if let thumbnail, !dynamicTypeSize.hidesDecoration {
-                Image(decorative: thumbnail, scale: 1)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 80, height: 80)
-                    .clipShape(.rect(cornerRadius: 16, style: .continuous))
-                    .accessibilityHidden(true)
-            }
-            cardContent
-        }
-    }
+    /// Width of the aerial photo along the left edge of the card.
+    private static let photoWidth: CGFloat = 92
+
+    private var photo: CGImage? { dynamicTypeSize.hidesDecoration ? nil : thumbnail }
 
     var body: some View {
-        rowContent
+        cardContent
+            // Room for the photo, which lies over the card's own padding.
+            .padding(.leading, photo == nil ? 0 : Self.photoWidth)
             .logbookCardChrome()
+            .overlay(alignment: .leading) {
+                if let photo {
+                    Image(decorative: photo, scale: 1)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: Self.photoWidth)
+                        .frame(maxHeight: .infinity)
+                        .clipped()
+                        .accessibilityHidden(true)
+                }
+            }
+            .clipShape(.rect(cornerRadius: RpplDesign.tileCornerRadius, style: .continuous))
             .task(id: park.id) {
                 guard parkSceneEnabled else { return }
                 thumbnail = await ParkPhotos.shared.thumbnail(for: park)
