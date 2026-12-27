@@ -33,9 +33,10 @@ public struct ParkDrawing: Sendable {
         light = ParkLight(sky)
         if hasGround { addShadows() }
         addLap()
-        addCable()
+        for towers in cables { addCable(towers) }
         // Far towers first.
-        for tower in scene.towers.sorted(by: { camera.project($0.foot).scale < camera.project($1.foot).scale }) { add(tower) }
+        for tower in cables.joined().sorted(by: { camera.project($0.foot).scale < camera.project($1.foot).scale }) { add(tower) }
+        fadeOutBehindHeader()
         if sky.snow > 0 { addSnow() }
         if sky.rain > 0 { addRain() }
     }
@@ -44,8 +45,12 @@ public struct ParkDrawing: Sendable {
 
     /// Points a line is out of focus at this height, at least `feather`.
     private func softness(at point: SIMD2<Double>, feather: Double) -> Double {
-        let part = min(1, max(0, (point.y - tilesTop) / 40 + 0.5))
-        return max(feather, ParkTextZones.tileBlur * part * part * (3 - 2 * part))
+        max(feather, ParkTextZones.tileBlur * Self.smooth((point.y - tilesTop) / 40 + 0.5))
+    }
+
+    private static func smooth(_ part: Double) -> Double {
+        let part = min(1, max(0, part))
+        return part * part * (3 - 2 * part)
     }
 
     /// A line through `points`; one colour, or one for each point.
@@ -100,6 +105,13 @@ public struct ParkDrawing: Sendable {
         }
     }
 
+    /// The cable of another lake can reach up to the title: it fades out there, where the ground is out of focus.
+    private mutating func fadeOutBehindHeader() {
+        for index in stride(from: 0, to: corners.count, by: 3) {
+            corners[index + 1].w *= Float(Self.smooth(Double(corners[index].y) / max(zones.headerBottom, 1) * 2 - 1))
+        }
+    }
+
     private func project(_ points: [SIMD3<Double>]) -> [SIMD2<Double>] { points.map { camera.project($0).point } }
 
     private func color(_ value: SIMD3<Double>, _ opacity: Double = 1) -> SIMD4<Double> { SIMD4(value, opacity) }
@@ -122,11 +134,13 @@ public struct ParkDrawing: Sendable {
         (SIMD3(0.93, 0.95, 0.97) * 0.7 + light.tint * 0.3) * (0.38 + 0.62 * light.day)
     }
 
-    private mutating func addCable() {
-        guard scene.towers.count > 1 else { return }
+    private var cables: [[ParkTower]] { [scene.towers] + scene.otherCables }
+
+    private mutating func addCable(_ towers: [ParkTower]) {
+        guard towers.count > 1 else { return }
         var points: [SIMD3<Double>] = []
-        for (index, tower) in scene.towers.enumerated() {
-            let next = scene.towers[(index + 1) % scene.towers.count]
+        for (index, tower) in towers.enumerated() {
+            let next = towers[(index + 1) % towers.count]
             for step in 0..<12 {
                 let part = Double(step) / 12
                 var point = tower.wheel + (next.wheel - tower.wheel) * part
@@ -182,7 +196,7 @@ public struct ParkDrawing: Sendable {
         func shadow(_ point: SIMD3<Double>) -> SIMD3<Double> {
             SIMD3(point.x - sun.x * reach * point.z, point.y - sun.y * reach * point.z, 0)
         }
-        for tower in scene.towers {
+        for tower in cables.joined() {
             let scale = camera.project(tower.foot).scale
             line(project([shadow(tower.foot), shadow(tower.top)]), width: max(1, scale * 1.5), [dark])
             line(project([shadow(tower.joint), shadow(tower.wheel)]), width: max(0.9, scale * 1.1), [dark])

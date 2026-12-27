@@ -71,6 +71,19 @@ struct ParkSceneTests {
         #expect(ParkScene(place: Self.place, cables: [cable([(5_000, 0), (5_200, 0)])]).towers.isEmpty)
     }
 
+    @Test func showsTheOtherCablesOnThePhoto() {
+        let short = cable([(300, 0), (300, 150)]), away = cable([(700, 0), (900, 0)])
+        let scene = ParkScene(place: Self.place, cables: [short, rectangle, away], photos: [Self.place])
+        #expect(scene.towers.count == 4 && scene.otherCables.map(\.count) == [2])
+        #expect(ParkScene(place: Self.place, cables: [short, rectangle]).otherCables.isEmpty)
+    }
+
+    @Test func findsTheCableOfAParkWithItsPinAtTheGate() {
+        for park in ParkCatalog.loadBundled() where park.hasCableGeo {
+            #expect(!ParkScene(place: park.location, cables: park.cables ?? []).towers.isEmpty, "\(park.id)")
+        }
+    }
+
     @Test func standsInTheMiddleOfANearbyPhoto() {
         let near = ParkCoordinate(lat: 52.0003, lon: 5), far = ParkCoordinate(lat: 52.002, lon: 5)
         let scene = ParkScene(place: Self.place, cables: [rectangle], photos: [far, near])
