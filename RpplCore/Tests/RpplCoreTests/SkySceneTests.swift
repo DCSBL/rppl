@@ -37,6 +37,9 @@ struct SkySceneTests {
         #expect(try scene(weather(code: "isolatedThunderstorms")).hasThunder)
         let snow = try scene(weather(mm: 1, code: "heavySnow"))
         #expect(snow.snow > 0.5 && snow.rain == 0)
+        // Rain by name, without an amount.
+        let heavy = try scene(weather(mm: 0, code: "heavyRain")), drizzle = try scene(weather(code: "drizzle"))
+        #expect(heavy.rain > drizzle.rain && drizzle.rain > 0 && drizzle.cloud > 0.5)
         #expect(try scene(weather(code: "somethingNew")) == scene(weather()))
     }
 
@@ -47,6 +50,18 @@ struct SkySceneTests {
         #expect((260...300).contains(evening.sunAzimuth))
         #expect(evening.sunAltitude < 25)
         #expect(morning.seed != evening.seed)
+    }
+
+    @Test func onlyMissingWeatherIsFilledIn() {
+        let past = SessionWeather(
+            temperatureCelsius: 9, humidityPercent: 90, windSpeedKmh: 40, windDirectionDegrees: 200,
+            precipitationMmPerHour: 2, cloudCoverPercent: 100, conditionCode: "rain"
+        )
+        let measured = weather(mm: 0, cloud: 20)
+        let filled = measured.filled(from: past)
+        #expect(!measured.isComplete && filled.isComplete)
+        #expect(filled.temperatureCelsius == 20 && filled.windSpeedKmh == 14 && filled.precipitationMmPerHour == 0 && filled.cloudCoverPercent == 20)
+        #expect(filled.windDirectionDegrees == 200 && filled.conditionCode == "rain")
     }
 
     @Test func weatherWithoutSkyFieldsStillDecodes() throws {
