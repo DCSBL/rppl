@@ -61,6 +61,8 @@ struct ParksView: View {
     /// When the width class last changed (fold or unfold); the list reports a deselection around then.
     @State private var sizeClassChangedAt = Date.distantPast
     @State private var pendingBack: Task<Void, Never>?
+    /// Collapsed: the park whose page is on screen, not covered by a map and not left.
+    @State private var shownParkID: String?
     @AppStorage(AppSettingsKey.mapUsesSatellite) private var mapUsesSatellite = false
     @FocusState private var searchFieldFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
@@ -298,17 +300,21 @@ struct ParksView: View {
             guard id != nil, horizontalSizeClass == .compact else { return }
             withRpplAnimation { compactColumn = .detail }
         }
-        // Back to the list clears the selection, but only once the column has stayed there: while a screen
-        // pushed on the park pops (the full-screen map) or the window folds or unfolds, the column may pass
-        // through the list and the park must stay open.
+        // Back to the list clears the selection, but only once the park has left the screen: when a screen pushed on
+        // the park pops (the full-screen map), the system reports the list column too, and the park must stay open.
         .onChange(of: compactColumn) { _, column in
             pendingBack?.cancel()
             WakeLog.debug(.ui, "compact column \(column == .sidebar ? "sidebar" : "detail"), compact \(isCompact)")
             guard column == .sidebar, isCompact else { return }
             pendingBack = Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(450))
+                try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled, compactColumn == .sidebar, isCompact else { return }
-                selectedParkID = nil
+                if let shownParkID, shownParkID == selectedParkID {
+                    // So that the real way back is reported as a change again.
+                    compactColumn = .detail
+                } else {
+                    selectedParkID = nil
+                }
             }
         }
         // Fold and unfold keep the open park: beside the list it has to be pushed on a fresh stack, and
@@ -636,6 +642,8 @@ struct ParksView: View {
         if horizontalSizeClass == .compact, let park = selectedPark {
             NavigationStack {
                 ParkDetailContainer(park: park, plannedDate: openFilterDate)
+                    .onAppear { shownParkID = park.id }
+                    .onDisappear { if shownParkID == park.id { shownParkID = nil } }
             }
             .id(park.id)
         } else {

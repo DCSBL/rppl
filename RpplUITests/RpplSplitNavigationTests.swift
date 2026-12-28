@@ -187,11 +187,20 @@ final class RpplSplitNavigationTests: XCTestCase {
         let map = app.buttons["Map"].firstMatch
         check(app.scrollToElement(map, in: nil), "no map button on the park")
         map.tap()
-        sleep(1)
+        let screen = app.descendants(matching: .any)["park-map-lakeside-zwolle"].firstMatch
+        check(waitShown(screen), "the map did not open")
+        // A map that opens and closes by itself is gone again by now.
+        sleep(2)
+        check(screen.exists, "the map did not stay open")
         tapBack()
         // Longer than the delay that confirms a back to the list.
         sleep(2)
         check(parkDetail("lakeside-zwolle").exists, "back from the map left the park")
+        // And the next back is the one that leaves it.
+        tapBack()
+        check(waitGone(parkDetail("lakeside-zwolle")), "back did not close the park")
+        sleep(2)
+        check(!parkDetail("lakeside-zwolle").exists, "the park came back by itself")
     }
 
     @MainActor
