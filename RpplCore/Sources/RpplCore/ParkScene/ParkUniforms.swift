@@ -26,8 +26,9 @@ public struct ParkTextZones: Hashable, Sendable {
     public func frame(width: Double, height: Double? = nil) -> SIMD4<Double> {
         var top = headerBottom, bottom = footerTop, left = leading
         if let height {
+            let cut = bottom > height - 16
             bottom = min(bottom, height - 16)
-            if bottom - top < Self.leastRoom {
+            if cut, bottom - top < Self.leastRoom {
                 top = max(0, bottom - Self.leastRoom)
                 if width > 1.5 * height { left = max(left, width * 0.45) }
             }
