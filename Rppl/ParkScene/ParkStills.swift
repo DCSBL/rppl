@@ -162,7 +162,17 @@ final class ParkStills {
         String(ParkDataHash.sha256Hex(Data((build + text).utf8)).prefix(16))
     }
 
-    nonisolated static func heic(_ image: CGImage) -> Data? {
+    private nonisolated static let encoding = DispatchQueue(label: "nl.dcsbl.rppl.heic", qos: .utility)
+
+    /// One picture at a time and not on the threads of Swift tasks: the encoder waits for threads of its own, and with a
+    /// few of them waiting there none is left. Then every task in the app stops.
+    nonisolated static func heic(_ image: CGImage) async -> Data? {
+        await withCheckedContinuation { done in
+            encoding.async { done.resume(returning: encoded(image)) }
+        }
+    }
+
+    private nonisolated static func encoded(_ image: CGImage) -> Data? {
         let data = NSMutableData()
         guard let target = CGImageDestinationCreateWithData(data, UTType.heic.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(target, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
@@ -186,7 +196,7 @@ final class ParkStills {
         // The sizes it was looked at longest ago make room.
         let sizes = files(key.sessionId + "-").sorted { lastLooked($0) > lastLooked($1) }
         for old in sizes.dropFirst(keepSizes - 1) { try? FileManager.default.removeItem(at: old) }
-        guard let data = heic(image) else { return }
+        guard let data = await heic(image) else { return }
         do {
             let file = folder.appending(path: "\(key.name)_\(fingerprint).heic")
             try data.write(to: file, options: .atomic)

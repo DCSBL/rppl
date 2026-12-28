@@ -106,8 +106,9 @@ final class ParkPhotos {
             image = known
         } else {
             guard let made = try? await StoreIO.runOffMain({ Self.thumbnailImage(file) }) else { return nil }
-            thumbnails.setObject(made, forKey: key, cost: made.bytesPerRow * made.height)
-            image = made
+            image = made.image
+            thumbnails.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
+            if !made.isStored { Task(priority: .utility) { await Self.store(image, of: file) } }
         }
         let lines = Self.lines(of: park, around: scene.center)
         // Without a traced cable the pin of the park is all there is to show.
@@ -154,19 +155,18 @@ final class ParkPhotos {
             try? FileManager.default.removeItem(at: thumbnailFolder.appending(path: old))
         }
         for file in files where !Task.isCancelled && !FileManager.default.fileExists(atPath: thumbnailFile(of: file).path) {
-            _ = thumbnailImage(file)
-            await Task.yield()
+            guard let made = thumbnailImage(file), !made.isStored else { continue }
+            await store(made.image, of: file)
         }
     }
 
     private nonisolated static let thumbnailPixels = 900
 
-    /// The whole photo, small: rows turn and zoom it so the cable fits.
-    private nonisolated static func thumbnailImage(_ file: URL) -> CGImage? {
-        let stored = thumbnailFile(of: file)
-        if let source = CGImageSourceCreateWithURL(stored as CFURL, nil),
+    /// The whole photo, small: rows turn and zoom it so the cable fits. `isStored` is false when it was made just now.
+    private nonisolated static func thumbnailImage(_ file: URL) -> (image: CGImage, isStored: Bool)? {
+        if let source = CGImageSourceCreateWithURL(thumbnailFile(of: file) as CFURL, nil),
            let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) {
-            return image
+            return (image, true)
         }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -175,8 +175,11 @@ final class ParkPhotos {
         ]
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
               let full = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        try? ParkStills.heic(full)?.write(to: stored, options: .atomic)
-        return full
+        return (full, false)
+    }
+
+    @concurrent private nonisolated static func store(_ image: CGImage, of file: URL) async {
+        try? await ParkStills.heic(image)?.write(to: thumbnailFile(of: file), options: .atomic)
     }
 
     /// Nil without a GPU.
