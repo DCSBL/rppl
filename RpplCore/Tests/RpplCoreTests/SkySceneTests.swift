@@ -51,7 +51,8 @@ struct SkySceneTests {
         #expect(try abs(fog(1_000) - 0.5) < 0.01 && fog(200) > 0.8)
         // The name says there was fog, even when the visibility of the hour is better.
         #expect(try fog(8_000, code: "foggy") == 0.5)
-        #expect(try scene(weather(cloud: 0, visibility: 50)).cloud == 1)
+        // Some light comes through: the fog itself is part of the cover.
+        #expect(try scene(weather(cloud: 100, visibility: 50)).cloud < 0.7)
     }
 
     @Test func onlyPoorVisibilityIsWorthShowing() {

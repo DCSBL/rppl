@@ -33,11 +33,9 @@ public struct ParkDrawing: Sendable {
         light = ParkLight(sky)
         if hasGround { addShadows() }
         addLap()
-        let park = corners.count
         for towers in cables { addCable(towers) }
         // Far towers first.
         for tower in cables.joined().sorted(by: { camera.project($0.foot).scale < camera.project($1.foot).scale }) { add(tower) }
-        if sky.fog > 0 { fadeInFog(from: park) }
         fadeOutBehindHeader()
         if sky.snow > 0 { addSnow() }
         if sky.rain > 0 { addRain() }
@@ -111,15 +109,6 @@ public struct ParkDrawing: Sendable {
     private mutating func fadeOutBehindHeader() {
         for index in stride(from: 0, to: corners.count, by: 3) {
             corners[index + 1].w *= Float(Self.smooth(Double(corners[index].y) / max(zones.headerBottom, 1) * 2 - 1))
-        }
-    }
-
-    /// Fog swallows cable and towers, the far ones first. The lap stays: it is not part of the view but of the session.
-    private mutating func fadeInFog(from start: Int) {
-        let room = max(zones.footerTop - zones.headerBottom, 1)
-        for index in stride(from: start, to: corners.count, by: 3) {
-            let far = min(1, max(0, (zones.footerTop - Double(corners[index].y)) / room))
-            corners[index + 1].w *= Float(1 - sky.fog * sky.fog * (0.35 + 0.5 * far))
         }
     }
 
@@ -208,8 +197,12 @@ public struct ParkDrawing: Sendable {
             let half = (widths.0 + (widths.1 - widths.0) * part) * (near.scale + (far.scale - near.scale) * part)
             return near.point + along * part + aside * half * side
         }
-        func shade(_ part: Double) -> SIMD4<Double> { color(foot + (steel - foot) * min(1, part / 0.45)) }
-        line([near.point, far.point], width: (widths.0 + widths.1) * 1.25 * scale, [black(0.26)])
+        // Fog lies low: what stands on the ground comes up out of it.
+        let hidden = start.z == 0 ? sky.fog * 0.85 : 0
+        func shade(_ part: Double) -> SIMD4<Double> {
+            color(foot + (steel - foot) * min(1, part / 0.45), 1 - hidden * (1 - Self.smooth(part / 0.7)))
+        }
+        line([near.point, far.point], width: (widths.0 + widths.1) * 1.25 * scale, [black(0.26 * (1 - hidden)), black(0.26)])
         var side = -1.0
         for bay in 0..<bays {
             let from = Double(bay) / Double(bays), to = Double(bay + 1) / Double(bays)
@@ -224,7 +217,7 @@ public struct ParkDrawing: Sendable {
     private mutating func addShadows() {
         guard sky.sunAltitude > 1, sky.cloud < 0.9 else { return }
         let sun = ParkUniforms.shineDirection(sky), reach = min(3, 1 / max(0.01, sun.z))
-        let dark = black(0.5 * min(1, (0.9 - sky.cloud) / 0.4))
+        let dark = black(0.5 * min(1, (0.9 - sky.cloud) / 0.4) * (1 - sky.fog * 0.7))
         func shadow(_ point: SIMD3<Double>) -> SIMD3<Double> {
             SIMD3(point.x - sun.x * reach * point.z, point.y - sun.y * reach * point.z, 0)
         }

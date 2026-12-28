@@ -175,12 +175,27 @@ nonisolated enum ParkShader {
         float3 mist = mix(mix(zenith, low, 0.25), low, over * 0.6) * 0.5 + sunColor * 0.05 * (1.0 - over);
         color = mix(color, mist, smoothstep(eye.z * 1.15, eye.z * 3.0, t) * 0.3 * rain + 0.05 * over);
         if (fog > 0.0) {
-            float2 fp = eye.xy + (16.0 - eye.z) / d.z * d.xy;
-            float a = fbm(fp / 85.0 - wind * time * 0.006 + seed), b = fbm(fp / 34.0 - wind * time * 0.01 + a * 2.0);
-            float3 bank = mix(low, float3(dot(low, float3(0.333))), 0.35) * 0.5;
-            // Thicker with every metre you look through; `middle` is how far the middle of the park is.
-            float middle = -eye.z / u.v[3].z, drift = smoothstep(0.22, 0.72, a * 0.65 + b * 0.35);
-            color = mix(color, bank, min(1.0 - exp(-fog * fog * 1.9 * pow(t / middle, 3.0) * (0.55 + drift)), 0.97));
+            // As from a smoke machine: wisps creep low over the ground with the wind, looked through from the top down.
+            float3 lit = low * 0.55 + sunColor * 0.45;
+            float3 smoke = mix(lit, dot(lit, float3(0.333)) * float3(0.93, 1.0, 1.08), 0.75);
+            float2 w = normalize(wind + float2(0.8, 0.4)), across = float2(-w.y, w.x);
+            float creep = (1.2 + length(wind) * 0.35) * time;
+            float2 slow = g / 80.0 + seed - w * creep / 160.0;
+            float2 curl = float2(fbm(slow), fbm(slow + 31.0)) - 0.5;
+            // Thinner behind text, where it would only be blotches.
+            float open = smoothstep(headerBottom * 0.55, headerBottom * 1.1, screen.y) * (1.0 - 0.65 * smoothstep(footerTop - 20.0, footerTop + 60.0, screen.y));
+            float strength = (0.08 + 0.30 * fog) * mix(0.3, 1.0, open);
+            for (int i = 0; i < 4; i++) {
+                float height = 14.0 - 3.6 * float(i);
+                float2 at = g + d.xy / d.z * height;
+                float2 q = float2(dot(at, w) - creep * (1.0 + 0.1 * float(i)), dot(at, across)) / float2(64.0, 30.0);
+                float roll = fbm(q + curl * 2.4 + float2(seed, time * 0.012 + float(i) * 0.3));
+                float edge = 0.56 - 0.34 * fog;
+                // Trees come up out of it.
+                float part = smoothstep(edge, edge + 0.55, roll) * strength * smoothstep(-5.0, 3.0, height - z);
+                // Full wisps catch the light, their folds stay dark.
+                color = mix(color, smoke * (0.5 + 1.1 * smoothstep(edge + 0.05, edge + 0.55, roll)), part);
+            }
         }
         color += flash * float3(0.55, 0.55, 0.8) * (color * 2.2 + 0.05);
         color *= exposure * 1.2;

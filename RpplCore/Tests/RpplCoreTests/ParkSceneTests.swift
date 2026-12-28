@@ -53,7 +53,7 @@ struct ParkSceneTests {
         #expect(frames.allSatisfy { $0.feet.map { $0.y.rounded() }.sorted() == [-4, 4] })
     }
 
-    @Test func fogHidesTheFarTowersButNotTheLap() {
+    @Test func towersComeUpOutOfTheFog() {
         let scene = ParkScene(place: Self.place, cables: [rectangle]), clear = SkyScene(sunAltitude: 40, cloud: 1)
         var thick = clear
         thick.fog = 1
@@ -61,7 +61,7 @@ struct ParkSceneTests {
             let corners = ParkDrawing(scene: scene, sky: sky, camera: camera(scene, clear), zones: Self.zones, time: 0).corners
             return stride(from: 1, to: corners.count, by: 3).map { corners[$0].w }.reduce(0, +)
         }
-        #expect(opacity(thick) < opacity(clear) * 0.6 && opacity(thick) > 0)
+        #expect(opacity(thick) < opacity(clear) && opacity(thick) > opacity(clear) * 0.4)
     }
 
     @Test func picksTheCableOfTheSession() throws {
