@@ -7,11 +7,10 @@ Stills for the App Store product page, rendered from HTML: Poppins headlines, Ap
 | iPhone screenshots | 1206x2622 (the only size we ship; Apple accepts 1206x2622, 2622x1206, 1179x2556 and 2556x1179 for this slot) | `screenshots/iphone-6.3/` |
 | iPhone Duo screenshots | 2853x2007 (inner display, landscape; Apple's Duo sizes are 2034x1398, 1398x2034, 2853x2007 and 2007x2853) | `screenshots/iphone-duo/` |
 | Product page header | 16:9 5244x2950 | `product-page-header/16x9/` |
-| Search results | 3:2 3840x2560 (Apple's max for this ratio) | `search-results/3x2/` |
 
-The search results use 3:2 because the App Store crops a 16:9 image to about 3:2 and cut off the sides. The header is the `header` slide (photo, logo, name and tagline, no devices; Apple crops the header image heavily, so the lockup sits in the uncropped safe area, 1400x962 at (1922, 664) of the 5244x2950 image) and the search results are the `search` slide (photo, logo, headline, phone and watch). Photos live in [`marketing/photos/`](../marketing/photos). Swap one (keep it as large as you can; the 16:9 size needs 5244 px wide) and re-render to change it. The phone and watch frames are scaled to the real size ratio of the devices.
+The header is the `header` slide (photo, logo, name and tagline, no devices; Apple crops the header image heavily, so the lockup sits in the uncropped safe area, 1400x962 at (1922, 664) of the 5244x2950 image). Photos live in [`marketing/photos/`](../marketing/photos). Swap one (keep it as large as you can; the 16:9 size needs 5244 px wide) and re-render to change it. The phone and watch frames are scaled to the real size ratio of the devices.
 
-Files are `<NN>-<slide id>.png`, numbered in `slides` order across all formats (the Duo slides come last, so their files are 07 to 10). PNGs have no alpha (App Store Connect rejects it); `render.mjs` re-encodes the browser output as RGB. Specs: [screenshots](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications), [header and search results](https://developer.apple.com/help/app-store-connect/reference/app-information/creative-assets-specifications). Check the specs page before adding formats.
+Files are `<NN>-<slide id>.png`, numbered in `slides` order across all formats (the Duo slides come last, so their files are 06 to 09). PNGs have no alpha (App Store Connect rejects it); `render.mjs` re-encodes the browser output as RGB. Specs: [screenshots](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications), [header](https://developer.apple.com/help/app-store-connect/reference/app-information/creative-assets-specifications). Check the specs page before adding formats.
 
 ## What gets rendered: `marketing/marketing.yaml`
 
@@ -30,16 +29,8 @@ slides:
     layout: header                     # photo + logo + name + tagline, no devices
     image: photos/header.jpg           # relative to marketing.yaml
     title: rppl
-    tagline: "YOUR **CABLEPARK** BUDDY"
+    tagline: "YOUR **WAKEBOARD** BUDDY"
     formats: [header-16x9]
-  - id: search
-    layout: search                     # photo + logo + headline + phone and watch
-    image: photos/search.jpg
-    title: rppl
-    text: "**YOUR** CABLEPARK BUDDY"
-    screenshot: 04-session-tracked-1
-    watch_screenshot: 06-live-riding
-    formats: [search-3x2]
   - id: usp
     layout: usp                        # logo, title and icon rows (icons: code, lock-phone, no-euro); `image:` puts them on a photo
 ```
