@@ -209,16 +209,26 @@ jobs:
             -default-test-execution-time-allowance 300 \
             > warm-up.log 2>&1 || echo "::warning::UI warm-up test failed (see warm-up.log in ui-tests-result)"
           (
+            stuck=0
             for i in $(seq 1 200); do
-              pid="$(pgrep -f 'Rppl.app/Rppl( |$)' | head -1 || true)"
-              if [ -n "$pid" ]; then
-                cpu="$(ps -o %cpu= -p "$pid" || true)"
-                echo "[trace] $(date -u +%H:%M:%S) pid $pid cpu $cpu"
-                sample "$pid" 2 -mayDie -file "sample.txt" >/dev/null 2>&1 || true
-                sed -n '/Call graph/,/Total number/p' sample.txt 2>/dev/null | awk '/Thread_/{t++} t==1' | cut -c1-230 | head -n 220 | sed "s/^/[main] /" || true
-                rm -f sample.txt
+              sleep 5
+              # The query prints its second "Checking existence" only after it failed to answer once.
+              if [ "$stuck" -lt 2 ] && tail -n 2 ui-tests.log 2>/dev/null | grep -Eq "Capturing element debug|Checking existence.*retry|Checking existence of"; then
+                before="$(wc -l < ui-tests.log)"; sleep 9
+                [ "$before" = "$(wc -l < ui-tests.log)" ] || continue
+                stuck=$((stuck + 1))
+                echo "[trace] stuck $(date -u +%H:%M:%S)"
+                top -l 2 -n 14 -o cpu -stats pid,command,cpu,time,state | tail -n 15 | sed 's/^/[top] /'
+                xcrun simctl io "$udid" screenshot "stuck-$stuck.png" >/dev/null 2>&1 || true
+                pgrep -fl 'Rppl.app/Rppl|testmanagerd|RpplUITests-Runner|MTLSimDriver|backboardd|accessibility|AXRuntime|axassets|SpringBoard' | cut -c1-200 | sed 's/^/[ps] /'
+                for pid in $(pgrep -f 'Rppl.app/Rppl( |$)|testmanagerd|RpplUITests-Runner.app' | head -8); do
+                  echo "[sample] $pid $(ps -o command= -p "$pid" | cut -c1-140)"
+                  sample "$pid" 1 -mayDie -file "s.txt" >/dev/null 2>&1 || true
+                  sed -n '/Call graph/,/Total number/p' s.txt 2>/dev/null | grep -Ev 'start_wqthread|_pthread_wqthread|__workq_kernreturn' | cut -c1-200 | head -n 420 | sed "s/^/[s] /" || true
+                  rm -f s.txt
+                done
+                xcrun simctl spawn "$udid" log show --last 45s --style compact --predicate '(process == "testmanagerd" OR process CONTAINS "Rppl") AND (subsystem CONTAINS[c] "access" OR subsystem CONTAINS[c] "xctest" OR subsystem CONTAINS[c] "dcsbl" OR category CONTAINS[c] "AX" OR messageType >= 16)' 2>/dev/null | tail -n 160 | cut -c1-260 | sed 's/^/[log] /' || true
               fi
-              sleep 8
             done
           ) > trace.log 2>&1 &
           tracer=$!
@@ -227,8 +237,6 @@ jobs:
             -destination "platform=iOS Simulator,id=${udid}" \
             -only-testing:RpplUITests/RpplScreenshotTests/testParkDetail \
             -only-testing:RpplUITests/RpplScreenshotTests/testParksClosed \
-            -retry-tests-on-failure \
-            -test-iterations 2 \
             -parallel-testing-enabled NO \
             -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 180 \
@@ -257,6 +265,7 @@ jobs:
           name: ui-tests-result
           path: |
             ui-tests.log
+            stuck-*.png
             warm-up.log
             RpplUITests.xcresult
           if-no-files-found: ignore
