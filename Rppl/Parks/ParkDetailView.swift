@@ -1177,6 +1177,8 @@ private struct ParkMapScreen: View {
         .navigationTitle(park.compactName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(removing: .title)
+        // UI tests check that it opens and stays open (RpplSplitNavigationTests).
+        .accessibilityIdentifier("park-map-\(park.id)")
         .onAppear { location.refresh() }
         .onChange(of: viewport) { _, _ in
             // The first frame that knows what bars and a sidebar cover; after that the map is the rider's.
