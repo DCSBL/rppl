@@ -43,9 +43,6 @@ struct ParkDetailView: View {
     @State private var openedAt = AppClock.now
     @State private var headerHeight: CGFloat = 0
     @State private var isTitleScrolledAway = false
-    /// A state of the page, not a link in the row of buttons: `ViewThatFits` may swap that row for another one while the
-    /// map opens, and the map would go with it.
-    @State private var showsMap = false
 
     private var bookingURL: URL? {
         park.links?.first { $0.kind.lowercased() == "booking" }.flatMap { URL(string: $0.url) }
@@ -75,10 +72,6 @@ struct ParkDetailView: View {
         let daySchedule = park.schedule()
         detailContainer(daySchedule)
             .background(RpplBackdrop())
-            .navigationDestination(isPresented: $showsMap) {
-                ParkMapScreen(park: park, weather: weather)
-                    .accessibilityIdentifier("park-map-\(park.id)")
-            }
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -359,8 +352,8 @@ struct ParkDetailView: View {
     }
 
     private var mapButton: some View {
-        Button {
-            showsMap = true
+        NavigationLink {
+            ParkMapScreen(park: park, weather: weather)
         } label: {
             Label("Map", systemImage: "map")
                 .lineLimit(1)
@@ -473,8 +466,8 @@ struct ParkDetailView: View {
                     position: .constant(.region(ParkMap.region(for: park)))
                 )
                 .allowsHitTesting(false)
-                Button {
-                    showsMap = true
+                NavigationLink {
+                    ParkMapScreen(park: park, weather: weather)
                 } label: {
                     Color.clear
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1186,6 +1179,8 @@ private struct ParkMapScreen: View {
         .navigationTitle(park.compactName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(removing: .title)
+        // UI tests check that it opens and stays open (RpplSplitNavigationTests).
+        .accessibilityIdentifier("park-map-\(park.id)")
         .onAppear { location.refresh() }
         .onChange(of: viewport) { _, _ in
             // The first frame that knows what bars and a sidebar cover; after that the map is the rider's.

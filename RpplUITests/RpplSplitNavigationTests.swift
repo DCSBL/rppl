@@ -196,6 +196,11 @@ final class RpplSplitNavigationTests: XCTestCase {
         // Longer than the delay that confirms a back to the list.
         sleep(2)
         check(parkDetail("lakeside-zwolle").exists, "back from the map left the park")
+        // And the next back is the one that leaves it.
+        tapBack()
+        check(waitGone(parkDetail("lakeside-zwolle")), "back did not close the park")
+        sleep(2)
+        check(!parkDetail("lakeside-zwolle").exists, "the park came back by itself")
     }
 
     @MainActor
