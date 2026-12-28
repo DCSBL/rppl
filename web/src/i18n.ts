@@ -14,7 +14,7 @@ export interface Copy {
   glance: { title: string; text: string; alt: string };
   keep: { title: string; text: string; chips: string[] };
   closing: string;
-  terms: string; made: string; langLabel: string;
+  terms: string; download: string; made: string; langLabel: string;
 }
 
 const en: Copy = {
@@ -35,7 +35,7 @@ const en: Copy = {
   keep: { title: "Yours to keep", text: "View and export your data at any time, to do cool things or to brag about it. It is stored on your phone and in iCloud, not on our servers.",
     chips: ["On your phone", "In your iCloud", "Saved to Apple Health", "Export anytime", "No account", "No subscription", "No ads", "No tracking", "No Rppl server", "Open source"] },
   closing: "Ready for your next set?",
-  terms: "Terms & privacy", made: 'Made by <a href="https://dcsbl.nl">DCSBL</a> in the Netherlands', langLabel: "Language",
+  terms: "Terms & privacy", made: 'Made by <a href="https://dcsbl.nl">DCSBL</a> in the Netherlands', download: "Download app", langLabel: "Language",
 };
 
 const nl: Copy = {
@@ -56,7 +56,7 @@ const nl: Copy = {
   keep: { title: "Van jou, en dat blijft zo", text: "Bekijk en exporteer je gegevens wanneer je wilt, om gave dingen mee te doen of ermee te pronken. Ze staan op je telefoon en in iCloud, niet op onze servers.",
     chips: ["Op je telefoon", "In je iCloud", "Opgeslagen in Apple Gezondheid", "Altijd te exporteren", "Geen account", "Geen abonnement", "Geen reclame", "Geen tracking", "Geen Rppl-server", "Open source"] },
   closing: "Klaar voor je volgende set?",
-  terms: "Voorwaarden & privacy", made: 'Gemaakt door <a href="https://dcsbl.nl">DCSBL</a> in Nederland', langLabel: "Taal",
+  terms: "Voorwaarden & privacy", made: 'Gemaakt door <a href="https://dcsbl.nl">DCSBL</a> in Nederland', download: "Download app", langLabel: "Taal",
 };
 
 const de: Copy = {
@@ -78,7 +78,7 @@ const de: Copy = {
   keep: { title: "Deine Daten bleiben deine", text: "Sieh dir deine Daten jederzeit an und exportiere sie, um coole Dinge damit zu machen oder damit anzugeben. Sie liegen auf deinem Telefon und in iCloud, nicht auf unseren Servern.",
     chips: ["Auf deinem Telefon", "In deiner iCloud", "In Apple Health gespeichert", "Jederzeit exportierbar", "Kein Konto", "Kein Abo", "Keine Werbung", "Kein Tracking", "Kein Rppl-Server", "Open Source"] },
   closing: "Bereit für dein nächstes Set?",
-  terms: "Bedingungen & Datenschutz", made: 'Gemacht von <a href="https://dcsbl.nl">DCSBL</a> in den Niederlanden', langLabel: "Sprache",
+  terms: "Bedingungen & Datenschutz", made: 'Gemacht von <a href="https://dcsbl.nl">DCSBL</a> in den Niederlanden', download: "App laden", langLabel: "Sprache",
 };
 
 const fr: Copy = {
@@ -100,7 +100,7 @@ const fr: Copy = {
   keep: { title: "À toi, pour de bon", text: "Consulte et exporte tes données quand tu veux, pour en faire des choses sympas ou t'en vanter. Elles restent sur ton téléphone et dans iCloud, pas sur nos serveurs.",
     chips: ["Sur ton téléphone", "Dans ton iCloud", "Enregistré dans Santé", "Export à tout moment", "Sans compte", "Sans abonnement", "Sans pub", "Sans suivi", "Sans serveur Rppl", "Open source"] },
   closing: "Prêt pour ton prochain set ?",
-  terms: "Conditions & confidentialité", made: 'Fait par <a href="https://dcsbl.nl">DCSBL</a> aux Pays-Bas', langLabel: "Langue",
+  terms: "Conditions & confidentialité", made: 'Fait par <a href="https://dcsbl.nl">DCSBL</a> aux Pays-Bas', download: "Télécharger", langLabel: "Langue",
 };
 
 export const copy: Record<Lang, Copy> = { en, nl, de, fr };

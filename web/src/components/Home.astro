@@ -10,11 +10,12 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 const shot = (name: string) => `${base}/shots/${name}.webp`;
 const href = (l: Lang) => (l === "en" ? `${base}/` : `${base}/${l}/`);
 const rowShots = ["logbook", "session", "parks"];
-const ctaProps = { store: t.store, badgeAlt: t.badgeAlt, betaText: t.beta, betaLink: t.betaLink };
+const ctaProps = { badgeAlt: t.badgeAlt, betaText: t.beta, betaLink: t.betaLink };
 ---
 <Base title={t.title} description={t.description} lang={lang} alternates>
   <nav class="wrap nav" aria-label="Main">
-    <a class="brand" href={href(lang)}><img src={`${base}/favicon.svg`} alt="" width="28" height="28" />Rppl</a>
+    <a class="brand" href={href(lang)}><img src={`${base}/favicon.svg`} alt="" width="28" height="28" /><span>Rppl</span></a>
+    <div class="nav-end">
     <ul class="langs" aria-label={t.langLabel}>
       {langs.map((l) => (
         <li>
@@ -22,12 +23,15 @@ const ctaProps = { store: t.store, badgeAlt: t.badgeAlt, betaText: t.beta, betaL
         </li>
       ))}
     </ul>
+    <a class="get" href="https://apps.apple.com/nl/app/rppl/id6805204540" rel="noopener" aria-label={t.download}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></svg><span>{t.download}</span></a>
+    </div>
   </nav>
   {t.aiNote && <p class="wrap ai">{t.aiNote}</p>}
 
   <header class="wrap hero">
     <div class="copy">
-      <h1 set:html={t.heroTitle} />
+      <div class="name"><img src={`${base}/favicon.svg`} alt="" width="64" height="64" /><h1>Rppl</h1></div>
+      <p class="tagline" set:html={t.heroTitle} />
       <p class="lead">{t.lead}</p>
       <Cta beta {...ctaProps} />
       <p class="fine">{t.fine}</p>
@@ -117,6 +121,18 @@ const ctaProps = { store: t.store, badgeAlt: t.badgeAlt, betaText: t.beta, betaL
   .nav { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
   .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; color: var(--text); text-decoration: none; }
   @media (prefers-color-scheme: dark) { .brand img { filter: invert(1) hue-rotate(180deg) brightness(1.4); } }
+  @media (max-width: 560px) {
+    .brand span { display: none; }
+    .nav-end { gap: 8px; }
+    .langs a { padding: 4px 9px; font-size: 14px; }
+    .get { width: 38px; height: 38px; padding: 0; }
+    .get span { display: none; }
+  }
+  .nav-end { display: flex; align-items: center; gap: 12px; }
+  .get { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 7px 16px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 15px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+  .get:hover { filter: brightness(1.1); }
+  .get :global(svg) { flex: none; width: 20px; height: 20px; }
+  @media (prefers-color-scheme: dark) { .get { color: #02070e; } }
   .langs { display: flex; gap: 2px; list-style: none; margin: 0; padding: 3px; border-radius: 999px; border: 1px solid var(--hairline); background: var(--card); }
   .langs a { display: block; padding: 4px 12px; border-radius: 999px; font-size: 15px; font-weight: 600; text-transform: uppercase; text-decoration: none; color: var(--muted); }
   .langs a[aria-current] { background: var(--accent); color: #fff; }
@@ -125,7 +141,11 @@ const ctaProps = { store: t.store, badgeAlt: t.badgeAlt, betaText: t.beta, betaL
 
   h1 :global(em), h2 :global(em) { font-style: normal; color: var(--your); }
   .hero { display: grid; gap: 48px; align-items: center; padding: 56px 0 72px; }
-  .hero h1 { font-size: clamp(40px, 8vw, 62px); line-height: 1; letter-spacing: -0.03em; margin: 0 0 20px; }
+  .name { display: flex; align-items: center; gap: 16px; margin: 0 0 12px; }
+  .name img { width: clamp(44px, 8vw, 64px); height: auto; }
+  .hero h1 { font-size: clamp(48px, 9vw, 72px); line-height: 1; letter-spacing: -0.03em; margin: 0; }
+  .tagline { font-size: clamp(28px, 5vw, 42px); font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 20px; }
+  .tagline :global(em) { font-style: normal; color: var(--your); }
   .lead { font-size: clamp(18px, 2.6vw, 22px); line-height: 1.45; color: var(--muted); max-width: 30em; margin: 0; }
   .hero :global(.cta) { justify-content: flex-start; margin-top: 32px; }
   .hero :global(.note) { text-align: left; }
