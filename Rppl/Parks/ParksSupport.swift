@@ -50,9 +50,9 @@ enum ParksMapDefaults {
     static func opening(for region: Locale.Region? = Locale.current.region) -> MKCoordinateRegion {
         if ProcessInfo.processInfo.arguments.contains("-rpplUITestParksMapRotterdam") { return rotterdam }
         switch region?.identifier {
-        case "BE": belgium
-        case "DE": germany
-        default: netherlands
+        case "BE": return belgium
+        case "DE": return germany
+        default: return netherlands
         }
     }
 }
