@@ -19,11 +19,25 @@ public struct ParkTextZones: Hashable, Sendable {
     }
 
     /// Room for lap and towers (minX, minY, maxX, maxY): clear of the text, with some of the far shore above it and of
-    /// the water below it.
-    public func frame(width: Double) -> SIMD4<Double> {
-        let room = footerTop - headerBottom
-        return SIMD4(leading + 20, headerBottom + room * 0.2, width - trailing - 20, footerTop - min(24, room * 0.11))
+    /// the water below it. With the picture's `height`, only what is on screen counts: in a low landscape window the
+    /// open part of the page can lie below the bottom edge, and the park would be fitted into room nobody sees. If too
+    /// little is left the park moves up behind the lower rows of text, and in a wide window to the trailing side, where
+    /// the text does not reach.
+    public func frame(width: Double, height: Double? = nil) -> SIMD4<Double> {
+        var top = headerBottom, bottom = footerTop, left = leading
+        if let height {
+            bottom = min(bottom, height - 16)
+            if bottom - top < Self.leastRoom {
+                top = max(0, bottom - Self.leastRoom)
+                if width > 1.5 * height { left = max(left, width * 0.45) }
+            }
+        }
+        let room = bottom - top
+        return SIMD4(left + 20, top + room * 0.2, width - trailing - 20, bottom - min(24, room * 0.11))
     }
+
+    /// The least height the park is fitted into, in points.
+    static let leastRoom = 150.0
 }
 
 /// What the ground shader (`ParkShader` in the app) reads, in its order.

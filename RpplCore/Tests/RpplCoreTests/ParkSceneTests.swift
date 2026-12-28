@@ -218,6 +218,22 @@ struct ParkSceneTests {
         #expect(scene.landmarks.allSatisfy { camera.project($0).point.x < 466 - 110 })
     }
 
+    @Test func fitsTheParkIntoWhatIsOnScreenInALowWindow() {
+        // A wide, low window (iPhone Duo or iPhone in landscape): the open part of the page lies below the bottom edge.
+        let scene = ParkScene(place: Self.place, cables: [rectangle])
+        let zones = ParkTextZones(headerBottom: 330, footerTop: 550, leading: 0, trailing: 0)
+        let size = SIMD2(956.0, 440.0)
+        let frame = zones.frame(width: size.x, height: size.y)
+        #expect(frame.w <= size.y - 16 && frame.w - frame.y > 100 && frame.x >= size.x * 0.45)
+        let camera = ParkCamera(scene: scene, sky: sky(), size: size, zones: zones)
+        for mark in scene.landmarks {
+            let point = camera.project(mark).point
+            #expect(point.y < size.y && point.x > 0 && point.x < size.x)
+        }
+        // A tall window is as before.
+        #expect(zones.frame(width: 400, height: 900) == zones.frame(width: 400))
+    }
+
     @Test func lightFollowsSunAndClouds() {
         let noon = ParkLight(sky(altitude: 55)), evening = ParkLight(sky(altitude: 4)), night = ParkLight(sky(altitude: -30))
         #expect(evening.sun.x / evening.sun.z > 2 * noon.sun.x / noon.sun.z)

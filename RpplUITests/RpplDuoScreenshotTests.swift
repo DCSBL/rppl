@@ -56,7 +56,7 @@ final class RpplDuoScreenshotTests: XCTestCase {
     /// Unfolded: the parks that are open (Sat 5 Sep 2026 14:00 Amsterdam), list left, nothing selected.
     @MainActor
     func testUnfoldedParksOpen() {
-        launch(.landscapeLeft, ["-rpplUITestParkVisits", "-rpplUITestNow", "1788609600"])
+        launch(.landscapeLeft, ["-rpplUITestParkVisits", "-rpplUITestNow", "1788609600", "-rpplUITestParksMapRotterdam"])
         let tab = app.buttons["Parks"].firstMatch
         XCTAssertTrue(tab.waitForExistence(timeout: 30))
         tab.tap()

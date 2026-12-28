@@ -36,11 +36,19 @@ enum ParksMapDefaults {
         span: MKCoordinateSpan(latitudeDelta: 8.6, longitudeDelta: 10.5)
     )
 
+    /// Around Rotterdam, for the screenshots (`-rpplUITestParksMapRotterdam`): a Duo-sized map of all the Netherlands
+    /// is a heap of pins on top of each other.
+    static let rotterdam = MKCoordinateRegion(
+        center: CLLocationCoordinate2D(latitude: 51.95, longitude: 4.55),
+        span: MKCoordinateSpan(latitudeDelta: 0.6, longitudeDelta: 0.9)
+    )
+
     /// The country shown on opening, from the device's region setting (not the location, so no
     /// permission is needed). Only countries we have parks for are listed; any other region
     /// falls back to the Netherlands. A country needs a new entry here and a line in
     /// `Docs/Parks.md` ("Opening view of the map").
     static func opening(for region: Locale.Region? = Locale.current.region) -> MKCoordinateRegion {
+        if ProcessInfo.processInfo.arguments.contains("-rpplUITestParksMapRotterdam") { return rotterdam }
         switch region?.identifier {
         case "BE": belgium
         case "DE": germany
