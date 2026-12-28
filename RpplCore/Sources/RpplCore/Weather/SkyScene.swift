@@ -62,17 +62,26 @@ public struct SkyScene: Hashable, Sendable {
         let hasThunder = has(["thunder", "strongstorms", "hurricane", "tropicalstorm"])
         // Rain does not fall from a clear sky.
         let cover = weather.cloudCoverPercent.map { min(1, max(0, $0 / 100)) }
+        // How far you could see tells how thick the fog was; its name alone only that there was some.
+        let namedFog = has(["fog"]) ? 0.9 : has(["haze", "smok"]) ? 0.4 : 0
+        let fog = weather.visibilityMeters.map { max(Self.fog(visibilityMeters: $0), min(namedFog, 0.5)) } ?? namedFog
         self.init(
             sunAltitude: sun.altitudeDegrees,
             sunAzimuth: sun.azimuthDegrees,
-            cloud: wetness > 0 || hasThunder ? max(cover ?? 0.8, 0.6) : cover ?? 0,
+            // Nor does the sun shine through thick fog.
+            cloud: max(min(1, fog * 1.25), wetness > 0 || hasThunder ? max(cover ?? 0.8, 0.6) : cover ?? 0),
             rain: isSnow ? 0 : wetness,
             snow: isSnow ? max(0.3, wetness) : 0,
-            fog: has(["fog"]) ? 0.9 : has(["haze", "smok"]) ? 0.4 : 0,
+            fog: fog,
             hasThunder: hasThunder,
             windKmh: weather.windSpeedKmh ?? 0,
             windFrom: weather.windDirectionDegrees ?? 225,
             seed: UInt32(truncatingIfNeeded: Int(middle.timeIntervalSince1970 / 60)) % 9_973
         )
+    }
+
+    /// None from 10 km, half at 1 km (where it is called fog), all of it at 100 m.
+    private static func fog(visibilityMeters: Double) -> Double {
+        min(1, max(0, (4 - log10(max(visibilityMeters, 1))) / 2))
     }
 }

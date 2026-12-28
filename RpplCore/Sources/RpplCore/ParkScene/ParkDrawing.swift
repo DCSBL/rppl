@@ -14,8 +14,6 @@ public struct ParkDrawing: Sendable {
     private let zones: ParkTextZones
     private let time: Double
     private let light: ParkLight
-    /// Nil when the land is drawn: the water lies around the cable there.
-    private let water: ParkWater?
     /// Below this the park is out of focus, behind tiles.
     private let tilesTop: Double
 
@@ -24,21 +22,22 @@ public struct ParkDrawing: Sendable {
 
     public init(
         scene: ParkScene, sky: SkyScene, camera: ParkCamera, zones: ParkTextZones, time: Double, hasGround: Bool = true,
-        water: ParkWater? = nil, tilesTop: Double = .infinity
+        tilesTop: Double = .infinity
     ) {
         self.scene = scene
         self.sky = sky
         self.camera = camera
         self.zones = zones
         self.time = time
-        self.water = water
         self.tilesTop = tilesTop
         light = ParkLight(sky)
         if hasGround { addShadows() }
         addLap()
+        let park = corners.count
         for towers in cables { addCable(towers) }
         // Far towers first.
         for tower in cables.joined().sorted(by: { camera.project($0.foot).scale < camera.project($1.foot).scale }) { add(tower) }
+        if sky.fog > 0 { fadeInFog(from: park) }
         fadeOutBehindHeader()
         if sky.snow > 0 { addSnow() }
         if sky.rain > 0 { addRain() }
@@ -115,6 +114,15 @@ public struct ParkDrawing: Sendable {
         }
     }
 
+    /// Fog swallows cable and towers, the far ones first. The lap stays: it is not part of the view but of the session.
+    private mutating func fadeInFog(from start: Int) {
+        let room = max(zones.footerTop - zones.headerBottom, 1)
+        for index in stride(from: start, to: corners.count, by: 3) {
+            let far = min(1, max(0, (zones.footerTop - Double(corners[index].y)) / room))
+            corners[index + 1].w *= Float(1 - sky.fog * sky.fog * (0.35 + 0.5 * far))
+        }
+    }
+
     private func project(_ points: [SIMD3<Double>]) -> [SIMD2<Double>] { points.map { camera.project($0).point } }
 
     private func color(_ value: SIMD3<Double>, _ opacity: Double = 1) -> SIMD4<Double> { SIMD4(value, opacity) }
@@ -174,19 +182,12 @@ public struct ParkDrawing: Sendable {
     private mutating func add(_ frame: ParkTowerFrame, under wheel: SIMD3<Double>) {
         let steel = steel, scale = camera.project(wheel).scale, up = SIMD3(0, 0, 1.0)
         let bar = max(0.8, 0.34 * scale)
-        if water?.contains(SIMD2(frame.float.x, frame.float.y)) ?? true {
-            // The float: a black drum with a post.
-            let rubber = steel * 0.14
-            dot(camera.project(frame.float + up * 0.5).point, radius: 1.5 * scale, color(rubber))
-            line(project([frame.float + up, frame.float + up * 4]), width: bar, [color(rubber)])
-            for end in frame.crossbar { line(project([end, frame.float + up]), width: bar * 0.7, [color(steel)]) }
-        }
         for foot in frame.feet {
             addLattice(from: foot, to: wheel - up, widths: (0.5, 0.35), bays: 10, foot: steel * 0.55, isLadder: true)
         }
         line(project(frame.crossbar), width: bar, [color(steel * 0.8)])
         // The platform under the wheel, and the wheel upright in line with the cable.
-        let across = (frame.feet[1] - frame.feet[0]) / 8, along = (frame.float - SIMD3(wheel.x, wheel.y, 0)) / 7
+        let across = (frame.feet[1] - frame.feet[0]) / 8, along = SIMD3(across.y, -across.x, 0)
         line(project([wheel - up * 2.2 - across * 1.4, wheel - up * 2.2 + across * 1.4]), width: 0.7 * scale, [color(steel * 0.7)])
         let rim = project((0..<16).map { step in
             let angle = Double(step) / 8 * .pi

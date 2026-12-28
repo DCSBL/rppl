@@ -201,15 +201,12 @@ final class ParkPhotos {
                 guard let renderer = ParkRenderer.shared else { return nil }
                 guard let files = pictures?.files else { return renderer.ground(for: park) }
                 guard let aerial = image(files["aerial"]),
-                      let ground = image(files["ground"]).map({ pixels($0, side: groundPixels) }),
+                      let ground = image(files["ground"]),
                       let wide = image(files["wide"]), let wideWater = image(files["widewater"]),
                       let photo = renderer.texture(pixels(aerial, side: photoPixels), side: photoPixels),
-                      let terrain = renderer.texture(ground, side: groundPixels),
+                      let terrain = renderer.texture(pixels(ground, side: groundPixels), side: groundPixels),
                       let around = renderer.texture(pixels(wide, water: wideWater, side: widePixels), side: widePixels) else { return nil }
-                return ParkGround(
-                    photo: photo, terrain: terrain, around: around,
-                    water: ParkWater(terrain: ground, side: groundPixels, meters: sideMeters)
-                )
+                return ParkGround(photo: photo, terrain: terrain, around: around)
             }
         } catch {
             WakeLog.error(.ui, "park photo: \(error.localizedDescription)")

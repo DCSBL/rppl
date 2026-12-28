@@ -69,6 +69,7 @@ struct AirWeatherSnapshot: Sendable {
     var precipitationMmPerHour: Double
     var cloudCoverPercent: Double
     var conditionCode: String
+    var visibilityMeters: Double?
     var condition: HKWeatherCondition
 
     init(current: CurrentWeather) {
@@ -81,6 +82,8 @@ struct AirWeatherSnapshot: Sendable {
         precipitationMmPerHour = current.precipitationIntensity.converted(to: .metersPerSecond).value * 3_600_000
         cloudCoverPercent = current.cloudCover * 100
         conditionCode = current.condition.rawValue
+        let visibility = current.visibility.converted(to: .meters).value
+        visibilityMeters = visibility > 0 ? visibility : nil
         condition = current.condition.healthKitWeatherCondition
     }
 
@@ -92,7 +95,8 @@ struct AirWeatherSnapshot: Sendable {
             windDirectionDegrees: windDirectionDegrees,
             precipitationMmPerHour: precipitationMmPerHour,
             cloudCoverPercent: cloudCoverPercent,
-            conditionCode: conditionCode
+            conditionCode: conditionCode,
+            visibilityMeters: visibilityMeters
         )
     }
 

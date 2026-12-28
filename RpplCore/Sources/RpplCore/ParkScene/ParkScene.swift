@@ -148,19 +148,15 @@ public struct ParkTower: Hashable, Sendable {
     }
 }
 
-/// The tower of a 2.0 cable: two ladders stand as an A across the cable. In the water two struts hold them to a float
-/// on the outside.
+/// The tower of a 2.0 cable: two ladders stand as an A across the cable.
 public struct ParkTowerFrame: Hashable, Sendable {
     /// Where the ladders stand, and where the crossbar holds them.
     public let feet: [SIMD3<Double>]
     public let crossbar: [SIMD3<Double>]
-    /// The middle of the float, on the water.
-    public let float: SIMD3<Double>
 
     init(wheel: SIMD2<Double>, outward: SIMD2<Double>) {
         let across = SIMD2(-outward.y, outward.x) * 4.0, part = 0.35
         feet = [-1.0, 1].map { SIMD3(wheel + across * $0, 0) }
         crossbar = [-1.0, 1].map { SIMD3(wheel + across * $0 * (1 - part), ParkTower.cableHeight * part) }
-        float = SIMD3(wheel + outward * 7, 0)
     }
 }

@@ -114,7 +114,7 @@ public struct SessionManifest: Codable, Equatable, Sendable {
 }
 
 /// Current weather captured once per session (Watch, via WeatherKit). Wind + precipitation are
-/// nil for sessions recorded before those fields existed, and so are cloud cover + condition.
+/// nil for sessions recorded before those fields existed, and so are cloud cover, condition + visibility.
 public struct SessionWeather: Codable, Equatable, Sendable {
     public var temperatureCelsius: Double
     /// Relative humidity, 0–100.
@@ -127,6 +127,8 @@ public struct SessionWeather: Codable, Equatable, Sendable {
     public var cloudCoverPercent: Double?
     /// WeatherKit's condition (`partlyCloudy`, `foggy`, …). Opaque: unknown values round-trip.
     public var conditionCode: String?
+    /// How far you could see.
+    public var visibilityMeters: Double?
 
     public init(
         temperatureCelsius: Double,
@@ -135,7 +137,8 @@ public struct SessionWeather: Codable, Equatable, Sendable {
         windDirectionDegrees: Double? = nil,
         precipitationMmPerHour: Double? = nil,
         cloudCoverPercent: Double? = nil,
-        conditionCode: String? = nil
+        conditionCode: String? = nil,
+        visibilityMeters: Double? = nil
     ) {
         self.temperatureCelsius = temperatureCelsius
         self.humidityPercent = humidityPercent
@@ -144,12 +147,16 @@ public struct SessionWeather: Codable, Equatable, Sendable {
         self.precipitationMmPerHour = precipitationMmPerHour
         self.cloudCoverPercent = cloudCoverPercent
         self.conditionCode = conditionCode
+        self.visibilityMeters = visibilityMeters
     }
+
+    /// Only when you could not see far: under 5 km.
+    public var poorVisibilityMeters: Double? { visibilityMeters.flatMap { $0 < 5_000 ? $0 : nil } }
 
     /// Everything a past hour can tell is there.
     public var isComplete: Bool {
         windSpeedKmh != nil && windDirectionDegrees != nil && precipitationMmPerHour != nil
-            && cloudCoverPercent != nil && conditionCode != nil
+            && cloudCoverPercent != nil && conditionCode != nil && visibilityMeters != nil
     }
 
     /// What is missing comes from `past`; what was measured during the session stays as it is.
@@ -161,7 +168,8 @@ public struct SessionWeather: Codable, Equatable, Sendable {
             windDirectionDegrees: windDirectionDegrees ?? past.windDirectionDegrees,
             precipitationMmPerHour: precipitationMmPerHour ?? past.precipitationMmPerHour,
             cloudCoverPercent: cloudCoverPercent ?? past.cloudCoverPercent,
-            conditionCode: conditionCode ?? past.conditionCode
+            conditionCode: conditionCode ?? past.conditionCode,
+            visibilityMeters: visibilityMeters ?? past.visibilityMeters
         )
     }
 }

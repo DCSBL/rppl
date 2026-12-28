@@ -178,7 +178,9 @@ nonisolated enum ParkShader {
             float2 fp = eye.xy + (16.0 - eye.z) / d.z * d.xy;
             float a = fbm(fp / 85.0 - wind * time * 0.006 + seed), b = fbm(fp / 34.0 - wind * time * 0.01 + a * 2.0);
             float3 bank = mix(low, float3(dot(low, float3(0.333))), 0.35) * 0.5;
-            color = mix(color, bank, clamp(fog * (smoothstep(0.22, 0.72, a * 0.65 + b * 0.35) * 0.95 + 0.18), 0.0, 0.96));
+            // Thicker with every metre you look through; `middle` is how far the middle of the park is.
+            float middle = -eye.z / u.v[3].z, drift = smoothstep(0.22, 0.72, a * 0.65 + b * 0.35);
+            color = mix(color, bank, min(1.0 - exp(-fog * fog * 1.9 * pow(t / middle, 3.0) * (0.55 + drift)), 0.97));
         }
         color += flash * float3(0.55, 0.55, 0.8) * (color * 2.2 + 0.05);
         color *= exposure * 1.2;

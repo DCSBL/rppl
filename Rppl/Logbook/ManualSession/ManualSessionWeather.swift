@@ -22,6 +22,7 @@ enum ManualSessionWeather {
                 guard let hour = hours.forecast.min(by: {
                     abs($0.date.timeIntervalSince(midpoint)) < abs($1.date.timeIntervalSince(midpoint))
                 }) else { return nil }
+                let visibility = hour.visibility.converted(to: .meters).value
                 return SessionWeather(
                     temperatureCelsius: hour.temperature.converted(to: .celsius).value,
                     humidityPercent: hour.humidity * 100,
@@ -29,7 +30,9 @@ enum ManualSessionWeather {
                     windDirectionDegrees: hour.wind.direction.converted(to: .degrees).value,
                     precipitationMmPerHour: hour.precipitationAmount.converted(to: .millimeters).value,
                     cloudCoverPercent: hour.cloudCover * 100,
-                    conditionCode: hour.condition.rawValue
+                    conditionCode: hour.condition.rawValue,
+                    // A zero is an hour nobody has it for, not the thickest fog there is.
+                    visibilityMeters: visibility > 0 ? visibility : nil
                 )
             }
         } catch {

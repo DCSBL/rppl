@@ -30,6 +30,7 @@ enum MetricKind: CaseIterable, Equatable {
     case humidity
     case wind
     case precipitation
+    case visibility
     case energy
     case heartRate
     case park
@@ -48,6 +49,7 @@ enum MetricKind: CaseIterable, Equatable {
         case .humidity: "humidity"
         case .wind: "wind"
         case .precipitation: "cloud.rain"
+        case .visibility: "cloud.fog"
         case .energy: "flame"
         case .heartRate: "heart.fill"
         case .park: "mappin.and.ellipse"
@@ -64,7 +66,7 @@ enum MetricKind: CaseIterable, Equatable {
         case .riding: Color.rpplMetricRiding
         case .inactive: Color.rpplMuted
         case .water: Color.rpplMetricWater
-        case .air, .humidity, .wind, .precipitation: Color.rpplMetricAir
+        case .air, .humidity, .wind, .precipitation, .visibility: Color.rpplMetricAir
         case .energy, .heartRate: Color.rpplMetricEnergy
         }
     }
