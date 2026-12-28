@@ -5,7 +5,6 @@
 # Per slide you may override: formats, align, background, watch, logo.
 # Devices are the Apple frames in device-frames/ (see its README); photos live in photos/ (paths relative to this file).
 # layout: header = photo + logo + name + tagline, no devices, placed in the safe area Apple leaves uncropped (template.css).
-# layout: search = photo, logo, headline, phone and watch (needs image, screenshot, watch_screenshot).
 # layout: duo = iPhone Duo slide. text_at {x, y, size, stack} places the headline (stack: one word per line), logo_at {x, y, size} the logo,
 #   devices [{ kind: outer | inner | watch, x, y, w, file | screenshot }] the framed devices in format pixels, back to front.
 #   `file` is a committed screenshot (relative to this file), `screenshot` a CI export name. The Duo shots are committed in duo-shots/
@@ -17,9 +16,8 @@ formats:
   iphone-6.3: { w: 1206, h: 2622, folder: screenshots/iphone-6.3 }
   # App Store screenshots (iPhone Duo): the inner display, landscape. Apple's Duo sizes are 2034x1398, 1398x2034, 2853x2007 and 2007x2853.
   duo-inner: { w: 2853, h: 2007, folder: screenshots/iphone-duo }
-  # Product page header: 16:9. Search results: 3:2, because the App Store crops a 16:9 image to 3:2 and cuts the sides.
+  # Product page header: 16:9.
   header-16x9: { w: 5244, h: 2950, folder: product-page-header/16x9 }
-  search-3x2: { w: 3840, h: 2560, folder: search-results/3x2 }
 
 defaults:
   align: left # left | center | right (text edge lines up with the phone edge)
@@ -38,7 +36,7 @@ fallbacks:
 
 slides:
   - id: buddy
-    text: "**YOUR** CABLEPARK BUDDY"
+    text: "**YOUR** WAKEBOARD BUDDY"
     logo: true
     screenshot: 02-logbook-3-1
 
@@ -67,22 +65,13 @@ slides:
     layout: header
     image: photos/header.jpg
     title: rppl
-    tagline: "YOUR **CABLEPARK** BUDDY"
+    tagline: "YOUR **WAKEBOARD** BUDDY"
     formats: [header-16x9]
 
-  - id: search
-    layout: search
-    image: photos/search.jpg
-    title: rppl
-    text: "**YOUR** CABLEPARK BUDDY"
-    screenshot: 04-session-tracked-1
-    watch_screenshot: 06-live-riding
-    formats: [search-3x2]
-
-  # iPhone Duo (formats: duo-inner). Numbered after the iPhone slides, so these files are 07-10 in screenshots/iphone-duo/.
+  # iPhone Duo (formats: duo-inner). Numbered after the iPhone slides, so these files are 06-09 in screenshots/iphone-duo/.
   - id: duo-buddy
     layout: duo
-    text: "**YOUR** CABLEPARK BUDDY"
+    text: "**YOUR** WAKEBOARD BUDDY"
     text_at: { x: 170, y: 680, size: 190, stack: true }
     logo_at: { x: 170, y: 440, size: 200 }
     devices:
