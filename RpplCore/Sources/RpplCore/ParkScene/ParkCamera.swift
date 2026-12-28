@@ -60,7 +60,7 @@ public struct ParkCamera: Equatable, Sendable {
         let best = views.map(\.score).max() ?? 0
         let good = views.filter { $0.score > best - 0.2 }
         self = Self.fitted(
-            marks, size: size, frame: zones.frame(width: size.x), heading: good[Int(sky.seed) % good.count].heading, pitch: pitch
+            marks, size: size, frame: zones.frame(width: size.x, height: size.y), heading: good[Int(sky.seed) % good.count].heading, pitch: pitch
         )
     }
 
