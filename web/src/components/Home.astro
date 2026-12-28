@@ -159,11 +159,12 @@ const ctaProps = { store: t.store, badgeAlt: t.badgeAlt, betaText: t.beta, betaL
   .duo-band { border-top: 1px solid var(--hairline); padding: 72px 0; text-align: center; }
   .duo-text { max-width: 34em; margin: 0 auto 48px; }
   .duo-text h2 { font-size: clamp(32px, 5vw, 48px); line-height: 1.05; margin: 0 0 16px; }
-  .duo-stage { display: flex; align-items: center; justify-content: center; gap: 24px; flex-wrap: wrap; }
-  .duo-open { flex: 1 1 520px; max-width: 760px; padding: 8px; border-radius: 30px; }
+  /* Both screens of a Duo are about as tall (2007 and 2034 px): same height, so the open one is twice as wide. */
+  .duo-stage { --h: min(430px, calc((100vw - 64px) / 1.42)); display: flex; align-items: center; justify-content: center; gap: 32px; flex-wrap: wrap; }
+  .duo-open, .duo-folded { padding: 8px; border-radius: 30px; flex: none; }
+  .duo-open img, .duo-folded img { height: var(--h); width: auto; max-width: none; }
   .duo-open img { border-radius: 23px; }
-  .duo-folded { width: min(250px, 70vw); padding: 7px; border-radius: 30px; }
-  .duo-folded img { border-radius: 24px; }
+  .duo-folded img { border-radius: 23px; }
   .duo-open::after, .duo-folded::after { right: -3px; top: 20%; width: 3px; height: 54px; border-radius: 0 2px 2px 0; }
   .watch { width: 190px; padding: 7px; border-radius: 42px; }
   .watch img { border-radius: 35px; }
