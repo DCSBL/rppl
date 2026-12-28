@@ -1266,6 +1266,10 @@ private struct ParkCard: View {
             // Room for the picture, which lies over the card's own padding.
             .padding(.bottom, photo == nil && !showsStartMap ? 0 : Self.pictureHeight)
             .logbookCardChrome()
+            // One element that opens the park, as the NavigationLink row was (see SessionCard). The picture stays out of
+            // it: combining would walk through the whole live map.
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
             .overlay(alignment: .bottom) {
                 if let photo {
                     ParkThumbnailView(thumbnail: photo)
@@ -1291,8 +1295,5 @@ private struct ParkCard: View {
                     .stroke(Color.rpplAccent, lineWidth: 2)
                     .opacity(isSelected ? 1 : 0)
             }
-            // One element that opens the park, as the NavigationLink row was (see SessionCard).
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }

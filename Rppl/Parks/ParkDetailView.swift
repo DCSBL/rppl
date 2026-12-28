@@ -43,6 +43,9 @@ struct ParkDetailView: View {
     @State private var openedAt = AppClock.now
     @State private var headerHeight: CGFloat = 0
     @State private var isTitleScrolledAway = false
+    /// A state of the page, not a link in the row of buttons: `ViewThatFits` may swap that row for another one while the
+    /// map opens, and the map would go with it.
+    @State private var showsMap = false
 
     private var bookingURL: URL? {
         park.links?.first { $0.kind.lowercased() == "booking" }.flatMap { URL(string: $0.url) }
@@ -72,6 +75,10 @@ struct ParkDetailView: View {
         let daySchedule = park.schedule()
         detailContainer(daySchedule)
             .background(RpplBackdrop())
+            .navigationDestination(isPresented: $showsMap) {
+                ParkMapScreen(park: park, weather: weather)
+                    .accessibilityIdentifier("park-map-\(park.id)")
+            }
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -352,8 +359,8 @@ struct ParkDetailView: View {
     }
 
     private var mapButton: some View {
-        NavigationLink {
-            ParkMapScreen(park: park, weather: weather)
+        Button {
+            showsMap = true
         } label: {
             Label("Map", systemImage: "map")
                 .lineLimit(1)
@@ -466,8 +473,8 @@ struct ParkDetailView: View {
                     position: .constant(.region(ParkMap.region(for: park)))
                 )
                 .allowsHitTesting(false)
-                NavigationLink {
-                    ParkMapScreen(park: park, weather: weather)
+                Button {
+                    showsMap = true
                 } label: {
                     Color.clear
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
