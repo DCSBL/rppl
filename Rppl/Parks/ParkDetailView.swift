@@ -239,6 +239,12 @@ struct ParkDetailView: View {
                 Text(park.compactName)
                     .font(.largeTitle.bold())
                     .foregroundStyle(.white)
+                if let address = park.address {
+                    addressButton(address)
+                        .font(.subheadline)
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.5), radius: 2)
+                }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Circle()
                         .fill(statusColor(day))
@@ -274,19 +280,10 @@ struct ParkDetailView: View {
         return day.isOpen ? .green : .red
     }
 
-    /// Navigate, book and the full-screen map, right under the name, with the address under them.
+    /// Navigate, book and the full-screen map, under the name and its address.
     private var actionRow: some View {
-        VStack(spacing: 8) {
-            actionButtons
-            if let address = park.address {
-                addressButton(address)
-                    .font(.subheadline)
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.5), radius: 2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .padding(.top, 4)
+        actionButtons
+            .padding(.top, 4)
     }
 
     /// The address starts directions, like the Navigate button; a long press copies the plain text, not a maps link.
@@ -1054,6 +1051,7 @@ struct ParkDetailView: View {
                         Link(destination: url) {
                             Label(ParkFormatting.linkKind(link.kind), systemImage: "link")
                         }
+                        .copyable(link.url)
                     }
                 }
             }
