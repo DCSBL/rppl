@@ -140,9 +140,9 @@ const ctaProps = { store: t.store, badgeAlt: t.badgeAlt, betaText: t.beta, betaL
   .body { font-size: 19px; color: var(--muted); margin: 0; }
   @media (min-width: 760px) {
     .row { grid-template-columns: 1fr 1fr; align-items: center; }
-    .row .text { justify-self: end; padding-right: 24px; }
+    .row .text { justify-self: end; padding-right: 24px; text-align: right; }
     .row .device { justify-self: start; }
-    .row:nth-child(even) .text { order: 2; justify-self: start; padding: 0 0 0 24px; }
+    .row:nth-child(even) .text { order: 2; justify-self: start; padding: 0 0 0 24px; text-align: left; }
     .row:nth-child(even) .device { order: 1; justify-self: end; }
   }
 
