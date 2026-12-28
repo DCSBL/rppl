@@ -184,7 +184,7 @@ nonisolated enum ParkShader {
             float2 curl = float2(fbm(slow), fbm(slow + 31.0)) - 0.5;
             // Thinner behind text, where it would only be blotches.
             float open = smoothstep(headerBottom * 0.55, headerBottom * 1.1, screen.y) * (1.0 - 0.65 * smoothstep(footerTop - 20.0, footerTop + 60.0, screen.y));
-            float strength = (0.08 + 0.30 * fog) * mix(0.3, 1.0, open);
+            float strength = (0.05 + 0.16 * fog) * mix(0.3, 1.0, open);
             for (int i = 0; i < 4; i++) {
                 float height = 14.0 - 3.6 * float(i);
                 float2 at = g + d.xy / d.z * height;
