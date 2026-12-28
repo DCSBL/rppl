@@ -143,7 +143,7 @@ final class ParkPhotos {
     /// Where the small copy of a photo is kept. A photo that a park data update replaced keeps its name, not its date.
     private nonisolated static func thumbnailFile(of file: URL) -> URL {
         let changed = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-        let name = "\(file.deletingPathExtension().lastPathComponent)-\(thumbnailPixels)-\(Int(changed.timeIntervalSince1970)).heic"
+        let name = "\(file.deletingPathExtension().lastPathComponent)-\(thumbnailPixels)-\(Int(changed.timeIntervalSince1970)).jpg"
         return thumbnailFolder.appending(path: name)
     }
 
@@ -175,7 +175,7 @@ final class ParkPhotos {
         ]
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
               let full = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        try? ParkStills.heic(full)?.write(to: stored, options: .atomic)
+        try? ParkStills.jpeg(full)?.write(to: stored, options: .atomic)
         return full
     }
 
