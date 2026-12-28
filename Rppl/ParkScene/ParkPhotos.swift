@@ -106,9 +106,8 @@ final class ParkPhotos {
             image = known
         } else {
             guard let made = try? await StoreIO.runOffMain({ Self.thumbnailImage(file) }) else { return nil }
-            image = made.image
-            thumbnails.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
-            if !made.isStored { Task(priority: .utility) { await Self.store(image, of: file) } }
+            thumbnails.setObject(made, forKey: key, cost: made.bytesPerRow * made.height)
+            image = made
         }
         let lines = Self.lines(of: park, around: scene.center)
         // Without a traced cable the pin of the park is all there is to show.
@@ -144,7 +143,7 @@ final class ParkPhotos {
     /// Where the small copy of a photo is kept. A photo that a park data update replaced keeps its name, not its date.
     private nonisolated static func thumbnailFile(of file: URL) -> URL {
         let changed = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-        let name = "\(file.deletingPathExtension().lastPathComponent)-\(thumbnailPixels)-\(Int(changed.timeIntervalSince1970)).heic"
+        let name = "\(file.deletingPathExtension().lastPathComponent)-\(thumbnailPixels)-\(Int(changed.timeIntervalSince1970)).jpg"
         return thumbnailFolder.appending(path: name)
     }
 
@@ -155,18 +154,19 @@ final class ParkPhotos {
             try? FileManager.default.removeItem(at: thumbnailFolder.appending(path: old))
         }
         for file in files where !Task.isCancelled && !FileManager.default.fileExists(atPath: thumbnailFile(of: file).path) {
-            guard let made = thumbnailImage(file), !made.isStored else { continue }
-            await store(made.image, of: file)
+            _ = thumbnailImage(file)
+            await Task.yield()
         }
     }
 
     private nonisolated static let thumbnailPixels = 900
 
-    /// The whole photo, small: rows turn and zoom it so the cable fits. `isStored` is false when it was made just now.
-    private nonisolated static func thumbnailImage(_ file: URL) -> (image: CGImage, isStored: Bool)? {
-        if let source = CGImageSourceCreateWithURL(thumbnailFile(of: file) as CFURL, nil),
+    /// The whole photo, small: rows turn and zoom it so the cable fits.
+    private nonisolated static func thumbnailImage(_ file: URL) -> CGImage? {
+        let stored = thumbnailFile(of: file)
+        if let source = CGImageSourceCreateWithURL(stored as CFURL, nil),
            let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) {
-            return (image, true)
+            return image
         }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -175,11 +175,8 @@ final class ParkPhotos {
         ]
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
               let full = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        return (full, false)
-    }
-
-    @concurrent private nonisolated static func store(_ image: CGImage, of file: URL) async {
-        try? await ParkStills.heic(image)?.write(to: thumbnailFile(of: file), options: .atomic)
+        try? ParkStills.jpeg(full)?.write(to: stored, options: .atomic)
+        return full
     }
 
     /// Nil without a GPU.

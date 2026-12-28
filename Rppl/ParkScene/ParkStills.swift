@@ -122,7 +122,7 @@ final class ParkStills {
     /// Sizes kept of one session: upright and on its side, folded and unfolded.
     private nonisolated static let keepSizes = 4
 
-    /// `<session>-<size>_<fingerprint>.heic`. Its date stands for the day of use it was last looked at.
+    /// `<session>-<size>_<fingerprint>.jpg`. Its date stands for the day of use it was last looked at.
     private nonisolated static let folder: URL = {
         let caches = URL.cachesDirectory.appending(path: "ParkStills"), name = "kept", files = FileManager.default
         // Earlier versions kept a folder for every build, or dated their files by the calendar.
@@ -162,19 +162,11 @@ final class ParkStills {
         String(ParkDataHash.sha256Hex(Data((build + text).utf8)).prefix(16))
     }
 
-    private nonisolated static let encoding = DispatchQueue(label: "nl.dcsbl.rppl.heic", qos: .utility)
-
-    /// One picture at a time and not on the threads of Swift tasks: the encoder waits for threads of its own, and with a
-    /// few of them waiting there none is left. Then every task in the app stops.
-    nonisolated static func heic(_ image: CGImage) async -> Data? {
-        await withCheckedContinuation { done in
-            encoding.async { done.resume(returning: encoded(image)) }
-        }
-    }
-
-    private nonisolated static func encoded(_ image: CGImage) -> Data? {
+    /// Not HEIC, which is smaller: without a chip for it (a simulator) its codec waits for other threads. A few pictures at
+    /// once on a machine with few cores then wait for ever, and every task in the app with them.
+    nonisolated static func jpeg(_ image: CGImage) -> Data? {
         let data = NSMutableData()
-        guard let target = CGImageDestinationCreateWithData(data, UTType.heic.identifier as CFString, 1, nil) else { return nil }
+        guard let target = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(target, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
         return CGImageDestinationFinalize(target) ? data as Data : nil
     }
@@ -196,9 +188,9 @@ final class ParkStills {
         // The sizes it was looked at longest ago make room.
         let sizes = files(key.sessionId + "-").sorted { lastLooked($0) > lastLooked($1) }
         for old in sizes.dropFirst(keepSizes - 1) { try? FileManager.default.removeItem(at: old) }
-        guard let data = await heic(image) else { return }
+        guard let data = jpeg(image) else { return }
         do {
-            let file = folder.appending(path: "\(key.name)_\(fingerprint).heic")
+            let file = folder.appending(path: "\(key.name)_\(fingerprint).jpg")
             try data.write(to: file, options: .atomic)
             markLooked(file)
         } catch {
