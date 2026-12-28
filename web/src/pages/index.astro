@@ -3,62 +3,84 @@ import Base from "../layouts/Base.astro";
 import Cta from "../components/Cta.astro";
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
-const showcase = [
-  { before: "Track", after: "Sessions", src: "logbook", alt: "Rppl logbook: totals and a list of park-day sessions with sets and laps" },
-  { before: "Analyse", after: "Progress", src: "session", alt: "Session detail: sets and laps timeline, speed, riding share, distance and water temperature" },
-  { before: "Find", after: "Spots", src: "parks", alt: "Parks tab: nearby cable parks with opening hours and distance" },
+const shot = (name: string) => `${base}/shots/${name}.webp`;
+const rows = [
+  { kicker: "Logbook", title: "Every park day, one list", text: "Sessions with their sets and laps, and the totals of your season on top.", src: "logbook", alt: "Rppl logbook: totals and a list of park-day sessions with sets and laps" },
+  { kicker: "Session", title: "See how the day went", text: "Sets and laps on a timeline, with speed, riding share, distance and water temperature.", src: "session", alt: "Session detail: sets and laps timeline, speed, riding share, distance and water temperature" },
+  { kicker: "Parks", title: "Find your next park", text: "Cable parks nearby, with opening hours and the distance to get there.", src: "parks", alt: "Parks tab: nearby cable parks with opening hours and distance" },
 ];
 const keep = ["On your phone", "In your iCloud", "Saved to Apple Health", "Export anytime", "No account", "No subscription", "No ads", "No tracking", "No Rppl server", "Open source"];
+const description = "Your Wakeboard Buddy. The native Apple Watch app built for cable parks. Automatically detects your sets, logs your rides straight to Apple Health, and keeps your data entirely on your device. No accounts. No subscriptions.";
 ---
-<Base title="Rppl: Your Cablepark Buddy" description="Your Cablepark Buddy. The native Apple Watch app built for cable-parks. Automatically detects your sets, logs your rides straight to Apple Health, and keeps your data entirely on your device. No accounts. No subscriptions.">
+<Base title="Rppl: Your Wakeboard Buddy" description={description}>
+  <nav class="wrap nav" aria-label="Main">
+    <a class="brand" href={`${base}/`}><img src={`${base}/favicon.svg`} alt="" width="28" height="28" />Rppl</a>
+    <a class="nav-cta" href="https://apps.apple.com/nl/app/rppl/id6805204540" rel="noopener">App Store</a>
+  </nav>
+
   <header class="wrap hero">
-    <img class="logo" src={`${base}/favicon.svg`} alt="" width="72" height="72" />
-    <h1>Rppl</h1>
-    <p class="lead"><em>Your</em> Cablepark Buddy</p>
-    <p class="caption">The native Apple Watch app built for cable-parks. Automatically detects your sets, logs your rides straight to Apple Health, and keeps your data entirely on your device. No accounts. No subscriptions.</p>
-    <Cta beta />
+    <div class="copy">
+      <p class="eyebrow">Apple Watch and iPhone</p>
+      <h1>Your Wakeboard Buddy</h1>
+      <p class="lead">The native Apple Watch app built for cable parks. It detects your sets by itself, saves every ride to Apple Health and keeps your data on your device.</p>
+      <Cta beta />
+      <p class="fine">No account. No subscription. No tracking.</p>
+    </div>
+    <div class="stage" aria-hidden="false">
+      <div class="device phone back"><img src={shot("session")} alt="" width="560" height="1217" /></div>
+      <div class="device phone front"><img src={shot("logbook")} alt="Rppl logbook: totals and a list of park-day sessions with sets and laps" width="560" height="1217" /></div>
+    </div>
   </header>
 
   <main class="wrap">
     <section class="showcase" aria-label="App screenshots">
-      {showcase.map((s) => (
+      {rows.map((r) => (
         <div class="row">
-          <h2>{s.before} <em>Your</em> {s.after}</h2>
+          <div class="text">
+            <p class="eyebrow">{r.kicker}</p>
+            <h2>{r.title}</h2>
+            <p class="body">{r.text}</p>
+          </div>
           <div class="device phone">
-            <img src={`${base}/shots/${s.src}.webp`} alt={s.alt} width="560" height="1215" loading="lazy" />
+            <img src={shot(r.src)} alt={r.alt} width="560" height="1217" loading="lazy" />
           </div>
         </div>
       ))}
     </section>
 
-    <Cta />
-
     <section class="features" aria-label="More">
       <div class="tile">
         <div class="visual">
           <div class="device watch">
-            <img src={`${base}/shots/watch.webp`} alt="Apple Watch riding view: distance, cable speed, laps, water temperature and heart rate" width="422" height="514" loading="lazy" />
+            <img src={shot("watch")} alt="Apple Watch riding view: distance, cable speed, laps, water temperature and heart rate" width="422" height="514" loading="lazy" />
           </div>
         </div>
         <h3>Stay focussed</h3>
-        <p class="caption">Start recording your session when you are ready, the watch does the rest. The app auto-detects starts, stops and wipeouts.</p>
+        <p class="caption">Start recording when you are ready, the watch does the rest. The app auto-detects starts, stops and wipeouts.</p>
       </div>
       <div class="tile">
         <div class="visual">
-          <img class="glance" src={`${base}/shots/glance.webp`} alt="Session cards: 9 sets and 17 laps on a timeline, max and cable speed, 31% riding share" width="458" height="502" loading="lazy" />
+          <img class="glance" src={shot("glance")} alt="Session cards: 9 sets and 17 laps on a timeline, max and cable speed, 31% riding share" width="458" height="502" loading="lazy" />
         </div>
         <h3>At a glance</h3>
-        <p class="caption">See important information about your session, like cable speed and set count.</p>
+        <p class="caption">The numbers that matter after a session, like cable speed and set count.</p>
       </div>
-      <div class="tile">
-        <div class="visual">
-          <ul class="chips">
-            {keep.map((k) => <li>{k}</li>)}
-          </ul>
-        </div>
-        <h3>Yours to keep</h3>
-        <p class="caption">Your data stays yours, you can view and export your data at any time, to do cool things or to brag about it. Your data is stored on your phone and in iCloud, not on our servers.</p>
+    </section>
+
+    <section class="keep" aria-labelledby="keep-title">
+      <div>
+        <p class="eyebrow">Privacy</p>
+        <h2 id="keep-title">Yours to keep</h2>
+        <p class="body">View and export your data at any time, to do cool things or to brag about it. It is stored on your phone and in iCloud, not on our servers.</p>
       </div>
+      <ul class="chips">
+        {keep.map((k) => <li>{k}</li>)}
+      </ul>
+    </section>
+
+    <section class="closing" aria-label="Download">
+      <h2>Ready for your next set?</h2>
+      <Cta />
     </section>
   </main>
 
@@ -70,53 +92,80 @@ const keep = ["On your phone", "In your iCloud", "Saved to Apple Health", "Expor
         GitHub
       </a>
     </span>
-    <span>Made by <a href="https://github.com/dcsbl">@DCSBL</a> in the Netherlands</span>
+    <span>Made by <a href="https://dcsbl.nl">Duco Sebel</a> in the Netherlands</span>
   </footer>
 </Base>
 
 <style>
-  :root { --your: #5aaec9; }
-  .hero { text-align: center; padding: 64px 0 24px; }
-  .logo { margin: 0 auto 8px; }
-  h1 { font-size: clamp(44px, 9vw, 72px); margin: 0; letter-spacing: -0.02em; }
-  .lead { font-size: clamp(28px, 6vw, 48px); font-weight: 800; text-transform: uppercase; letter-spacing: -0.01em; margin: 8px 0; }
-  .lead em, .row h2 em { font-style: normal; color: var(--your); }
-  section { margin: 56px 0; }
-  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .nav { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 600; letter-spacing: -0.03em; color: var(--text); text-decoration: none; }
+  @media (prefers-color-scheme: dark) { .brand img { filter: invert(1) hue-rotate(180deg) brightness(1.4); } }
+  .nav-cta { font-size: 15px; font-weight: 600; text-decoration: none; padding: 6px 16px; border-radius: 999px; border: 1px solid var(--hairline); background: var(--card); color: var(--text); }
+  .eyebrow { margin: 0 0 12px; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 
-  .row { display: flex; flex-direction: column; align-items: center; gap: 24px; margin: 72px 0; text-align: center; }
-  .row h2 { font-size: clamp(36px, 7vw, 60px); line-height: 1.05; font-weight: 800; text-transform: uppercase; letter-spacing: -0.01em; margin: 0; }
+  .hero { display: grid; gap: 48px; align-items: center; padding: 40px 0 72px; }
+  .hero h1 { font-size: clamp(44px, 9vw, 72px); line-height: 1; letter-spacing: -0.04em; margin: 0 0 20px; }
+  .lead { font-size: clamp(18px, 2.6vw, 22px); line-height: 1.45; color: var(--muted); max-width: 30em; margin: 0; }
+  .hero :global(.cta) { justify-content: flex-start; margin-top: 32px; }
+  .hero :global(.note) { text-align: left; }
+  .fine { margin: 20px 0 0; font-size: 14px; color: var(--muted); }
+  .stage { position: relative; height: clamp(420px, 96vw, 560px); }
+  .stage .device { position: absolute; width: clamp(180px, 46vw, 250px); }
+  .stage .front { left: 50%; top: 0; transform: translateX(-8%); z-index: 1; }
+  .stage .back { left: 50%; top: 56px; transform: translateX(-98%) rotate(-3deg); filter: saturate(0.9); }
+  @media (min-width: 860px) {
+    .hero { grid-template-columns: 1.25fr 1fr; }
+    .stage { height: 620px; }
+    .stage .device { width: 260px; }
+    .stage .front { left: 42%; transform: none; }
+    .stage .back { left: -6%; top: 72px; transform: rotate(-3deg); }
+  }
+
+  .showcase { margin: 24px 0 0; }
+  .row { display: grid; gap: 32px; justify-items: center; padding: 72px 0; border-top: 1px solid var(--hairline); }
+  .row .text { max-width: 26em; }
+  .row h2 { font-size: clamp(32px, 5vw, 48px); line-height: 1.05; margin: 0 0 16px; }
+  .body { font-size: 19px; color: var(--muted); margin: 0; }
   @media (min-width: 760px) {
-    .row { flex-direction: row; justify-content: center; gap: 72px; text-align: left; }
-    .row > h2 { flex: 1 1 0; max-width: 380px; }
-    .row > .device { flex: none; }
-    .row:nth-child(even) { flex-direction: row-reverse; }
-    .row:nth-child(even) > h2 { text-align: right; }
+    .row { grid-template-columns: 1fr 1fr; justify-items: center; align-items: center; }
+    .row .text { justify-self: end; padding-right: 24px; }
+    .row .device { justify-self: start; padding: 8px; }
+    .row:nth-child(even) .text { order: 2; justify-self: start; padding: 0 0 0 24px; }
+    .row:nth-child(even) .device { order: 1; justify-self: end; }
   }
 
   /* Simple CSS device frames: black bezel, side buttons as pseudo-elements. */
-  .device { position: relative; background: #000; box-shadow: 0 0 0 1px #3a3a3c, 0 12px 36px rgb(3 59 79 / 0.25); }
+  .device { position: relative; background: #000; box-shadow: 0 0 0 1px #3a3a3c, 0 2px 4px rgb(3 59 79 / 0.1), 0 24px 60px -12px rgb(3 59 79 / 0.35); }
   .device img { width: 100%; }
   .device::before, .device::after { content: ""; position: absolute; background: #2a2a2c; border-radius: 2px; }
   .phone { width: min(260px, 70vw); padding: 8px; border-radius: 44px; }
   .phone img { border-radius: 36px; }
-  /* Left: action button + two volume buttons. Right: side button. */
   .phone::before { left: -3px; top: 14%; width: 3px; height: 22px; box-shadow: 0 46px 0 #2a2a2c, 0 86px 0 #2a2a2c; border-radius: 2px 0 0 2px; }
   .phone::after { right: -3px; top: 26%; width: 3px; height: 64px; border-radius: 0 2px 2px 0; }
   .watch { width: 190px; padding: 7px; border-radius: 42px; }
   .watch img { border-radius: 35px; }
-  /* Digital Crown + side button on the right. */
   .watch::before { right: -5px; top: 24%; width: 5px; height: 30px; border-radius: 0 3px 3px 0; }
   .watch::after { right: -3px; top: 52%; width: 3px; height: 20px; border-radius: 0 2px 2px 0; }
 
-  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
-  .features .tile { padding: 24px; display: flex; flex-direction: column; }
-  .visual { height: 270px; display: flex; align-items: center; justify-content: center; margin-bottom: 20px; }
+  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin: 24px 0 16px; }
+  .features .tile { padding: 32px; display: flex; flex-direction: column; }
+  .visual { height: 270px; display: flex; align-items: center; justify-content: center; margin-bottom: 24px; }
   .visual .glance { width: 250px; border-radius: 20px; }
-  .features h3 { text-transform: none; letter-spacing: 0; font-size: 22px; color: var(--text); margin-bottom: 4px; }
-  .features .caption { margin: 0; font-size: 16px; }
-  .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; list-style: none; margin: 0; padding: 0; }
-  .chips li { padding: 6px 14px; border-radius: 999px; background: var(--track); font-size: 14px; font-weight: 600; color: var(--accent); }
+  .features h3 { text-transform: none; letter-spacing: -0.02em; font-size: 24px; color: var(--text); margin-bottom: 6px; display: block; }
+  .features .caption { margin: 0; font-size: 17px; }
+
+  .keep { display: grid; gap: 32px; margin: 16px 0 0; padding: 40px 32px; border-radius: var(--radius); background: #033b4f; color: #fff; }
+  .keep .eyebrow { color: #47bfd7; }
+  .keep h2 { font-size: clamp(30px, 4.5vw, 44px); margin: 0 0 12px; line-height: 1.05; }
+  .keep .body { color: #dbebfb; font-size: 17px; max-width: 28em; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; align-content: center; }
+  .chips li { padding: 7px 14px; border-radius: 999px; background: rgb(255 255 255 / 0.1); border: 1px solid rgb(255 255 255 / 0.12); font-size: 15px; font-weight: 500; color: #fff; }
+  @media (min-width: 860px) { .keep { grid-template-columns: 1fr 1fr; padding: 56px; gap: 56px; } }
+  @media (prefers-color-scheme: dark) { .keep { background: rgb(255 255 255 / 0.06); border: 1px solid var(--hairline); } }
+
+  .closing { text-align: center; padding: 96px 0 72px; }
+  .closing h2 { font-size: clamp(32px, 5vw, 48px); margin: 0; line-height: 1.05; }
+
   .links { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; }
   .gh { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
   .foot { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; padding: 24px 0 48px; border-top: 1px solid var(--hairline); color: var(--muted); font-size: 15px; }
