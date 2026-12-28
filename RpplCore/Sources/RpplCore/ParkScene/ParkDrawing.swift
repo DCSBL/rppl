@@ -14,8 +14,6 @@ public struct ParkDrawing: Sendable {
     private let zones: ParkTextZones
     private let time: Double
     private let light: ParkLight
-    /// Nil when the land is drawn: the water lies around the cable there.
-    private let water: ParkWater?
     /// Below this the park is out of focus, behind tiles.
     private let tilesTop: Double
 
@@ -24,14 +22,13 @@ public struct ParkDrawing: Sendable {
 
     public init(
         scene: ParkScene, sky: SkyScene, camera: ParkCamera, zones: ParkTextZones, time: Double, hasGround: Bool = true,
-        water: ParkWater? = nil, tilesTop: Double = .infinity
+        tilesTop: Double = .infinity
     ) {
         self.scene = scene
         self.sky = sky
         self.camera = camera
         self.zones = zones
         self.time = time
-        self.water = water
         self.tilesTop = tilesTop
         light = ParkLight(sky)
         if hasGround { addShadows() }
@@ -174,19 +171,12 @@ public struct ParkDrawing: Sendable {
     private mutating func add(_ frame: ParkTowerFrame, under wheel: SIMD3<Double>) {
         let steel = steel, scale = camera.project(wheel).scale, up = SIMD3(0, 0, 1.0)
         let bar = max(0.8, 0.34 * scale)
-        if water?.contains(SIMD2(frame.float.x, frame.float.y)) ?? true {
-            // The float: a black drum with a post.
-            let rubber = steel * 0.14
-            dot(camera.project(frame.float + up * 0.5).point, radius: 1.5 * scale, color(rubber))
-            line(project([frame.float + up, frame.float + up * 4]), width: bar, [color(rubber)])
-            for end in frame.crossbar { line(project([end, frame.float + up]), width: bar * 0.7, [color(steel)]) }
-        }
         for foot in frame.feet {
             addLattice(from: foot, to: wheel - up, widths: (0.5, 0.35), bays: 10, foot: steel * 0.55, isLadder: true)
         }
         line(project(frame.crossbar), width: bar, [color(steel * 0.8)])
         // The platform under the wheel, and the wheel upright in line with the cable.
-        let across = (frame.feet[1] - frame.feet[0]) / 8, along = (frame.float - SIMD3(wheel.x, wheel.y, 0)) / 7
+        let across = (frame.feet[1] - frame.feet[0]) / 8, along = SIMD3(across.y, -across.x, 0)
         line(project([wheel - up * 2.2 - across * 1.4, wheel - up * 2.2 + across * 1.4]), width: 0.7 * scale, [color(steel * 0.7)])
         let rim = project((0..<16).map { step in
             let angle = Double(step) / 8 * .pi
@@ -207,8 +197,12 @@ public struct ParkDrawing: Sendable {
             let half = (widths.0 + (widths.1 - widths.0) * part) * (near.scale + (far.scale - near.scale) * part)
             return near.point + along * part + aside * half * side
         }
-        func shade(_ part: Double) -> SIMD4<Double> { color(foot + (steel - foot) * min(1, part / 0.45)) }
-        line([near.point, far.point], width: (widths.0 + widths.1) * 1.25 * scale, [black(0.26)])
+        // Fog lies low: what stands on the ground comes up out of it.
+        let hidden = start.z == 0 ? sky.fog * 0.85 : 0
+        func shade(_ part: Double) -> SIMD4<Double> {
+            color(foot + (steel - foot) * min(1, part / 0.45), 1 - hidden * (1 - Self.smooth(part / 0.7)))
+        }
+        line([near.point, far.point], width: (widths.0 + widths.1) * 1.25 * scale, [black(0.26 * (1 - hidden)), black(0.26)])
         var side = -1.0
         for bay in 0..<bays {
             let from = Double(bay) / Double(bays), to = Double(bay + 1) / Double(bays)
@@ -223,7 +217,7 @@ public struct ParkDrawing: Sendable {
     private mutating func addShadows() {
         guard sky.sunAltitude > 1, sky.cloud < 0.9 else { return }
         let sun = ParkUniforms.shineDirection(sky), reach = min(3, 1 / max(0.01, sun.z))
-        let dark = black(0.5 * min(1, (0.9 - sky.cloud) / 0.4))
+        let dark = black(0.5 * min(1, (0.9 - sky.cloud) / 0.4) * (1 - sky.fog * 0.7))
         func shadow(_ point: SIMD3<Double>) -> SIMD3<Double> {
             SIMD3(point.x - sun.x * reach * point.z, point.y - sun.y * reach * point.z, 0)
         }

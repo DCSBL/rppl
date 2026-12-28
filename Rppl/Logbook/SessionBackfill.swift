@@ -8,8 +8,9 @@ import RpplCore
 /// Weather that misses something, such as the clouds before they were stored, only gets what is missing.
 @MainActor
 enum SessionBackfill {
-    /// Failed requests per session; `maximumTries` once answered.
-    private static let weatherKey = "rppl.backfill.weatherTries"
+    /// Failed requests per session; `maximumTries` once answered. A new name asks once more for every session, as
+    /// for the visibility.
+    private static let weatherKey = "rppl.backfill.visibilityTries"
     private static let maximumTries = 5
     private static let waterKey = "rppl.backfill.waterAttempted"
     private static var isRunning = false

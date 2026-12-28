@@ -588,6 +588,9 @@ struct LogbookSessionDetailView: View {
                                 caption: "Wind"
                             )
                         }
+                        if let visibility = weather.poorVisibilityMeters {
+                            weatherChip(.visibility, value: LogbookFormatting.visibility(visibility), caption: "Visibility")
+                        }
                     }
                 }
                 if manifest.weather != nil {
@@ -761,6 +764,9 @@ struct LogbookSessionDetailView: View {
                                     value: LogbookFormatting.precipitation(precipitation),
                                     caption: "Precipitation"
                                 )
+                            }
+                            if let visibility = weather.poorVisibilityMeters {
+                                StatChip(metric: .visibility, value: LogbookFormatting.visibility(visibility), caption: "Visibility")
                             }
                             AppleWeatherAttribution(info: weatherAttribution.info)
                                 .task { await weatherAttribution.loadIfNeeded() }

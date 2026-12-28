@@ -49,22 +49,19 @@ struct ParkSceneTests {
         let scene = ParkScene(place: Self.place, cables: [cable([(-80, 0), (80, 0)])])
         #expect(scene.towers.map(\.wheel.x).map { $0.rounded() } == [-80, 80])
         let frames = try scene.towers.map { try #require($0.frame) }
-        // The ladders stand across the cable, the floats outside it.
+        // The ladders stand across the cable.
         #expect(frames.allSatisfy { $0.feet.map { $0.y.rounded() }.sorted() == [-4, 4] })
-        #expect(frames.map { $0.float.x.rounded() } == [-87, 87])
     }
 
-    @Test func aTowerOnLandHasNoFloat() {
-        let scene = ParkScene(place: Self.place, cables: [cable([(-80, 0), (80, 0)])]), sky = SkyScene(sunAltitude: 40)
-        // Water in the west half of the photo only.
-        let side = 64, terrain = (0..<side * side * 4).map { UInt8($0 % 4 == 0 && $0 / 4 % side < side / 2 ? 255 : 0) }
-        let half = ParkWater(terrain: terrain, side: side, meters: 900)
-        #expect(half.contains(SIMD2(-87, 0)) && !half.contains(SIMD2(87, 0)) && !half.contains(SIMD2(-500, 0)))
-        func corners(_ water: ParkWater?) -> Int {
-            ParkDrawing(scene: scene, sky: sky, camera: camera(scene, sky), zones: Self.zones, time: 0, water: water).corners.count
+    @Test func towersComeUpOutOfTheFog() {
+        let scene = ParkScene(place: Self.place, cables: [rectangle]), clear = SkyScene(sunAltitude: 40, cloud: 1)
+        var thick = clear
+        thick.fog = 1
+        func opacity(_ sky: SkyScene) -> Float {
+            let corners = ParkDrawing(scene: scene, sky: sky, camera: camera(scene, clear), zones: Self.zones, time: 0).corners
+            return stride(from: 1, to: corners.count, by: 3).map { corners[$0].w }.reduce(0, +)
         }
-        let dry = ParkWater(terrain: terrain.map { _ in 0 }, side: side, meters: 900)
-        #expect(corners(nil) > corners(half) && corners(half) > corners(dry))
+        #expect(opacity(thick) < opacity(clear) && opacity(thick) > opacity(clear) * 0.4)
     }
 
     @Test func picksTheCableOfTheSession() throws {

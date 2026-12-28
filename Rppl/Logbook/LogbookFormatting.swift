@@ -49,6 +49,10 @@ enum LogbookFormatting {
         (percent / 100).formatted(.percent.precision(.fractionLength(0)))
     }
 
+    static func visibility(_ meters: Double) -> String {
+        meters < 1_000 ? DistanceFormat.meters((meters / 10).rounded() * 10) : DistanceFormat.kilometers(meters, fixedFraction: 1)
+    }
+
     static func windSummary(kmh: Double, directionDegrees: Double) -> String {
         let compass = CompassDirection8(degrees: directionDegrees).abbreviation
         return "\(DistanceFormat.kilometersPerHour(kmh)) · \(compass)"

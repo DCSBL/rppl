@@ -182,10 +182,10 @@ nonisolated struct ParkRequest: Hashable, Sendable {
     /// The moment a still shows, another one for every session.
     var stillTime: Double { 40 + Double(sky.seed % 97) }
 
-    /// `water` is that of the park's `ParkGround`. `ground` is how many pixels a point the ground gets.
+    /// `ground` is how many pixels a point the ground gets.
     /// Below `tilesTop` tiles cover the park; `dim` is 0...1.
     func moment(
-        camera: ParkCamera, time: Double, scale: Double, water: ParkWater?, ground: Double = groundScale,
+        camera: ParkCamera, time: Double, scale: Double, ground: Double = groundScale,
         tilesTop: Double = .infinity, dim: Double = 0
     ) -> ParkRenderer.Moment {
         ParkRenderer.Moment(
@@ -196,14 +196,14 @@ nonisolated struct ParkRequest: Hashable, Sendable {
             ),
             corners: hasPark
                 ? ParkDrawing(
-                    scene: park, sky: sky, camera: camera, zones: zones, time: time, water: water, tilesTop: tilesTop
+                    scene: park, sky: sky, camera: camera, zones: zones, time: time, tilesTop: tilesTop
                 ).corners : []
         )
     }
 
     @concurrent func image(on ground: ParkGround, scale: Double) async -> CGImage? {
         await ParkRenderer.shared?.image(
-            ground, moment: moment(camera: camera, time: stillTime, scale: scale, water: ground.water), points: size,
+            ground, moment: moment(camera: camera, time: stillTime, scale: scale), points: size,
             ground: SIMD2(Int(size.x * Self.groundScale), Int(size.y * Self.groundScale)),
             width: Int(size.x * scale), height: Int(size.y * scale)
         )
