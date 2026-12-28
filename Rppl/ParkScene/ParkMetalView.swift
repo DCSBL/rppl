@@ -155,6 +155,8 @@ final class ParkDisplay: UIView {
         let process = ProcessInfo.processInfo
         let isStill = reduceMotion || process.isLowPowerModeEnabled || !stage.request.hasPark || Self.isTooMuch
             || process.thermalState == .serious || process.thermalState == .critical
+            // UI tests have a frozen clock, and a CI runner without a real GPU has no time left to answer them.
+            || UITestFixtures.isActive
         if !isStill {
             time += step
             // Held still by a finger, the flight waits.
