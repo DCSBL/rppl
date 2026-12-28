@@ -33,8 +33,8 @@ const ctaProps = { store: t.store, badgeAlt: t.badgeAlt, betaText: t.beta, betaL
       <p class="fine">{t.fine}</p>
     </div>
     <div class="stage">
-      <div class="device phone"><img src={shot("logbook")} alt={t.rows[0].alt} width="560" height="1217" /></div>
-      <div class="device phone"><img src={shot("session")} alt={t.rows[1].alt} width="560" height="1217" /></div>
+      <div class="device phone"><img src={shot("logbook")} alt={t.rows[0].alt} width="560" height="1217" /><i class="island" aria-hidden="true"></i></div>
+      <div class="device phone"><img src={shot("session")} alt={t.rows[1].alt} width="560" height="1217" /><i class="island" aria-hidden="true"></i></div>
     </div>
   </header>
 
@@ -48,6 +48,7 @@ const ctaProps = { store: t.store, badgeAlt: t.badgeAlt, betaText: t.beta, betaL
           </div>
           <div class="device phone">
             <img src={shot(rowShots[i])} alt={r.alt} width="560" height="1217" loading="lazy" />
+            <i class="island" aria-hidden="true"></i>
           </div>
         </div>
       ))}
@@ -60,7 +61,7 @@ const ctaProps = { store: t.store, badgeAlt: t.badgeAlt, betaText: t.beta, betaL
       </div>
       <div class="duo-stage">
         <div class="device duo-open"><img src={shot("duo-inner")} alt={t.duo.altOpen} width="1600" height="1125" loading="lazy" /></div>
-        <div class="device duo-folded"><img src={shot("duo-outer")} alt={t.duo.alt} width="800" height="1164" loading="lazy" /></div>
+        <div class="device duo-folded"><img src={shot("duo-outer")} alt={t.duo.alt} width="800" height="1164" loading="lazy" /><i class="cam" aria-hidden="true"></i></div>
       </div>
     </section>
 
@@ -154,6 +155,9 @@ const ctaProps = { store: t.store, badgeAlt: t.badgeAlt, betaText: t.beta, betaL
   .device::before, .device::after { content: ""; position: absolute; background: #2a2a2c; border-radius: 2px; }
   .phone { width: min(260px, 70vw); padding: 8px; border-radius: 44px; }
   .phone img { border-radius: 36px; }
+  /* Dynamic Island and the Duo's camera hole, drawn on the bezel's black. */
+  .island { position: absolute; left: 50%; top: calc(8px + 1.5%); width: 31%; aspect-ratio: 3.4; transform: translateX(-50%); border-radius: 999px; background: #000; }
+  .cam { position: absolute; left: calc(8px + (100% - 16px) * 0.888); top: calc(8px + var(--h) * 0.064); width: calc(var(--h) * 0.052); aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: #000; }
   .phone::before { left: -3px; top: 14%; width: 3px; height: 22px; box-shadow: 0 46px 0 #2a2a2c, 0 86px 0 #2a2a2c; border-radius: 2px 0 0 2px; }
   .phone::after { right: -3px; top: 26%; width: 3px; height: 64px; border-radius: 0 2px 2px 0; }
   .duo-band { border-top: 1px solid var(--hairline); padding: 72px 0; text-align: center; }
