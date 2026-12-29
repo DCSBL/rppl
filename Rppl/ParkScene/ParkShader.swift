@@ -9,7 +9,7 @@ nonisolated enum ParkShader {
     #include <metal_stdlib>
     using namespace metal;
 
-    struct Uniforms { float4 v[14]; };
+    struct Uniforms { float4 v[13]; };
 
     vertex float4 parkVertex(uint id [[vertex_id]]) {
         return float4(id == 1 ? 3.0 : -1.0, id == 2 ? 3.0 : -1.0, 0.0, 1.0);
@@ -273,21 +273,6 @@ nonisolated enum ParkShader {
         float light = smoothstep(0.0, middle, screen.y - headerBottom) * smoothstep(-40.0, middle * 0.6, footerTop - screen.y);
         color = min(color * mix(0.42, 1.0, max(open, light)), float3(1.0));
         color /= 1.0 + luminance(color) / (0.17 * pow(14.0, open));
-        // Behind the header the park fades into the colour of the sky, dark enough for white text, with the sun in it.
-        float haze = u.v[13].w;
-        if (haze > 0.0) {
-            float2 sun = u.v[13].xy;
-            float up = 1.0 - smoothstep(headerBottom * 0.25, headerBottom * 1.02, screen.y + (fbm(screen / 90.0 + u.v[6].w) - 0.5) * 70.0);
-            float3 air = mix(u.v[10].xyz, u.v[9].xyz, 0.45 + 0.55 * up);
-            color = mix(color, air * min(1.0, 0.14 / max(luminance(air), 0.001)), up * 0.92 * haze);
-            float away = length(screen - sun);
-            float3 warm = u.v[8].xyz / max(max(u.v[8].x, u.v[8].y), 0.001);
-            color += warm * (0.12 * exp(-away / 30.0) + 0.03 * exp(-away / 110.0)) * haze;
-            color *= min(1.0, 0.172 * pow(14.0, open) / max(luminance(color), 0.001));
-            // Only the disc and its rim, where no text comes, are brighter than that.
-            color += warm * 0.3 * exp(-max(away - 16.0, 0.0) / 4.0) * u.v[13].z;
-            color = mix(color, mix(warm, float3(1.0), 0.6), u.v[13].z * (1.0 - smoothstep(15.0, 17.0, away)));
-        }
         // sRGB, with a little noise against banding.
         float3 coded = mix(1.055 * pow(color, float3(1.0 / 2.4)) - 0.055, color * 12.92, step(color, float3(0.0031308)));
         return float4(coded * (1.0 - u.v[11].w) + (hash(position.xy) - 0.5) / 200.0, 1.0);
