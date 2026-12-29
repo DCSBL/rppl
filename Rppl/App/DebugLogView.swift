@@ -60,6 +60,11 @@ struct DebugLogView: View {
                 } label: {
                     Label("Debug water temperature", systemImage: "ladybug")
                 }
+                NavigationLink {
+                    WeatherFogDebugView()
+                } label: {
+                    Label { Text(verbatim: "Debug fog weather") } icon: { Image(systemName: "cloud.fog") }
+                }
             }
 
             Section {
