@@ -103,9 +103,7 @@ struct ParkSceneView: View {
             park: park, sky: sky, size: SIMD2(size.width.rounded(), size.height.rounded()),
             zones: ParkTextZones(
                 headerBottom: headerBottom.rounded(), footerTop: (headerBottom + parkHeight).rounded(),
-                leading: insets.leading.rounded(), trailing: insets.trailing.rounded(),
-                // Beside the short line above the title of a screen. On a card text can run the whole width.
-                sunY: motion == nil || dynamicTypeSize.hidesDecoration ? nil : (insets.top + 18).rounded()
+                leading: insets.leading.rounded(), trailing: insets.trailing.rounded()
             ),
             hasPark: !dynamicTypeSize.hidesDecoration
         )

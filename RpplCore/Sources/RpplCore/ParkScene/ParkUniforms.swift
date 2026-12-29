@@ -7,18 +7,15 @@ public struct ParkTextZones: Hashable, Sendable {
     public let footerTop: Double
     public let leading: Double
     public let trailing: Double
-    /// Height of a row the text leaves free on the trailing side, where the sun can stand. Nil without one.
-    public let sunY: Double?
 
     /// How far out of focus the park is behind tiles, in points.
     static let tileBlur = 3.0
 
-    public init(headerBottom: Double, footerTop: Double, leading: Double = 0, trailing: Double = 0, sunY: Double? = nil) {
+    public init(headerBottom: Double, footerTop: Double, leading: Double = 0, trailing: Double = 0) {
         self.headerBottom = headerBottom
         self.footerTop = footerTop
         self.leading = leading
         self.trailing = trailing
-        self.sunY = sunY
     }
 
     /// Room for lap and towers (minX, minY, maxX, maxY): clear of the text, with some of the far shore above it and of
@@ -55,9 +52,7 @@ public enum ParkUniforms {
         let light = ParkLight(sky)
         let shine = shineDirection(sky)
         let sunX = camera.sunX(sky)
-        // Buttons and clock beside the park push the sun and its reflection inward, as far for every turn.
-        let straight = (camera.turned(by: SIMD2()).sunX(sky) ?? 0) * camera.size.x
-        let sunPoint = (sunX ?? 0) * camera.size.x - (zones.trailing > 0 ? max(0, straight + 26 - camera.size.x + zones.trailing) : 0)
+        let sunPoint = (sunX ?? 0) * camera.size.x
         // With the sun ahead the glitter comes toward the viewer, whatever the camera's real angle to the water.
         let glint = sunX == nil ? shine : direction(
             altitude: 90 - camera.pitch + (sky.sunAltitude < 12 ? 4 : 0),
@@ -79,25 +74,8 @@ public enum ParkUniforms {
             SIMD4(light.low, wideMeters),
             SIMD4(sin(toward) * speed, cos(toward) * speed, screenScale, dim),
             SIMD4(zones.headerBottom, zones.footerTop, clear, min(tilesTop, 1e5)),
-            sun(sky, x: sunX == nil || sky.hasMoon ? nil : sunPoint, clear: clear, camera: camera, zones: zones, dim: dim),
         ]
         return values.map { SIMD4<Float>($0) }
-    }
-
-    /// Where the sun stands (x, y), how much of its disc shows and how much haze there is around it. A low sun has no
-    /// disc, only its glow: a ball that close to the land looks pasted on.
-    private static func sun(
-        _ sky: SkyScene, x: Double?, clear: Double, camera: ParkCamera, zones: ParkTextZones, dim: Double
-    ) -> SIMD4<Double> {
-        guard let x else { return SIMD4() }
-        func ramp(_ value: Double, _ from: Double, _ to: Double) -> Double { min(1, max(0, (value - from) / (to - from))) }
-        let haze = clear * (1 - sky.rain) * (1 - sky.snow)
-        // A turn takes it toward the text or the clock: gone before it gets there.
-        let free = ramp(x, camera.size.x * 0.56, camera.size.x * 0.66) * ramp(camera.size.x - zones.trailing - x, 0, 20)
-        let disc = zones.sunY == nil ? 0 : ramp(sky.sunAltitude, 10, 15) * haze * free
-            // The title scrolls up past it.
-            * (1 - ramp(dim, 0, 0.012))
-        return SIMD4(x, zones.sunY ?? zones.headerBottom * 0.4, disc, haze)
     }
 
     /// Toward the sun, or after dusk toward a moon high in the south.
