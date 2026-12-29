@@ -180,7 +180,7 @@ struct ParkDetailView: View {
     private func detailContainer(_ day: ParkDaySchedule) -> some View {
         ParkSceneScaffold(
             sessionId: "park-\(park.id)", sky: sky,
-            park: ParkScene(place: park.location, cables: park.cables ?? [], photos: ParkPhotos.centers),
+            park: ParkScene(place: park.location, cables: park.cables ?? [], photos: ParkPhotos.centers, fitsAllCables: true),
             headerHeight: headerHeight, parkHeight: parkHeight, title: isTitleScrolledAway ? park.compactName : nil, flies: true
         ) {
             detailScroll(day)
