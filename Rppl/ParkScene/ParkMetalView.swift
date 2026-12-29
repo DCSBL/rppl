@@ -176,7 +176,7 @@ final class ParkDisplay: UIView {
         // The phone's tilt turns the park a little, where the GPU has room for 60 frames and the ground is in view.
         if isStill || progress >= 0.5 || !Self.canTilt {
             tilt = nil
-            leaned = leaned * exp(-step * 6)
+            leaned *= exp(-step * 6)
             if abs(leaned.x) + abs(leaned.y) < 0.02 { leaned = SIMD2() }
         } else {
             let meter = tilt ?? TiltMeter(from: leaned)
