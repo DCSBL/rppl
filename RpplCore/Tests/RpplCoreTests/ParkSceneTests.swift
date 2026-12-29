@@ -253,12 +253,34 @@ struct ParkSceneTests {
             ParkUniforms.values(camera: camera(scene, sky), sky: sky, zones: Self.zones, pixelsPerPoint: 2, time: time, photoMeters: 900, wideMeters: 4_500, screenScale: 3)
         }
         let day = values(sky())
-        #expect(day.count == 13 && day[10].w == 4_500)
+        #expect(day.count == 14 && day[10].w == 4_500)
         #expect(day[7].w > 0.7 * 370 && day[12].z == 1)
         #expect(values(sky(cloud: 1))[7].w < 0)
         var storm = sky(cloud: 1)
         storm.hasThunder = true
         #expect(values(storm, time: 0)[9].w > 0 && values(storm, time: 5)[9].w == 0)
         #expect(ParkUniforms.shineDirection(sky(altitude: -20)).z > 0.5)
+    }
+
+    @Test func theSunStandsClearOfTextAndButtons() {
+        let scene = ParkScene(place: Self.place, cables: [rectangle]), size = SIMD2(664.0, 951)
+        func sun(_ sky: SkyScene, turn: Double = 0, dim: Double = 0, sunY: Double? = 50) -> SIMD4<Float> {
+            let zones = ParkTextZones(headerBottom: 300, footerTop: 520, trailing: 110, sunY: sunY)
+            let camera = ParkCamera(scene: scene, sky: sky, size: size, zones: zones).turned(by: SIMD2(turn, 0))
+            return ParkUniforms.values(camera: camera, sky: sky, zones: zones, pixelsPerPoint: 2, time: 0, photoMeters: 900, wideMeters: 4_500, screenScale: 3, dim: dim)[13]
+        }
+        for azimuth in stride(from: 80.0, to: 290, by: 30) {
+            let high = sun(sky(azimuth: azimuth))
+            #expect(high.z == 1 && high.w == 1 && high.y == 50, "azimuth \(azimuth)")
+            #expect((0.66 * 664...664 - 110 - 20).contains(Double(high.x)), "azimuth \(azimuth)")
+        }
+        // A low sun is only a glow, and a card has no room for the disc.
+        #expect(sun(sky(altitude: 5)).z == 0 && sun(sky(altitude: 5)).w == 1)
+        #expect(sun(sky(), sunY: nil).z == 0)
+        // The title scrolls past where it stood.
+        #expect(sun(sky(), dim: 0.02).z == 0)
+        // Turned away it is gone before it reaches the text or the clock.
+        #expect(sun(sky(), turn: 30).z == 0 && sun(sky(), turn: -30).z == 0)
+        #expect(sun(sky(cloud: 1)) == SIMD4() && sun(sky(altitude: -20)) == SIMD4())
     }
 }
