@@ -5,12 +5,24 @@ import Foundation
 /// users, and every failure just becomes a line of text.
 enum ExternalWeatherDebug {
     /// Airports with a METAR that KNMI/Belgocontrol/DWD publish: id, lat, lon.
-    private static let stations: [(id: String, lat: Double, lon: Double)] = [
-        ("EHAM", 52.31, 4.76), ("EHRD", 51.96, 4.44), ("EHEH", 51.45, 5.37), ("EHGG", 53.12, 6.58),
-        ("EHBK", 50.92, 5.77), ("EHLE", 52.46, 5.53), ("EHTW", 52.27, 6.89), ("EHWO", 51.45, 4.34),
-        ("EHVK", 51.66, 5.71), ("EHDB", 52.10, 5.18), ("EHTX", 53.22, 4.92), ("EHKD", 52.92, 4.78),
-        ("EBBR", 50.90, 4.48), ("EBAW", 51.19, 4.46), ("EBOS", 51.20, 2.86), ("EBCI", 50.46, 4.46),
-        ("EBLG", 50.64, 5.44), ("EDDL", 51.29, 6.77), ("EDLW", 51.52, 7.61), ("EDDK", 50.87, 7.14),
+    private struct Station {
+        let id: String
+        let lat: Double
+        let lon: Double
+
+        init(_ id: String, _ lat: Double, _ lon: Double) {
+            self.id = id
+            self.lat = lat
+            self.lon = lon
+        }
+    }
+
+    private static let stations: [Station] = [
+        Station("EHAM", 52.31, 4.76), Station("EHRD", 51.96, 4.44), Station("EHEH", 51.45, 5.37), Station("EHGG", 53.12, 6.58),
+        Station("EHBK", 50.92, 5.77), Station("EHLE", 52.46, 5.53), Station("EHTW", 52.27, 6.89), Station("EHWO", 51.45, 4.34),
+        Station("EHVK", 51.66, 5.71), Station("EHDB", 52.10, 5.18), Station("EHTX", 53.22, 4.92), Station("EHKD", 52.92, 4.78),
+        Station("EBBR", 50.90, 4.48), Station("EBAW", 51.19, 4.46), Station("EBOS", 51.20, 2.86), Station("EBCI", 50.46, 4.46),
+        Station("EBLG", 50.64, 5.44), Station("EDDL", 51.29, 6.77), Station("EDLW", 51.52, 7.61), Station("EDDK", 50.87, 7.14),
     ]
 
     static func report(lat: Double, lon: Double, around moment: Date, hours: Int) async -> String {
@@ -69,7 +81,7 @@ enum ExternalWeatherDebug {
     }
 
     private static func metar(lat: Double, lon: Double, moment: Date, hours: Int) async -> String {
-        func km(_ s: (id: String, lat: Double, lon: Double)) -> Double {
+        func km(_ s: Station) -> Double {
             let dLat = (s.lat - lat) * 111
             let dLon = (s.lon - lon) * 111 * cos(lat * .pi / 180)
             return (dLat * dLat + dLon * dLon).squareRoot()
@@ -88,7 +100,7 @@ enum ExternalWeatherDebug {
             + "&year1=\(s.year ?? 2026)&month1=\(s.month ?? 1)&day1=\(s.day ?? 1)"
             + "&year2=\(e.year ?? 2026)&month2=\(e.month ?? 1)&day2=\(e.day ?? 1)"
         do {
-            let text = String(decoding: try await get(urlString), as: UTF8.self)
+            let text = String(bytes: try await get(urlString), encoding: .utf8) ?? ""
             let parser = DateFormatter()
             parser.locale = Locale(identifier: "en_US_POSIX")
             parser.timeZone = TimeZone(identifier: "UTC")
