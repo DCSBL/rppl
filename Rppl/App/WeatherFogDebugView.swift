@@ -30,7 +30,7 @@ struct WeatherFogDebugView: View {
                 Button {
                     Task { await fetch() }
                 } label: {
-                    if isLoading { ProgressView() } else { Text(verbatim: "Fetch all WeatherKit data") }
+                    if isLoading { ProgressView() } else { Text(verbatim: "Fetch WeatherKit, Open-Meteo and METAR") }
                 }
                 .disabled(isLoading || parks.isEmpty)
             } footer: {
@@ -76,6 +76,7 @@ struct WeatherFogDebugView: View {
                 out += "\nCurrent failed: \(error)\n"
             }
         }
+        out += await ExternalWeatherDebug.report(lat: park.location.lat, lon: park.location.lon, around: moment, hours: hoursAround)
         report = out
     }
 
