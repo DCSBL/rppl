@@ -510,6 +510,9 @@ struct LogbookSessionDetailView: View {
                 immersiveTitleBlock
             }
             .padding(.top, 8)
+            // Beside the list (iPhone Duo unfolded) the cards sit 8 pt from the divider; the loose header text gets
+            // the 16 pt of the title inset on top, so it lines up with the text inside the cards.
+            .padding(.leading, isEmbeddedInSplit ? 16 : 0)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { skyHeaderHeight = $0 }
             .onGeometryChange(for: Bool.self) { proxy in
                 // The place has left the top of the screen, whatever the text size.
