@@ -1000,6 +1000,8 @@ struct ParkThumbnailFit {
     private static let margin = 12.0
     /// Never closer than this many metres across the longer side, so a short cable does not blow up the picture.
     private static let closestMeters = 260.0
+    /// The cable fills this part of the frame, so the surroundings (shore, harbour, woods) show around it.
+    private static let zoomOut = 0.5
 
     /// Turns the photo first (the long cable along the long side of the frame), then zooms only as far as the cable needs.
     init(lines: [ParkThumbnail.Line], pin: CGPoint?, size: CGSize) {
@@ -1008,7 +1010,7 @@ struct ParkThumbnailFit {
         let points = lines.flatMap(\.points)
         let standard = longSide / ParkPhotos.thumbnailMeters
         guard points.count > 1, size.width > 0, size.height > 0 else {
-            scale = standard
+            scale = standard * Self.zoomOut
             center = pin ?? .zero
             return
         }
@@ -1029,7 +1031,7 @@ struct ParkThumbnailFit {
         let turn = turns.filter { extent($0).scale >= best * 0.92 }.min { abs($0) < abs($1) } ?? 0
         let found = extent(turn)
         angle = turn
-        var wanted = min(found.scale, longSide / Self.closestMeters)
+        var wanted = min(found.scale, longSide / Self.closestMeters) * Self.zoomOut
         // The middle of the box, back in the photo's own axes.
         let middle = CGPoint(x: found.box.midX, y: found.box.midY)
         let (sine, cosine) = (sin(turn), cos(turn))
