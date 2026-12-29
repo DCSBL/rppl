@@ -1,3 +1,4 @@
+import CoreMotion
 import Metal
 import RpplCore
 import SwiftUI
@@ -23,7 +24,8 @@ final class ParkMotion {
 }
 
 /// The park of a whole screen, straight from the GPU to the display. Weather and water keep moving while the screen shows,
-/// at 30 frames a second: only a finger that turns or scrolls gets 60. A phone that cannot keep up shows the park still.
+/// at 30 frames a second: a finger that turns or scrolls, or a phone that tilts (A15 GPU or newer), gets 60. A phone that
+/// cannot keep up shows the park still, or without the tilt.
 struct ParkMetalView: UIViewRepresentable {
     let stage: ParkStage
     let motion: ParkMotion?
@@ -55,6 +57,10 @@ final class ParkDisplay: UIView {
     /// What the lens puts well out of focus of it.
     private var soft: MTLTexture?
     private var drawn: Drawn?
+    /// Follows the tilt of the phone; only made while the park is in view and the GPU has room for 60 frames.
+    private var tilt: TiltMeter?
+    /// Degrees the phone is tilted.
+    private var leaned = SIMD2<Double>()
     /// Pixels a point of `sharp`, and what the GPU can keep up with while the park moves.
     private var sharpScale = 0.0
     private var movingScale = ParkRequest.groundScale
@@ -64,10 +70,15 @@ final class ParkDisplay: UIView {
     private var slow = 0
     /// The GPU of this phone cannot keep up: weather, water and flight stand still until the app starts again.
     private static var isTooMuch = false
+    /// The ground cannot be drawn 60 times a second on this phone: the park does not follow the tilt until the app restarts.
+    private static var cannotTilt = false
+    /// Frames in a row that took longer than 60 frames a second allow.
+    private var slowTilt = 0
     /// Frames a second asked of the screen, and the seconds a finger still gets all of them.
     private var rate: Float = 60
     private var hurry = 0.0
     private var lastScrolled: CGFloat = 0
+    private var lastLeaned = SIMD2<Double>()
     private let frames = ParkFrames()
 
     private var time = 0.0
@@ -79,6 +90,7 @@ final class ParkDisplay: UIView {
     /// What the picture on screen was made from.
     private struct Drawn: Equatable {
         var turn: Double
+        var lean = SIMD2<Double>()
         var time: Double
         var tilesTop: Double
         var dim: Double
@@ -130,6 +142,7 @@ final class ParkDisplay: UIView {
         super.didMoveToWindow()
         link?.invalidate()
         link = nil
+        tilt = nil
         guard window != nil else {
             // Behind another screen or tab nothing is drawn: its pictures, some 50 MB on the GPU, go until it is back.
             // The last frame stays on the layer.
@@ -160,6 +173,16 @@ final class ParkDisplay: UIView {
             // Held still by a finger, the flight waits.
             if motion?.flies == true, motion?.drag == nil, progress < 0.5 { flown += step }
         }
+        // The phone's tilt turns the park a little, where the GPU has room for 60 frames and the ground is in view.
+        if isStill || progress >= 0.5 || !Self.canTilt {
+            tilt = nil
+            leaned = leaned * exp(-step * 6)
+            if abs(leaned.x) + abs(leaned.y) < 0.02 { leaned = SIMD2() }
+        } else {
+            let meter = tilt ?? TiltMeter(from: leaned)
+            tilt = meter
+            leaned = meter.read(step: step, orientation: window?.windowScene?.effectiveGeometry.interfaceOrientation)
+        }
         // The park gives way less and less, and swings back when it is let go.
         if let drag = motion?.drag {
             turned = -Self.reach * tanh(drag / 260)
@@ -168,15 +191,16 @@ final class ParkDisplay: UIView {
         }
         let flight = motion?.flies == true ? Self.sweep * sin(2 * .pi * flown / Self.sweepSeconds) : 0
         // Weather, water and flight are slow: half the frames show them as well, a warm phone gets a third.
-        if motion?.drag != nil || turned != 0 || scrolled != lastScrolled { hurry = 0.5 } else { hurry -= step }
+        if motion?.drag != nil || turned != 0 || scrolled != lastScrolled || leaned != lastLeaned { hurry = 0.5 } else { hurry -= step }
         lastScrolled = scrolled
+        lastLeaned = leaned
         let wanted: Float = hurry > 0 ? 60 : process.thermalState == .nominal ? 30 : 20
         if wanted != rate {
             rate = wanted
             link.preferredFrameRateRange = CAFrameRateRange(minimum: min(30, wanted), maximum: wanted, preferred: wanted)
         }
         draw(stage, Drawn(
-            turn: turned + flight, time: time, tilesTop: reduceMotion ? .infinity : zones.footerTop - scrolled,
+            turn: turned + flight, lean: leaned, time: time, tilesTop: reduceMotion ? .infinity : zones.footerTop - scrolled,
             dim: 0.15 * progress
         ))
     }
@@ -186,11 +210,22 @@ final class ParkDisplay: UIView {
     private func adapt(_ seconds: Double) {
         guard seconds > 0.011 else {
             slow = 0
+            slowTilt = 0
             return
         }
         if movingScale > 1 {
             movingScale = max(1, movingScale - 0.1)
-        } else if seconds > 0.016, !Self.isTooMuch {
+            return
+        }
+        if seconds > 0.0125, !Self.cannotTilt {
+            // With the fewest pixels a frame still takes too long for 60 a second: weather and water go on at 30, the tilt not.
+            slowTilt += 1
+            if slowTilt >= 30 {
+                Self.cannotTilt = true
+                WakeLog.warning(.ui, "park scene: no tilt, the GPU took \(Int(seconds * 1_000)) ms a frame")
+            }
+        }
+        if seconds > 0.016, !Self.isTooMuch {
             slow += 1
             guard slow >= 30 else { return }
             Self.isTooMuch = true
@@ -198,9 +233,13 @@ final class ParkDisplay: UIView {
         }
     }
 
+    /// Phones with an A15 GPU or newer, that have not shown to be too slow, and a screen that can show 60 frames.
+    private static let canTiltGPU = ParkRenderer.shared?.device.supportsFamily(.apple8) ?? false
+    private static var canTilt: Bool { canTiltGPU && !cannotTilt && !isTooMuch }
+
     private func draw(_ stage: ParkStage, _ next: Drawn) {
         // What nobody sees is not drawn.
-        let isTurning = drawn.map { abs($0.turn - next.turn) > 0.02 } ?? true, isCovered = next.tilesTop <= 0
+        let isTurning = drawn.map { abs($0.turn - next.turn) + abs($0.lean.x - next.lean.x) + abs($0.lean.y - next.lean.y) > 0.02 } ?? true, isCovered = next.tilesTop <= 0
         let movesGround = isTurning || (!isCovered && next.time - groundTime > 0.025)
         let sky = stage.request.sky
         let falls = (sky.rain > 0 || sky.snow > 0) && drawn?.time != next.time
@@ -215,7 +254,10 @@ final class ParkDisplay: UIView {
         let request = stage.request
         // The lap stays with ground that is not drawn again.
         var next = next
-        if !movesGround, !settles, let drawn { next.turn = drawn.turn }
+        if !movesGround, !settles, let drawn {
+            next.turn = drawn.turn
+            next.lean = drawn.lean
+        }
         let ground = movesGround ? movingScale : settles ? ParkRequest.groundScale : sharpScale
         let width = Int(request.size.x * ground), height = Int(request.size.y * ground)
         if sharp?.width != width || sharp?.height != height { sharp = renderer.groundCanvas(width: width, height: height) }
@@ -227,7 +269,7 @@ final class ParkDisplay: UIView {
         }
         guard let sharp, let soft, let commands = renderer.makeCommands(), let drawable = layer.nextDrawable() else { return }
         let moment = request.moment(
-            camera: stage.camera.turned(by: SIMD2(next.turn, 0)), time: next.time, scale: scale,
+            camera: stage.camera.turned(by: SIMD2(next.turn, 0) + next.lean), time: next.time, scale: scale,
             ground: ground, tilesTop: next.tilesTop, dim: next.dim
         )
         if movesGround || settles {
@@ -290,5 +332,40 @@ private struct ParkTurnGesture: UIGestureRecognizerRepresentable {
         case .began, .changed: motion?.drag = recognizer.translation(in: recognizer.view).x
         default: motion?.drag = nil
         }
+    }
+}
+
+/// How far the phone is tilted from the way it was held a moment ago, as degrees to turn the view. Asks for no permission.
+private final class TiltMeter {
+    private let manager = CMMotionManager()
+    private var rest: SIMD2<Double>?
+    private var turn: SIMD2<Double>
+
+    /// Starts from the view that is shown, so it glides back to the middle instead of jumping.
+    init(from turn: SIMD2<Double>) {
+        self.turn = turn
+        manager.deviceMotionUpdateInterval = 1.0 / 60
+        manager.startDeviceMotionUpdates()
+    }
+
+    isolated deinit { manager.stopDeviceMotionUpdates() }
+
+    func read(step: Double, orientation: UIInterfaceOrientation?) -> SIMD2<Double> {
+        var wanted = SIMD2<Double>()
+        if let gravity = manager.deviceMotion?.gravity {
+            // Right and up of the screen, whichever way it is held.
+            let now = switch orientation {
+            case .landscapeLeft: SIMD2(gravity.y, -gravity.x)
+            case .landscapeRight: SIMD2(-gravity.y, gravity.x)
+            case .portraitUpsideDown: SIMD2(-gravity.x, -gravity.y)
+            default: SIMD2(gravity.x, gravity.y)
+            }
+            let before = rest ?? now
+            // The rest position follows slowly, so any way of holding the phone becomes the straight view.
+            rest = before + (now - before) * (1 - exp(-step * 0.3))
+            wanted = ((now - before) * SIMD2(50, 28)).clamped(lowerBound: SIMD2(-14, -7), upperBound: SIMD2(14, 7))
+        }
+        turn += (wanted - turn) * (1 - exp(-step * 9))
+        return turn
     }
 }
