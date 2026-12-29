@@ -110,10 +110,10 @@ struct WeatherFogDebugView: View {
     private static func fogHint(spread: Double, humidity: Double, visibility: Double) -> String {
         let saturated = spread <= 1.5 && humidity >= 0.9
         switch (saturated, visibility < 1_000) {
-        case (true, true): "fog (both agree)"
-        case (true, false): "LIKELY FOG by dew point, visibility says clear"
-        case (false, true): "low visibility only"
-        default: "no"
+        case (true, true): return "fog (both agree)"
+        case (true, false): return "LIKELY FOG by dew point, visibility says clear"
+        case (false, true): return "low visibility only"
+        default: return "no"
         }
     }
 
