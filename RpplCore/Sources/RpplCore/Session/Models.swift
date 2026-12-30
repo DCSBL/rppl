@@ -159,9 +159,10 @@ public struct SessionWeather: Codable, Equatable, Sendable {
             && cloudCoverPercent != nil && conditionCode != nil && visibilityMeters != nil
     }
 
-    /// Misty air that still claims far sight: worth asking once more, now that the air is read too.
+    /// Far sight is claimed: worth asking once more, now that the air is read too. The stored humidity
+    /// is a reading at the start, so it says little about the hour the fog sat in.
     public var mayHideFog: Bool {
-        humidityPercent >= 90 && (visibilityMeters ?? 0) >= 5_000
+        (visibilityMeters ?? 0) >= 5_000
     }
 
     /// What is missing comes from `past`; what was measured during the session stays as it is.
