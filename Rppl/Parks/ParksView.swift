@@ -1000,6 +1000,8 @@ struct ParkThumbnailFit {
     private static let margin = 12.0
     /// Never closer than this many metres across the longer side, so a short cable does not blow up the picture.
     private static let closestMeters = 260.0
+    /// The cable fills this part of the frame, so the surroundings (shore, harbour, woods) show around it.
+    private static let zoomOut = 0.5
 
     /// Turns the photo first (the long cable along the long side of the frame), then zooms only as far as the cable needs.
     init(lines: [ParkThumbnail.Line], pin: CGPoint?, size: CGSize) {
@@ -1008,7 +1010,7 @@ struct ParkThumbnailFit {
         let points = lines.flatMap(\.points)
         let standard = longSide / ParkPhotos.thumbnailMeters
         guard points.count > 1, size.width > 0, size.height > 0 else {
-            scale = standard
+            scale = standard * Self.zoomOut
             center = pin ?? .zero
             return
         }
@@ -1029,18 +1031,27 @@ struct ParkThumbnailFit {
         let turn = turns.filter { extent($0).scale >= best * 0.92 }.min { abs($0) < abs($1) } ?? 0
         let found = extent(turn)
         angle = turn
-        var wanted = min(found.scale, longSide / Self.closestMeters)
-        // The middle of the box, back in the photo's own axes.
-        let middle = CGPoint(x: found.box.midX, y: found.box.midY)
+        let wide = min(found.scale, longSide / Self.closestMeters) * Self.zoomOut
         let (sine, cosine) = (sin(turn), cos(turn))
-        let seen = CGPoint(x: middle.x * cosine + middle.y * sine, y: -middle.x * sine + middle.y * cosine)
-        center = CGPoint(x: seen.x, y: -seen.y)
-        // Zoom in at least as far as keeps the frame inside the photo, so no empty corners show.
         let (frameWidth, frameHeight) = (Double(size.width), Double(size.height))
+        // The middle of the box, nudged toward the middle of the photo as far as the whole cable still fits the frame,
+        // back in the photo's own axes.
+        func centered(at zoom: Double) -> CGPoint {
+            let slackX = max((frameWidth / 2 - Self.margin) / zoom - found.box.width / 2, 0)
+            let slackY = max((frameHeight / 2 - Self.margin) / zoom - found.box.height / 2, 0)
+            let middle = CGPoint(x: found.box.midX - min(max(found.box.midX, -slackX), slackX),
+                                 y: found.box.midY - min(max(found.box.midY, -slackY), slackY))
+            let seen = CGPoint(x: middle.x * cosine + middle.y * sine, y: -middle.x * sine + middle.y * cosine)
+            return CGPoint(x: seen.x, y: -seen.y)
+        }
+        // Zoom in as far as keeps the frame inside the photo, so no empty corners show, but never past the whole cable:
+        // a round or multi-cable park shows empty corners rather than a cut-off cable.
         let reach = (width: abs(frameWidth / 2 * cosine) + abs(frameHeight / 2 * sine), height: abs(frameWidth / 2 * sine) + abs(frameHeight / 2 * cosine))
-        let room = (width: max(half - Double(abs(center.x)), 20), height: max(half - Double(abs(center.y)), 20))
-        wanted = max(wanted, reach.width / room.width, reach.height / room.height)
-        scale = wanted
+        let near = centered(at: wide)
+        let room = (width: max(half - Double(abs(near.x)), 20), height: max(half - Double(abs(near.y)), 20))
+        let zoom = min(max(wide, reach.width / room.width, reach.height / room.height), found.scale)
+        center = centered(at: zoom)
+        scale = zoom
     }
 
     /// Where a place, in metres east and north of the photo's middle, lies in a frame of this size.
