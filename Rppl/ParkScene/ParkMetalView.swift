@@ -355,11 +355,30 @@ private final class TiltMeter {
 
     isolated deinit { manager.stopDeviceMotionUpdates() }
 
+    /// Whether the sensor lies upright (long axis up) although the window says landscape. Decided by the sensor with a margin,
+    /// and kept in between, so a phone lying flat or tilted halfway does not flip.
+    private var isUpright: Bool?
+
+    private func usesPortraitAxes(_ gravity: CMAcceleration, _ orientation: UIInterfaceOrientation?) -> Bool {
+        guard orientation == .landscapeLeft || orientation == .landscapeRight else {
+            isUpright = nil
+            return false
+        }
+        let lead = abs(gravity.y) - abs(gravity.x)
+        let before = isUpright
+        if lead > 0.3 { isUpright = true } else if lead < -0.3 { isUpright = false }
+        // A change of the axes would put the slow rest position on the wrong axis.
+        if before != nil, before != isUpright { rest = nil }
+        return isUpright ?? false
+    }
+
     func read(step: Double, orientation: UIInterfaceOrientation?, windowSize: CGSize) -> SIMD2<Double> {
         var wanted = SIMD2<Double>()
         if let motion = manager.deviceMotion {
             let gravity = motion.gravity
-            // Right and up of the screen, whichever way it is held.
+            // Right and up of the screen, whichever way it is held. The unfolded iPhone Duo says landscape while its sensor axes
+            // still lie as upright (measured 2026-12-30), so a landscape window held upright counts as portrait.
+            let orientation = usesPortraitAxes(gravity, orientation) ? UIInterfaceOrientation.portrait : orientation
             let now = switch orientation {
             case .landscapeLeft: SIMD2(gravity.y, -gravity.x)
             case .landscapeRight: SIMD2(-gravity.y, gravity.x)
