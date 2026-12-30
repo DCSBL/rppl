@@ -10,7 +10,7 @@ import WeatherKit
 struct WeatherFogDebugView: View {
     @State private var store = ParkStore.shared
     @State private var parkID = "wetnwild-alphen"
-    @State private var moment = Date(timeIntervalSince1970: 1_761_915_600) // 2026-10-31 13:00 UTC
+    @State private var moment = Date(timeIntervalSince1970: 1_793_451_600) // 2026-10-31 13:00 UTC
     @State private var hoursAround = 3
     @State private var report = ""
     @State private var isLoading = false

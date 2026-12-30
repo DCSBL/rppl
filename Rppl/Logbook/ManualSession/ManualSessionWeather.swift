@@ -22,17 +22,28 @@ enum ManualSessionWeather {
                 guard let hour = hours.forecast.min(by: {
                     abs($0.date.timeIntervalSince(midpoint)) < abs($1.date.timeIntervalSince(midpoint))
                 }) else { return nil }
-                let visibility = hour.visibility.converted(to: .meters).value
+                let reported = hour.visibility.converted(to: .meters).value
+                let temperature = hour.temperature.converted(to: .celsius).value
+                let humidity = hour.humidity * 100
+                let wind = hour.wind.speed.converted(to: .kilometersPerHour).value
+                // A zero is an hour nobody has it for, not the thickest fog there is.
+                let visibility = FogEstimate.visibilityMeters(
+                    reported: reported > 0 ? reported : nil,
+                    temperatureCelsius: temperature,
+                    dewPointCelsius: hour.dewPoint.converted(to: .celsius).value,
+                    humidityPercent: humidity,
+                    lowCloudPercent: hour.cloudCoverByAltitude.low * 100,
+                    windSpeedKmh: wind
+                )
                 return SessionWeather(
-                    temperatureCelsius: hour.temperature.converted(to: .celsius).value,
-                    humidityPercent: hour.humidity * 100,
-                    windSpeedKmh: hour.wind.speed.converted(to: .kilometersPerHour).value,
+                    temperatureCelsius: temperature,
+                    humidityPercent: humidity,
+                    windSpeedKmh: wind,
                     windDirectionDegrees: hour.wind.direction.converted(to: .degrees).value,
                     precipitationMmPerHour: hour.precipitationAmount.converted(to: .millimeters).value,
                     cloudCoverPercent: hour.cloudCover * 100,
                     conditionCode: hour.condition.rawValue,
-                    // A zero is an hour nobody has it for, not the thickest fog there is.
-                    visibilityMeters: visibility > 0 ? visibility : nil
+                    visibilityMeters: visibility
                 )
             }
         } catch {

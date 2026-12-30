@@ -35,7 +35,7 @@ enum ExternalWeatherDebug {
 
     private static func get(_ urlString: String) async throws -> Data {
         guard let url = URL(string: urlString) else { throw URLError(.badURL) }
-        let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 15))
+        let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 40))
         if let http = response as? HTTPURLResponse, http.statusCode != 200 { throw URLError(.badServerResponse) }
         return data
     }
