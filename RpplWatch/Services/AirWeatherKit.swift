@@ -83,7 +83,14 @@ struct AirWeatherSnapshot: Sendable {
         cloudCoverPercent = current.cloudCover * 100
         conditionCode = current.condition.rawValue
         let visibility = current.visibility.converted(to: .meters).value
-        visibilityMeters = visibility > 0 ? visibility : nil
+        visibilityMeters = FogEstimate.visibilityMeters(
+            reported: visibility > 0 ? visibility : nil,
+            temperatureCelsius: celsius,
+            dewPointCelsius: current.dewPoint.converted(to: .celsius).value,
+            humidityPercent: humidityPercent,
+            lowCloudPercent: current.cloudCoverByAltitude.low * 100,
+            windSpeedKmh: windSpeedKmh
+        )
         condition = current.condition.healthKitWeatherCondition
     }
 

@@ -159,6 +159,11 @@ public struct SessionWeather: Codable, Equatable, Sendable {
             && cloudCoverPercent != nil && conditionCode != nil && visibilityMeters != nil
     }
 
+    /// Misty air that still claims far sight: worth asking once more, now that the air is read too.
+    public var mayHideFog: Bool {
+        humidityPercent >= 90 && (visibilityMeters ?? 0) >= 5_000
+    }
+
     /// What is missing comes from `past`; what was measured during the session stays as it is.
     public func filled(from past: SessionWeather) -> SessionWeather {
         SessionWeather(
@@ -171,6 +176,13 @@ public struct SessionWeather: Codable, Equatable, Sendable {
             conditionCode: conditionCode ?? past.conditionCode,
             visibilityMeters: visibilityMeters ?? past.visibilityMeters
         )
+    }
+
+    /// Same weather with the visibility `past` found when that is worse.
+    public func withWorseVisibility(from past: SessionWeather) -> SessionWeather {
+        var copy = filled(from: past)
+        if let new = past.visibilityMeters { copy.visibilityMeters = min(visibilityMeters ?? new, new) }
+        return copy
     }
 }
 
