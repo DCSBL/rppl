@@ -23,6 +23,8 @@ final class ParkMotion {
     @ObservationIgnored var flies = false
     /// What a tap on the open part of the screen does, nil when it does nothing.
     @ObservationIgnored var opens: (() -> Void)?
+    /// The park stays where a finger leaves it. Without, it eases back to within `ParkMetalView.reach` degrees of its view.
+    @ObservationIgnored var staysTurned = false
 }
 
 /// The park of a whole screen, straight from the GPU to the display. Weather and water keep moving while the screen shows,
@@ -84,7 +86,7 @@ final class ParkDisplay: UIView {
     private let frames = ParkFrames()
 
     private var time = 0.0
-    /// Degrees a finger turned the park; it stays where it was left.
+    /// Degrees a finger turned the park.
     private var turned = 0.0
     /// Degrees a second the park still turns after a finger let go.
     private var spin = 0.0
@@ -104,6 +106,8 @@ final class ParkDisplay: UIView {
     /// The moment the ground shows.
     private var groundTime = -Double.infinity
 
+    /// Furthest a finger lets the park stay turned on a screen with text, in degrees.
+    private static let reach = 50.0
     /// Degrees the park turns for a point of finger; it turns all the way round.
     private static let degreesPerPoint = 0.35
     /// Degrees the flight swings to each side, and seconds for a whole swing there and back.
@@ -197,14 +201,21 @@ final class ParkDisplay: UIView {
             lastDrag = drag
             turned = (turned - moved).truncatingRemainder(dividingBy: 360)
             spin = -moved / max(step, 1.0 / 240)
-        } else {
+        } else if motion?.staysTurned == true {
             lastDrag = nil
             turned = (turned + spin * step).truncatingRemainder(dividingBy: 360)
             spin = abs(spin) < 1 ? 0 : spin * exp(-step * 2.5)
+        } else {
+            lastDrag = nil
+            spin = 0
+            // By the shortest way round: a turn that ended within the reach stays where it is.
+            let round = (turned + 540).truncatingRemainder(dividingBy: 360) - 180
+            let goal = min(Self.reach, max(-Self.reach, round))
+            if abs(round - goal) < 0.02 { turned = round } else { turned = round + (goal - round) * (1 - exp(-step * 5)) }
         }
         let flight = motion?.flies == true ? Self.sweep * sin(2 * .pi * flown / Self.sweepSeconds) : 0
         // Weather, water and flight are slow: half the frames show them as well, a warm phone gets a third.
-        if motion?.drag != nil || spin != 0 || scrolled != lastScrolled || leaned != lastLeaned { hurry = 0.5 } else { hurry -= step }
+        if motion?.drag != nil || spin != 0 || abs(turned) > Self.reach || scrolled != lastScrolled || leaned != lastLeaned { hurry = 0.5 } else { hurry -= step }
         lastScrolled = scrolled
         lastLeaned = leaned
         let wanted: Float = hurry > 0 ? 60 : process.thermalState == .nominal ? 30 : 20
