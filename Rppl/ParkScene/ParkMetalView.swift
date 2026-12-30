@@ -21,6 +21,11 @@ final class ParkMotion {
     @ObservationIgnored var drag: CGFloat?
     /// Turns the park slowly from side to side without a finger.
     @ObservationIgnored var flies = false
+    /// A finger turns the park all the way round and it keeps turning a little after it is let go, instead of giving way
+    /// and springing back.
+    @ObservationIgnored var turnsAround = false
+    /// What a tap on the open part of the screen does, nil when it does nothing.
+    @ObservationIgnored var opens: (() -> Void)?
 }
 
 /// The park of a whole screen, straight from the GPU to the display. Weather and water keep moving while the screen shows,
@@ -84,6 +89,9 @@ final class ParkDisplay: UIView {
     private var time = 0.0
     /// Degrees a finger turned the park; springs back.
     private var turned = 0.0
+    /// Degrees a second the park still turns after a finger let go, only where a finger turns it all the way round.
+    private var spin = 0.0
+    private var lastDrag: CGFloat?
     /// Seconds of flight; only counts while the park is in view and nobody holds it.
     private var flown = 0.0
 
@@ -101,6 +109,8 @@ final class ParkDisplay: UIView {
 
     /// Furthest a finger turns the park, in degrees.
     private static let reach = 50.0
+    /// Degrees the park turns for a point of finger, where it turns all the way round.
+    private static let degreesPerPoint = 0.35
     /// Degrees the flight swings to each side, and seconds for a whole swing there and back.
     private static let sweep = 28.0, sweepSeconds = 50.0
 
@@ -187,14 +197,26 @@ final class ParkDisplay: UIView {
             )
         }
         // The park gives way less and less, and swings back when it is let go.
-        if let drag = motion?.drag {
+        if motion?.turnsAround == true {
+            if let drag = motion?.drag {
+                let moved = Double(drag - (lastDrag ?? drag)) * Self.degreesPerPoint
+                lastDrag = drag
+                turned = (turned - moved).truncatingRemainder(dividingBy: 360)
+                spin = -moved / max(step, 1.0 / 240)
+            } else {
+                lastDrag = nil
+                turned = (turned + spin * step).truncatingRemainder(dividingBy: 360)
+                spin = abs(spin) < 1 ? 0 : spin * exp(-step * 2.5)
+            }
+        } else if let drag = motion?.drag {
             turned = -Self.reach * tanh(drag / 260)
         } else {
             turned = abs(turned) < 0.02 ? 0 : turned * exp(-step * 5)
         }
         let flight = motion?.flies == true ? Self.sweep * sin(2 * .pi * flown / Self.sweepSeconds) : 0
         // Weather, water and flight are slow: half the frames show them as well, a warm phone gets a third.
-        if motion?.drag != nil || turned != 0 || scrolled != lastScrolled || leaned != lastLeaned { hurry = 0.5 } else { hurry -= step }
+        let isMoving = motion?.turnsAround == true ? motion?.drag != nil || spin != 0 : motion?.drag != nil || turned != 0
+        if isMoving || scrolled != lastScrolled || leaned != lastLeaned { hurry = 0.5 } else { hurry -= step }
         lastScrolled = scrolled
         lastLeaned = leaned
         let wanted: Float = hurry > 0 ? 60 : process.thermalState == .nominal ? 30 : 20
@@ -298,30 +320,42 @@ final class ParkDisplay: UIView {
 extension View {
     /// Lets a finger that moves to the side turn the park of the surrounding `ParkSceneScaffold`. Up and down still scrolls.
     func parkTurnArea() -> some View { modifier(ParkTurnArea()) }
+    /// The same, for the screen that shows the park alone: any direction, all the way round.
+    func parkTurnAroundArea() -> some View { modifier(ParkTurnArea(anyDirection: true)) }
 }
 
 private struct ParkTurnArea: ViewModifier {
     @Environment(ParkMotion.self) private var motion: ParkMotion?
+    var anyDirection = false
 
     func body(content: Content) -> some View {
         content
             .contentShape(.rect)
-            .gesture(ParkTurnGesture(motion: motion))
+            .onTapGesture { motion?.opens?() }
+            .gesture(ParkTurnGesture(motion: motion, anyDirection: anyDirection))
+            .accessibilityHidden(motion?.opens == nil)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(String(localized: "Show park full screen"))
+            .accessibilityAction { motion?.opens?() }
     }
 }
 
-private struct ParkTurnGesture: UIGestureRecognizerRepresentable {
+struct ParkTurnGesture: UIGestureRecognizerRepresentable {
     let motion: ParkMotion?
+    let anyDirection: Bool
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        let anyDirection: Bool
+        init(anyDirection: Bool) { self.anyDirection = anyDirection }
+
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-            guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
+            guard !anyDirection, let pan = recognizer as? UIPanGestureRecognizer else { return true }
             let speed = pan.velocity(in: pan.view)
             return abs(speed.x) > abs(speed.y)
         }
     }
 
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator(anyDirection: anyDirection) }
 
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
         let pan = UIPanGestureRecognizer()
