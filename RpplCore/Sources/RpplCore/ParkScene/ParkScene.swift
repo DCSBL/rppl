@@ -13,6 +13,8 @@ public struct ParkScene: Hashable, Sendable {
     public let otherCables: [[ParkTower]]
     /// Whether `center` is the middle of an aerial photo; without one the land is drawn.
     public let hasPhoto: Bool
+    /// Whether the view has to show the other cables too, as on a park's own page; a session's view is about its lap.
+    public let fitsAllCables: Bool
 
     /// A cable further than this from the lap belongs to another lake.
     private static let lapReachMeters = 400.0
@@ -24,7 +26,8 @@ public struct ParkScene: Hashable, Sendable {
     private static let photoReachMeters = 100.0
 
     /// `photos` are the middles of the aerial photos there are.
-    public init(place: ParkCoordinate, cables: [ParkCable] = [], lap: AverageLap? = nil, photos: [ParkCoordinate] = []) {
+    public init(place: ParkCoordinate, cables: [ParkCable] = [], lap: AverageLap? = nil, photos: [ParkCoordinate] = [], fitsAllCables: Bool = false) {
+        self.fitsAllCables = fitsAllCables
         let anchor = lap.map { Self.middle($0.points.map { ParkCoordinate(lat: $0.latitude, lon: $0.longitude) }) } ?? place
         let traced = cables.compactMap { cable -> [ParkCoordinate]? in
             guard let points = cable.points, points.count >= 2 else { return nil }
@@ -54,7 +57,8 @@ public struct ParkScene: Hashable, Sendable {
 
     /// Everything a picture of the park has to show.
     public var landmarks: [SIMD3<Double>] {
-        let marks = lap.map { SIMD3($0, 0) } + towers.flatMap { [$0.wheel, $0.top] }
+        let shown = fitsAllCables ? towers + otherCables.flatMap { $0 } : towers
+        let marks = lap.map { SIMD3($0, 0) } + shown.flatMap { [$0.wheel, $0.top] }
         return marks.isEmpty ? Self.circle.map { SIMD3($0, 0) } : marks
     }
 

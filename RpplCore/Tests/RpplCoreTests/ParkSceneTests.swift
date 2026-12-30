@@ -91,6 +91,15 @@ struct ParkSceneTests {
         #expect(ParkScene(place: Self.place, cables: [short, rectangle]).otherCables.isEmpty)
     }
 
+    @Test func aParkPageFitsTheOtherCablesToo() {
+        let short = cable([(300, 0), (300, 150)])
+        let own = ParkScene(place: Self.place, cables: [short, rectangle], photos: [Self.place])
+        let page = ParkScene(place: Self.place, cables: [short, rectangle], photos: [Self.place], fitsAllCables: true)
+        #expect(page.landmarks.count == own.landmarks.count + 4)
+        #expect(page.landmarks.contains { $0.x > 290 })
+        #expect(!own.landmarks.contains { $0.x > 290 })
+    }
+
     @Test func findsTheCableOfAParkWithItsPinAtTheGate() {
         for park in ParkCatalog.loadBundled() where park.hasCableGeo {
             #expect(!ParkScene(place: park.location, cables: park.cables ?? []).towers.isEmpty, "\(park.id)")
