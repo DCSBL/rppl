@@ -124,7 +124,7 @@ nonisolated enum ParkShader {
             float2 q = float2(dot(p, w), dot(p, across));
             float force = length(wind);
             float gust = smoothstep(0.44, 0.72, fbm(float2(q.x / 70.0 - time * force * 0.012, q.y / 26.0) + seed));
-            float height = (0.05 + 0.022 * min(force, 14.0)) * (0.75 + gust * (0.35 + 0.09 * min(force, 10.0)));
+            float height = (0.085 + 0.037 * min(force, 14.0)) * (0.75 + gust * (0.35 + 0.09 * min(force, 10.0)));
             float crest = wave(q, time);
             float2 slope = float2(wave(q + float2(1.0, 0.0), time) - crest, wave(q + float2(0.0, 1.0), time) - crest) * height * 5.2 / (1.0 + t / focal * 0.25);
             float3 wn = normalize(float3(-(slope.x * w + slope.y * across), 1.0));
@@ -154,9 +154,12 @@ nonisolated enum ParkShader {
                 water += sunColor * mirrored * (0.18 + 1.5 * smoothstep(0.42, 0.72, noise(q * float2(1.1, 0.4) - float2(time * 0.9, 0.0)))) * clear * shade;
             }
             water *= 1.0 - gust * 0.16 * min(1.0, force / 6.0);
-            if (force > 6.5) {
-                float cap = noise(q * float2(0.42, 0.17) - float2(time * 1.1, 0.0)) * noise(q * float2(0.11, 0.09) + 9.0);
-                water += smoothstep(0.74 - 0.010 * force, 0.86 - 0.010 * force, cap) * (low * 0.55 + 0.08 * exposure);
+            if (force > 3.0) {
+                // White caps run with the wind, most of them in the gusts.
+                float cap = noise(q * float2(1.1, 0.8) - float2(time * force * 0.09, 0.0)) * 0.6
+                    + noise(q * float2(2.6, 1.9) - float2(time * force * 0.15, -3.0)) * 0.4 + gust * 0.25;
+                cap = smoothstep(0.70, 0.92, cap) * smoothstep(3.0, 9.0, force) * (1.0 - over * 0.5);
+                water = mix(water, float3(0.80, 0.89, 0.93) * min(light, float3(1.0)), cap * 0.4);
             }
             if (rain > 0.0) {
                 for (int k = 0; k < 2; k++) {
