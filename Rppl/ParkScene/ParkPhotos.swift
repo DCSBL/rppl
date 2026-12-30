@@ -64,7 +64,7 @@ final class ParkPhotos {
     /// Nil for a park without a photo.
     static func credit(for park: Park?) -> Credit? {
         guard let park else { return nil }
-        let scene = ParkScene(place: park.location, cables: park.cables ?? [], photos: centers)
+        let scene = ParkScene(place: park.location, cables: park.cables ?? [], photos: centers, fitsAllCables: true)
         return scene.hasPhoto ? pictures[scene.center].flatMap { credit(in: $0.files["aerial"]) } : nil
     }
 
