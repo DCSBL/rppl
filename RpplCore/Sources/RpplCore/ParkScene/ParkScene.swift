@@ -101,13 +101,18 @@ public struct ParkScene: Hashable, Sendable {
                 return max(abs(gap.x), abs(gap.y))
             }.max() ?? 0
         }
-        let fits = photos.filter { distance($0, middle) <= photoSearchMeters }.compactMap {
-            photo -> (photo: ParkCoordinate, count: Int, reach: Double)? in
+        var best: (photo: ParkCoordinate, score: SIMD2<Double>)?
+        for photo in photos where distance(photo, middle) <= photoSearchMeters {
             let inside = cables.filter { reach($0, from: photo) < photoEdgeMeters }
-            guard inside.contains(line) else { return nil }
-            return (photo, inside.count, inside.map { reach($0, from: photo) }.max() ?? 0)
+            guard inside.contains(line) else { continue }
+            // Most cables first, then the tightest fit.
+            let score = SIMD2(Double(inside.count), -(inside.map { reach($0, from: photo) }.max() ?? 0))
+            if let current = best, score.x < current.score.x || (score.x == current.score.x && score.y <= current.score.y) {
+                continue
+            }
+            best = (photo, score)
         }
-        return fits.max { ($0.count, -$0.reach) < ($1.count, -$1.reach) }?.photo
+        return best?.photo
     }
 
     private static func middle(_ line: [ParkCoordinate]) -> ParkCoordinate {
