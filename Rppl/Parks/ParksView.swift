@@ -1054,6 +1054,17 @@ struct ParkThumbnailFit {
         scale = zoom
     }
 
+    /// Whether a frame of this size reaches past the edge of the photo, so empty corners would show.
+    func overflows(in size: CGSize) -> Bool {
+        let (sine, cosine) = (sin(angle), cos(angle))
+        let half = ParkPhotos.sideMeters / 2
+        return [(-1.0, -1.0), (1, -1), (-1, 1), (1, 1)].contains { corner in
+            let (du, dv) = (corner.0 * size.width / 2 / scale, corner.1 * size.height / 2 / scale)
+            let (x, y) = (du * cosine + dv * sine, -du * sine + dv * cosine)
+            return abs(x + center.x) > half || abs(-y + center.y) > half
+        }
+    }
+
     /// Where a place, in metres east and north of the photo's middle, lies in a frame of this size.
     func place(_ point: CGPoint, in size: CGSize) -> CGPoint {
         let (sine, cosine) = (sin(angle), cos(angle))
@@ -1067,6 +1078,8 @@ struct ParkThumbnailFit {
 
 private struct ParkThumbnailView: View {
     let thumbnail: ParkThumbnail
+    @State private var frame = CGSize.zero
+    @State private var backdrop: CGImage?
 
     var body: some View {
         Canvas { context, size in
@@ -1078,6 +1091,10 @@ private struct ParkThumbnailView: View {
                 layer.rotate(by: .radians(fit.angle))
                 layer.scaleBy(x: fit.scale, y: fit.scale)
                 layer.translateBy(x: -fit.center.x, y: fit.center.y)
+                if let backdrop {
+                    let around = ParkPhotos.wideMeters / 2
+                    layer.draw(Image(decorative: backdrop, scale: 1), in: CGRect(x: -around, y: -around, width: around * 2, height: around * 2))
+                }
                 layer.draw(Image(decorative: thumbnail.image, scale: 1), in: CGRect(x: -half, y: -half, width: half * 2, height: half * 2))
             }
             for line in thumbnail.lines {
@@ -1112,6 +1129,13 @@ private struct ParkThumbnailView: View {
                 context.fill(dot, with: .color(Color.rpplAccent))
                 context.stroke(dot, with: .color(.white), lineWidth: 2)
             }
+        }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { frame = $0 }
+        .task(id: frame) {
+            // Parks with cables spread over the photo can have a frame wider than it: the coarse photo fills the rest.
+            guard let wide = thumbnail.wide, frame != .zero, backdrop == nil,
+                  ParkThumbnailFit(lines: thumbnail.lines, pin: thumbnail.pin, size: frame).overflows(in: frame) else { return }
+            backdrop = await ParkPhotos.shared.backdrop(wide)
         }
     }
 }

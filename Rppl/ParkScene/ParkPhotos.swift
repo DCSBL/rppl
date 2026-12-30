@@ -93,7 +93,8 @@ final class ParkPhotos {
 
     /// A small square of the aerial photo around the park with its cables on it, for rows of a list. Nil without a photo.
     func thumbnail(for park: Park) async -> ParkThumbnail? {
-        let scene = ParkScene(place: park.location, cables: park.cables ?? [], photos: Self.centers)
+        // The photo with most cables on it, as on the park page: the photo of the biggest cable can leave others out.
+        let scene = ParkScene(place: park.location, cables: park.cables ?? [], photos: Self.centers, fitsAllCables: true)
         guard scene.hasPhoto, let file = Self.pictures[scene.center]?.files["aerial"] else { return nil }
         let key = file.lastPathComponent as NSString
         if !hasWarmedThumbnails {
@@ -115,7 +116,7 @@ final class ParkPhotos {
         let starts = (park.cables ?? []).flatMap(\.starts).map {
             ParkThumbnail.Start(point: Self.metres($0.point.coordinate, from: scene.center), bearing: $0.bearingDegrees)
         }
-        return ParkThumbnail(image: image, lines: lines, starts: starts, pin: pin)
+        return ParkThumbnail(image: image, wide: Self.pictures[scene.center]?.files["wide"], lines: lines, starts: starts, pin: pin)
     }
 
     /// Every traced cable of the park, in metres east and north of the middle of the photo.
@@ -177,6 +178,26 @@ final class ParkPhotos {
               let full = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
         try? ParkStills.jpeg(full)?.write(to: stored, options: .atomic)
         return full
+    }
+
+    private let backdrops = NSCache<NSString, CGImage>()
+
+    /// The coarse photo around a park, small, that fills what lies beyond the edge of a row's photo.
+    func backdrop(_ file: URL) async -> CGImage? {
+        let key = file.lastPathComponent as NSString
+        if let known = backdrops.object(forKey: key) { return known }
+        let made = try? await StoreIO.runOffMain { () -> CGImage? in
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 640,
+            ]
+            return CGImageSourceCreateWithURL(file as CFURL, nil)
+                .flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, options as CFDictionary) }
+        }
+        guard let image = made ?? nil else { return nil }
+        backdrops.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
+        return image
     }
 
     /// Nil without a GPU.
@@ -262,6 +283,8 @@ struct ParkThumbnail {
     }
 
     let image: CGImage
+    /// The coarse photo of everything around it, for a frame that reaches past the edge of `image`.
+    let wide: URL?
     let lines: [Line]
     let starts: [Start]
     /// The park's pin in metres from the middle of the photo, when no cable is traced.
