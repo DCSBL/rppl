@@ -22,6 +22,10 @@ public struct ParkScene: Hashable, Sendable {
     private static let placeReachMeters = 1_500.0
     /// The other cables of a park this close to the middle of the photo stand on it.
     private static let photoHalfMeters = 420.0
+    /// The edge of a photo, for the park page: cables right up to it still show.
+    private static let photoEdgeMeters = 450.0
+    /// A photo further than this from the biggest cable is not the park's.
+    private static let photoSearchMeters = 600.0
     /// Same as in scripts/park-photos.py: the cable has to be about in the middle of a photo.
     private static let photoReachMeters = 100.0
 
@@ -40,8 +44,11 @@ public struct ParkScene: Hashable, Sendable {
             ? near.max { $0.count < $1.count }
             : near.min { Self.distance(Self.middle($0), anchor) < Self.distance(Self.middle($1), anchor) }
         let middle = line.map(Self.middle) ?? place
-        let photo = photos.min { Self.distance($0, middle) < Self.distance($1, middle) }
+        let own = photos.min { Self.distance($0, middle) < Self.distance($1, middle) }
             .flatMap { Self.distance($0, middle) <= Self.photoReachMeters ? $0 : nil }
+        // A park page shows all cables: use the photo that has most of them on it, not the one of the biggest cable.
+        let photo = (fitsAllCables ? Self.photoWithMostCables(photos, cables: near, line: line) : nil) ?? own
+        let half = fitsAllCables ? Self.photoEdgeMeters : Self.photoHalfMeters
         let center = photo ?? middle
         hasPhoto = photo != nil
         self.center = center
@@ -51,7 +58,7 @@ public struct ParkScene: Hashable, Sendable {
         // Drawn land has only the water around the one cable.
         otherCables = photo == nil ? [] : traced.filter { $0 != line }.compactMap { other in
             let points = other.map { Self.meters(lat: $0.lat, lon: $0.lon, from: center) }
-            return points.allSatisfy { max(abs($0.x), abs($0.y)) < Self.photoHalfMeters } ? ParkTower.towers(at: points) : nil
+            return points.allSatisfy { max(abs($0.x), abs($0.y)) < half } ? ParkTower.towers(at: points) : nil
         }
     }
 
@@ -80,6 +87,32 @@ public struct ParkScene: Hashable, Sendable {
 
     private static func meters(lat: Double, lon: Double, from center: ParkCoordinate) -> SIMD2<Double> {
         SIMD2((lon - center.lon) * cos(center.lat * .pi / 180), lat - center.lat) * metersPerDegree
+    }
+
+    /// The photo that holds the biggest cable and the most others; of equal ones the tightest. Nil without one.
+    private static func photoWithMostCables(
+        _ photos: [ParkCoordinate], cables: [[ParkCoordinate]], line: [ParkCoordinate]?
+    ) -> ParkCoordinate? {
+        guard let line else { return nil }
+        let middle = Self.middle(line)
+        func reach(_ cable: [ParkCoordinate], from photo: ParkCoordinate) -> Double {
+            cable.map { point -> Double in
+                let gap = meters(lat: point.lat, lon: point.lon, from: photo)
+                return max(abs(gap.x), abs(gap.y))
+            }.max() ?? 0
+        }
+        var best: (photo: ParkCoordinate, score: SIMD2<Double>)?
+        for photo in photos where distance(photo, middle) <= photoSearchMeters {
+            let inside = cables.filter { reach($0, from: photo) < photoEdgeMeters }
+            guard inside.contains(line) else { continue }
+            // Most cables first, then the tightest fit.
+            let score = SIMD2(Double(inside.count), -(inside.map { reach($0, from: photo) }.max() ?? 0))
+            if let current = best, score.x < current.score.x || (score.x == current.score.x && score.y <= current.score.y) {
+                continue
+            }
+            best = (photo, score)
+        }
+        return best?.photo
     }
 
     private static func middle(_ line: [ParkCoordinate]) -> ParkCoordinate {

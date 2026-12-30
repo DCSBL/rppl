@@ -100,6 +100,18 @@ struct ParkSceneTests {
         #expect(!own.landmarks.contains { $0.x > 290 })
     }
 
+    @Test func aParkPageTakesThePhotoWithMostCables() {
+        // The biggest cable has a photo of its own, but the photo in the middle holds both cables.
+        let east = cable([(250, 60), (400, 60), (400, -60), (250, -60), (250, 0)])
+        let middle = Self.place
+        let own = ParkCoordinate(lat: coordinate(300, 0).latitude, lon: coordinate(300, 0).longitude)
+        let alone = ParkScene(place: Self.place, cables: [rectangle, east], photos: [middle, own])
+        let page = ParkScene(place: Self.place, cables: [rectangle, east], photos: [middle, own], fitsAllCables: true)
+        #expect(alone.otherCables.isEmpty)
+        #expect(page.otherCables.count == 1)
+        #expect(abs(page.center.lon - middle.lon) < 1e-9)
+    }
+
     @Test func findsTheCableOfAParkWithItsPinAtTheGate() {
         for park in ParkCatalog.loadBundled() where park.hasCableGeo {
             #expect(!ParkScene(place: park.location, cables: park.cables ?? []).towers.isEmpty, "\(park.id)")
