@@ -28,7 +28,6 @@ enum AppSettingsKey {
     static let debugParkNoCableGeoFilter = "rppl.debugParkNoCableGeoFilter"
     /// Debug: "Fill in from a source" (website or screenshot, on-device model) in the park editor (default off).
     static let debugParkImport = "rppl.debugParkImport"
-    static let debugParkTiltLog = "rppl.debugParkTiltLog"
     /// Debug: park totals on the Statistics tab, plus per-cable badges and a distance icon on the Parks list (default off).
     /// User dismissed the inline "Show water temperature?" prompt on a park screen — stop offering it.
     static let didDeclineParkWaterTemperaturePrompt = "rppl.didDeclineParkWaterTemperaturePrompt"

@@ -179,12 +179,9 @@ final class ParkDisplay: UIView {
             leaned *= exp(-step * 6)
             if abs(leaned.x) + abs(leaned.y) < 0.02 { leaned = SIMD2() }
         } else {
-            let meter = tilt ?? TiltMeter(from: leaned, logs: UserDefaults.standard.bool(forKey: AppSettingsKey.debugParkTiltLog))
+            let meter = tilt ?? TiltMeter(from: leaned)
             tilt = meter
-            leaned = meter.read(
-                step: step, orientation: window?.windowScene?.effectiveGeometry.interfaceOrientation,
-                windowSize: window?.bounds.size ?? .zero
-            )
+            leaned = meter.read(step: step, orientation: window?.windowScene?.effectiveGeometry.interfaceOrientation)
         }
         // The park gives way less and less, and swings back when it is let go.
         if let drag = motion?.drag {
@@ -343,12 +340,10 @@ private final class TiltMeter {
     private let manager = CMMotionManager()
     private var rest: SIMD2<Double>?
     private var turn: SIMD2<Double>
-    private var log: TiltLog?
 
     /// Starts from the view that is shown, so it glides back to the middle instead of jumping.
-    init(from turn: SIMD2<Double>, logs: Bool) {
+    init(from turn: SIMD2<Double>) {
         self.turn = turn
-        if logs { log = TiltLog() }
         manager.deviceMotionUpdateInterval = 1.0 / 60
         manager.startDeviceMotionUpdates()
     }
@@ -372,7 +367,7 @@ private final class TiltMeter {
         return isUpright ?? false
     }
 
-    func read(step: Double, orientation: UIInterfaceOrientation?, windowSize: CGSize) -> SIMD2<Double> {
+    func read(step: Double, orientation: UIInterfaceOrientation?) -> SIMD2<Double> {
         var wanted = SIMD2<Double>()
         if let motion = manager.deviceMotion {
             let gravity = motion.gravity
@@ -389,55 +384,8 @@ private final class TiltMeter {
             // The rest position follows slowly, so any way of holding the phone becomes the straight view.
             rest = before + (now - before) * (1 - exp(-step * 0.3))
             wanted = ((now - before) * SIMD2(50, 28)).clamped(lowerBound: SIMD2(-14, -7), upperBound: SIMD2(14, 7))
-            log?.add(motion: motion, now: now, rest: rest ?? now, orientation: orientation, windowSize: windowSize, step: step)
         }
         turn += (wanted - turn) * (1 - exp(-step * 9))
-        log?.add(turn: turn)
         return turn
-    }
-}
-
-/// Debug toggle "Log park tilt": one line a second in the debug log with the extremes of what the motion sensor and the tilt
-/// did in that second, to find out why a phone turns the park too much. Not on by default.
-private struct TiltLog {
-    private var seconds = 0.0
-    private var frames = 0
-    private var gravityLow = SIMD3<Double>(repeating: 9), gravityHigh = SIMD3<Double>(repeating: -9)
-    private var nowLow = SIMD2<Double>(repeating: 9), nowHigh = SIMD2<Double>(repeating: -9)
-    private var turnLow = SIMD2<Double>(repeating: 99), turnHigh = SIMD2<Double>(repeating: -99)
-    private var accelerated = 0.0, rotated = 0.0
-    private var restNow = SIMD2<Double>()
-    private var text = ""
-
-    mutating func add(
-        motion: CMDeviceMotion, now: SIMD2<Double>, rest: SIMD2<Double>, orientation: UIInterfaceOrientation?,
-        windowSize: CGSize, step: Double
-    ) {
-        let g = SIMD3(motion.gravity.x, motion.gravity.y, motion.gravity.z)
-        gravityLow = pointwiseMin(gravityLow, g)
-        gravityHigh = pointwiseMax(gravityHigh, g)
-        nowLow = pointwiseMin(nowLow, now)
-        nowHigh = pointwiseMax(nowHigh, now)
-        let a = motion.userAcceleration, w = motion.rotationRate
-        accelerated = max(accelerated, (a.x * a.x + a.y * a.y + a.z * a.z).squareRoot())
-        rotated = max(rotated, (w.x * w.x + w.y * w.y + w.z * w.z).squareRoot())
-        restNow = rest
-        frames += 1
-        seconds += step
-        text = "orientation=\(orientation?.rawValue ?? -1) window=\(Int(windowSize.width))x\(Int(windowSize.height))"
-            + " idiom=\(UIDevice.current.userInterfaceIdiom.rawValue)"
-    }
-
-    mutating func add(turn: SIMD2<Double>) {
-        turnLow = pointwiseMin(turnLow, turn)
-        turnHigh = pointwiseMax(turnHigh, turn)
-        guard seconds >= 1 else { return }
-        func f(_ v: Double) -> String { String(format: "%.2f", v) }
-        let gravity = "gravityX=\(f(gravityLow.x))…\(f(gravityHigh.x)) gravityY=\(f(gravityLow.y))…\(f(gravityHigh.y)) gravityZ=\(f(gravityLow.z))…\(f(gravityHigh.z))"
-        let screen = "rightOfScreen=\(f(nowLow.x))…\(f(nowHigh.x)) upOfScreen=\(f(nowLow.y))…\(f(nowHigh.y)) rest=\(f(restNow.x)),\(f(restNow.y))"
-        let turned = "turnDeg=\(f(turnLow.x))…\(f(turnHigh.x)),\(f(turnLow.y))…\(f(turnHigh.y))"
-        let moved = "accelG=\(f(accelerated)) rotationRad/s=\(f(rotated))"
-        WakeLog.warning(.ui, "park tilt \(text) frames=\(frames) \(gravity) \(screen) \(turned) \(moved)")
-        self = TiltLog()
     }
 }
