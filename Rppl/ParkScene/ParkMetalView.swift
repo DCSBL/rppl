@@ -181,7 +181,10 @@ final class ParkDisplay: UIView {
         } else {
             let meter = tilt ?? TiltMeter(from: leaned)
             tilt = meter
-            leaned = meter.read(step: step, orientation: window?.windowScene?.effectiveGeometry.interfaceOrientation)
+            leaned = meter.read(
+                step: step, orientation: window?.windowScene?.effectiveGeometry.interfaceOrientation,
+                windowSize: window?.bounds.size ?? .zero
+            )
         }
         // The park gives way less and less, and swings back when it is let go.
         if let drag = motion?.drag {
@@ -350,15 +353,47 @@ private final class TiltMeter {
 
     isolated deinit { manager.stopDeviceMotionUpdates() }
 
-    func read(step: Double, orientation: UIInterfaceOrientation?) -> SIMD2<Double> {
+    /// Whether the sensor lies upright (its long axis up), kept between the margins so a phone lying flat does not flip.
+    private var isUpright: Bool?
+
+    /// On the unfolded iPhone Duo the window and the sensor disagree (measured 2026-12-30): a wide window with the sensor
+    /// upright, and after turning it a tall window with the sensor on its side. A phone that is not unfolded has a wide
+    /// window with the sensor on its side, or a tall one with the sensor upright.
+    private func windowDisagrees(_ gravity: CMAcceleration, windowSize: CGSize) -> Bool {
+        let lead = abs(gravity.y) - abs(gravity.x)
+        let before = isUpright
+        if lead > 0.3 { isUpright = true } else if lead < -0.3 { isUpright = false }
+        // A change of the axes would put the slow rest position on the wrong axis.
+        if before != isUpright { rest = nil }
+        guard let isUpright, windowSize.width != windowSize.height else { return false }
+        return (windowSize.width > windowSize.height) == isUpright
+    }
+
+    /// Right and up of the screen from the sensor alone: the screen's up is the sensor axis nearest to up in the world,
+    /// which is how the system turns the window.
+    private func uprightAxes(_ gravity: CMAcceleration) -> SIMD2<Double> {
+        if abs(gravity.y) >= abs(gravity.x) {
+            gravity.y < 0 ? SIMD2(gravity.x, gravity.y) : SIMD2(-gravity.x, -gravity.y)
+        } else {
+            gravity.x < 0 ? SIMD2(gravity.y, -gravity.x) : SIMD2(-gravity.y, gravity.x)
+        }
+    }
+
+    func read(step: Double, orientation: UIInterfaceOrientation?, windowSize: CGSize) -> SIMD2<Double> {
         var wanted = SIMD2<Double>()
-        if let gravity = manager.deviceMotion?.gravity {
+        if let motion = manager.deviceMotion {
+            let gravity = motion.gravity
             // Right and up of the screen, whichever way it is held.
-            let now = switch orientation {
-            case .landscapeLeft: SIMD2(gravity.y, -gravity.x)
-            case .landscapeRight: SIMD2(-gravity.y, gravity.x)
-            case .portraitUpsideDown: SIMD2(-gravity.x, -gravity.y)
-            default: SIMD2(gravity.x, gravity.y)
+            let now: SIMD2<Double>
+            if windowDisagrees(gravity, windowSize: windowSize) {
+                now = uprightAxes(gravity)
+            } else {
+                now = switch orientation {
+                case .landscapeLeft: SIMD2(gravity.y, -gravity.x)
+                case .landscapeRight: SIMD2(-gravity.y, gravity.x)
+                case .portraitUpsideDown: SIMD2(-gravity.x, -gravity.y)
+                default: SIMD2(gravity.x, gravity.y)
+                }
             }
             let before = rest ?? now
             // The rest position follows slowly, so any way of holding the phone becomes the straight view.
