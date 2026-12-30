@@ -21,9 +21,6 @@ final class ParkMotion {
     @ObservationIgnored var drag: CGFloat?
     /// Turns the park slowly from side to side without a finger.
     @ObservationIgnored var flies = false
-    /// A finger turns the park all the way round and it keeps turning a little after it is let go, instead of giving way
-    /// and springing back.
-    @ObservationIgnored var turnsAround = false
     /// What a tap on the open part of the screen does, nil when it does nothing.
     @ObservationIgnored var opens: (() -> Void)?
 }
@@ -87,9 +84,9 @@ final class ParkDisplay: UIView {
     private let frames = ParkFrames()
 
     private var time = 0.0
-    /// Degrees a finger turned the park; springs back.
+    /// Degrees a finger turned the park; it stays where it was left.
     private var turned = 0.0
-    /// Degrees a second the park still turns after a finger let go, only where a finger turns it all the way round.
+    /// Degrees a second the park still turns after a finger let go.
     private var spin = 0.0
     private var lastDrag: CGFloat?
     /// Seconds of flight; only counts while the park is in view and nobody holds it.
@@ -107,9 +104,7 @@ final class ParkDisplay: UIView {
     /// The moment the ground shows.
     private var groundTime = -Double.infinity
 
-    /// Furthest a finger turns the park, in degrees.
-    private static let reach = 50.0
-    /// Degrees the park turns for a point of finger, where it turns all the way round.
+    /// Degrees the park turns for a point of finger; it turns all the way round.
     private static let degreesPerPoint = 0.35
     /// Degrees the flight swings to each side, and seconds for a whole swing there and back.
     private static let sweep = 28.0, sweepSeconds = 50.0
@@ -197,26 +192,19 @@ final class ParkDisplay: UIView {
             )
         }
         // The park gives way less and less, and swings back when it is let go.
-        if motion?.turnsAround == true {
-            if let drag = motion?.drag {
-                let moved = Double(drag - (lastDrag ?? drag)) * Self.degreesPerPoint
-                lastDrag = drag
-                turned = (turned - moved).truncatingRemainder(dividingBy: 360)
-                spin = -moved / max(step, 1.0 / 240)
-            } else {
-                lastDrag = nil
-                turned = (turned + spin * step).truncatingRemainder(dividingBy: 360)
-                spin = abs(spin) < 1 ? 0 : spin * exp(-step * 2.5)
-            }
-        } else if let drag = motion?.drag {
-            turned = -Self.reach * tanh(drag / 260)
+        if let drag = motion?.drag {
+            let moved = Double(drag - (lastDrag ?? drag)) * Self.degreesPerPoint
+            lastDrag = drag
+            turned = (turned - moved).truncatingRemainder(dividingBy: 360)
+            spin = -moved / max(step, 1.0 / 240)
         } else {
-            turned = abs(turned) < 0.02 ? 0 : turned * exp(-step * 5)
+            lastDrag = nil
+            turned = (turned + spin * step).truncatingRemainder(dividingBy: 360)
+            spin = abs(spin) < 1 ? 0 : spin * exp(-step * 2.5)
         }
         let flight = motion?.flies == true ? Self.sweep * sin(2 * .pi * flown / Self.sweepSeconds) : 0
         // Weather, water and flight are slow: half the frames show them as well, a warm phone gets a third.
-        let isMoving = motion?.turnsAround == true ? motion?.drag != nil || spin != 0 : motion?.drag != nil || turned != 0
-        if isMoving || scrolled != lastScrolled || leaned != lastLeaned { hurry = 0.5 } else { hurry -= step }
+        if motion?.drag != nil || spin != 0 || scrolled != lastScrolled || leaned != lastLeaned { hurry = 0.5 } else { hurry -= step }
         lastScrolled = scrolled
         lastLeaned = leaned
         let wanted: Float = hurry > 0 ? 60 : process.thermalState == .nominal ? 30 : 20
@@ -320,7 +308,7 @@ final class ParkDisplay: UIView {
 extension View {
     /// Lets a finger that moves to the side turn the park of the surrounding `ParkSceneScaffold`. Up and down still scrolls.
     func parkTurnArea() -> some View { modifier(ParkTurnArea()) }
-    /// The same, for the screen that shows the park alone: any direction, all the way round.
+    /// The same, for the screen that shows the park alone: a finger turns it in any direction.
     func parkTurnAroundArea() -> some View { modifier(ParkTurnArea(anyDirection: true)) }
 }
 

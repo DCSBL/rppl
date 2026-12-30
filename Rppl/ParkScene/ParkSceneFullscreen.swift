@@ -40,7 +40,6 @@ struct ParkSceneFullscreen: View {
             .accessibilityLabel(String(localized: "Close"))
         }
         .statusBarHidden()
-        .onAppear { motion.turnsAround = true }
         .accessibilityElement(children: .contain)
     }
 }
