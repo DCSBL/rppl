@@ -15,6 +15,8 @@ struct LogbookSessionDetailView: View {
     var store: SessionFileStore?
     /// Root of the split view's detail column: nothing to go back to.
     private var isEmbeddedInSplit = false
+    /// The bar buttons of iPhone Duo stand in a trailing safe area the leading side does not have (as in `DetailMargins`).
+    @State private var hasTrailingBar = false
 
     private static let setMapPointBudget = 200
 
@@ -309,6 +311,9 @@ struct LogbookSessionDetailView: View {
             .readableWidth()
         }
         .detailMargins(isEmbeddedInSplit ? LogbookLayout.wideInset : LogbookLayout.horizontalInset)
+        .onGeometryChange(for: Bool.self) { proxy in
+            proxy.safeAreaInsets.trailing > proxy.safeAreaInsets.leading + 20
+        } action: { hasTrailingBar = $0 }
         // UI tests find the open session by its park (RpplSplitNavigationTests).
         .accessibilityIdentifier("session-detail-\(manifest?.parkId ?? "loading")")
         .navigationTitle(barTitle(isOnPark: isOnPark))
@@ -510,6 +515,9 @@ struct LogbookSessionDetailView: View {
                 immersiveTitleBlock
             }
             .padding(.top, 8)
+            // On iPhone Duo, unfolded, the cards sit 8 pt from the divider; the loose header text gets the 16 pt of
+            // the title inset on top, so it lines up with the text inside the cards.
+            .padding(.leading, isEmbeddedInSplit && hasTrailingBar ? 16 : 0)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { skyHeaderHeight = $0 }
             .onGeometryChange(for: Bool.self) { proxy in
                 // The place has left the top of the screen, whatever the text size.
