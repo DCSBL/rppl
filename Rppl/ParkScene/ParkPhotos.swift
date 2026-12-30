@@ -93,7 +93,8 @@ final class ParkPhotos {
 
     /// A small square of the aerial photo around the park with its cables on it, for rows of a list. Nil without a photo.
     func thumbnail(for park: Park) async -> ParkThumbnail? {
-        let scene = ParkScene(place: park.location, cables: park.cables ?? [], photos: Self.centers)
+        // The photo with most cables on it, as on the park page: the photo of the biggest cable can leave others out.
+        let scene = ParkScene(place: park.location, cables: park.cables ?? [], photos: Self.centers, fitsAllCables: true)
         guard scene.hasPhoto, let file = Self.pictures[scene.center]?.files["aerial"] else { return nil }
         let key = file.lastPathComponent as NSString
         if !hasWarmedThumbnails {
