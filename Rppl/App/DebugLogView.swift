@@ -13,6 +13,7 @@ struct DebugLogView: View {
     @AppStorage(AppSettingsKey.debugSetFlags) private var setFlagsEnabled = false
     @AppStorage(AppSettingsKey.debugParkNoCableGeoFilter) private var noCableGeoFilterEnabled = false
     @AppStorage(AppSettingsKey.debugParkImport) private var parkImportEnabled = false
+    @AppStorage(AppSettingsKey.debugParkTiltLog) private var parkTiltLogEnabled = false
 
     var body: some View {
         List {
@@ -35,6 +36,13 @@ struct DebugLogView: View {
                     .tint(Color.rpplAccent)
             } footer: {
                 Text("Fill in a park from a website or a screenshot in the park editor, with the model on this iPhone. Needs Apple Intelligence.")
+            }
+
+            Section {
+                Toggle("Log park tilt", isOn: $parkTiltLogEnabled)
+                    .tint(Color.rpplAccent)
+            } footer: {
+                Text("One line a second in the log while the park scene follows the tilt of the phone. Open a park or a session, switch this on, then reopen the screen.")
             }
 
             Section {
