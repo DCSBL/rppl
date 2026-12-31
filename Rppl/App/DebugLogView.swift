@@ -14,6 +14,7 @@ struct DebugLogView: View {
     @AppStorage(AppSettingsKey.debugParkNoCableGeoFilter) private var noCableGeoFilterEnabled = false
     @AppStorage(AppSettingsKey.debugParkImport) private var parkImportEnabled = false
     @AppStorage(AppSettingsKey.debugParkFullscreen) private var parkFullscreenEnabled = false
+    @AppStorage(AppSettingsKey.debugParkFullscreenParallax) private var parkFullscreenParallax = 0.3
 
     var body: some View {
         List {
@@ -42,7 +43,18 @@ struct DebugLogView: View {
                 Toggle("Park full screen", isOn: $parkFullscreenEnabled)
                     .tint(Color.rpplAccent)
             } footer: {
-                Text("Tap the park picture of a session or a park to see it full screen. A finger turns it all the way round, a pinch zooms.")
+                Text("Tap the park picture of a session or a park: the text slides away and the park comes forward. One finger moves it like Apple Maps, two fingers side by side lean it, two fingers twisting turn it, a pinch zooms.")
+            }
+
+            Section {
+                VStack(alignment: .leading) {
+                    Text("Park parallax up front: \(Int(parkFullscreenParallax * 100))%")
+                    Slider(value: $parkFullscreenParallax, in: 0...1)
+                        .tint(Color.rpplAccent)
+                }
+                .disabled(!parkFullscreenEnabled)
+            } footer: {
+                Text("How much of the phone's tilt the park follows while it is up front.")
             }
 
             Section {

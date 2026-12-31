@@ -55,7 +55,8 @@ public enum ParkUniforms {
         let sunPoint = (sunX ?? 0) * camera.size.x
         // With the sun ahead the glitter comes toward the viewer, whatever the camera's real angle to the water.
         let glint = sunX == nil ? shine : direction(
-            altitude: 90 - camera.pitch + (sky.sunAltitude < 12 ? 4 : 0),
+            // From the session's own angle, not the one it is seen from now: leaning the view moves the glitter over the water.
+            altitude: 90 - (camera.pitch - camera.turn.y) + (sky.sunAltitude < 12 ? 4 : 0),
             azimuth: camera.heading + atan((sunPoint - camera.middle.x) / camera.focal) * 180 / .pi
         )
         let clear = max(0, 1 - max(0, sky.cloud - 0.5) * 1.6 - sky.fog * 0.35)
@@ -74,6 +75,7 @@ public enum ParkUniforms {
             SIMD4(light.low, wideMeters),
             SIMD4(sin(toward) * speed, cos(toward) * speed, screenScale, dim),
             SIMD4(zones.headerBottom, zones.footerTop, clear, min(tilesTop, 1e5)),
+            SIMD4(camera.turn.y, 0, 0, 0),
         ]
         return values.map { SIMD4<Float>($0) }
     }

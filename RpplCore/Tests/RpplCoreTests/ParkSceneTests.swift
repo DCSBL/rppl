@@ -195,6 +195,38 @@ struct ParkSceneTests {
         #expect(straight.turned(by: SIMD2(), zoom: 1) == straight)
     }
 
+    @Test func aShiftAndARecenterMoveTheView() throws {
+        let scene = ParkScene(place: Self.place, cables: [rectangle])
+        let straight = camera(scene, sky())
+        let centred = straight.turned(by: SIMD2(), recenter: 1)
+        #expect(centred.middle == straight.size / 2)
+        #expect(straight.turned(by: SIMD2(), shift: SIMD2(), recenter: 0) == straight)
+        let tower = try #require(scene.towers.first)
+        let moved = straight.turned(by: SIMD2(), shift: SIMD2(40, 0))
+        #expect(abs(moved.project(tower.foot).point.x - straight.project(tower.foot).point.x) > 1)
+    }
+
+    @Test func zoomToFitKeepsTheParkInThePicture() throws {
+        let scene = ParkScene(place: Self.place, cables: [rectangle])
+        let straight = camera(scene, sky())
+        let zoom = straight.zoomToFit(scene.landmarks)
+        let closer = straight.turned(by: SIMD2(), zoom: zoom, recenter: 1)
+        let xs = scene.landmarks.map { closer.project($0).point.x }
+        let left = try #require(xs.min()), right = try #require(xs.max())
+        #expect(left > -2 && right < closer.size.x + 2)
+    }
+
+    @Test func aWholeTurnTakesTheSunOutOfTheViewAndBringsItBack() {
+        let scene = ParkScene(place: Self.place, cables: [rectangle])
+        let sky = sky(), straight = camera(scene, sky)
+        let start = straight.sunX(sky) ?? 0
+        for degrees in stride(from: 100.0, through: 260, by: 10) {
+            let x = straight.turned(by: SIMD2(degrees, 0)).sunX(sky) ?? 0
+            #expect(x < -0.3 || x > 1.3, "\(degrees) degrees")
+        }
+        #expect(abs((straight.turned(by: SIMD2(360, 0)).sunX(sky) ?? 0) - start) < 0.001)
+    }
+
     @Test func aTurnNeverSwitchesTheSunOnOrOff() throws {
         let scene = ParkScene(place: Self.place, cables: [rectangle])
         for azimuth in stride(from: 0.0, to: 360, by: 20) {
@@ -282,7 +314,7 @@ struct ParkSceneTests {
             ParkUniforms.values(camera: camera(scene, sky), sky: sky, zones: Self.zones, pixelsPerPoint: 2, time: time, photoMeters: 900, wideMeters: 4_500, screenScale: 3)
         }
         let day = values(sky())
-        #expect(day.count == 13 && day[10].w == 4_500)
+        #expect(day.count == 14 && day[10].w == 4_500 && day[13].x == 0)
         #expect(day[7].w > 0.7 * 370 && day[12].z == 1)
         #expect(values(sky(cloud: 1))[7].w < 0)
         var storm = sky(cloud: 1)

@@ -68,6 +68,8 @@ struct LogbookSessionDetailView: View {
     @State private var isTitleScrolledAway = false
     @State private var isLoadingSlow = false
     @State private var parkScene: ParkScene?
+    /// What moves the park behind the screen; the bar hides its own buttons while the park is in front.
+    @State private var parkMotion = ParkMotion()
     /// Peak g around each set end, by set index (needs the motion stream).
     @State private var setImpacts: [Int: Double] = [:]
     /// Walking and swimming: built from GPS when the sidecar predates the swum distance.
@@ -176,7 +178,7 @@ struct LogbookSessionDetailView: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Done") { if saveFlags() { isEditingFlags = false } }
                     }
-                } else {
+                } else if !parkMotion.isImmersed {
                     if isManual, case .store = source, loadPhase == .ready {
                         ToolbarItem(placement: .topBarTrailing) {
                             Button("Edit session details", systemImage: "pencil") { showEditor = true }
@@ -200,7 +202,7 @@ struct LogbookSessionDetailView: View {
                     }
                 }
             }
-            .navigationBarBackButtonHidden(isEditingFlags)
+            .navigationBarBackButtonHidden(isEditingFlags || parkMotion.isImmersed)
             .alert("Share with Rppl?", isPresented: $showShareWithRppl) {
                 Button("Share with Rppl") { requestExport(.mail) }
                 Button("Other app or file") { requestExport(.share) }
@@ -249,7 +251,8 @@ struct LogbookSessionDetailView: View {
         if skyScene != nil || loadPhase == .loading {
             ParkSceneScaffold(
                 sessionId: storedSessionId ?? manifest?.sessionId ?? "", sky: skyScene, park: parkScene,
-                headerHeight: skyHeaderHeight, parkHeight: parkHeight, title: isTitleScrolledAway ? placeTitle : nil
+                headerHeight: skyHeaderHeight, parkHeight: parkHeight, title: isTitleScrolledAway ? placeTitle : nil,
+                motion: parkMotion
             ) {
                 detailScroll(metrics: nil, isOnPark: skyScene != nil)
                     .environment(\.isOnParkScene, skyScene != nil)
@@ -297,14 +300,18 @@ struct LogbookSessionDetailView: View {
                     } else {
                         sessionMap
                     }
-                    parkLink
-                        .disabled(isEditingFlags)
-                    sessionStatsCard
-                    if isOnPark {
-                        // The park is already up there.
-                        if isManual { parkFallbackMap } else { sessionMap }
+                    // The tiles slide down when the park comes forward.
+                    Group {
+                        parkLink
+                            .disabled(isEditingFlags)
+                        sessionStatsCard
+                        if isOnPark {
+                            // The park is already up there.
+                            if isManual { parkFallbackMap } else { sessionMap }
+                        }
+                        if isManual { manualSetsSection } else { setsSection }
                     }
-                    if isManual { manualSetsSection } else { setsSection }
+                    .parkSlidesDown()
                 }
             }
             .padding(.bottom, 24)
@@ -523,6 +530,7 @@ struct LogbookSessionDetailView: View {
                 // The place has left the top of the screen, whatever the text size.
                 proxy.frame(in: .scrollView).minY < -proxy.size.height * 0.4
             } action: { isTitleScrolledAway = $0 }
+            .parkSlidesUp()
             // The stack's own spacing follows the gap.
             Color.clear.frame(height: parkHeight - 20).parkTurnArea()
         }
