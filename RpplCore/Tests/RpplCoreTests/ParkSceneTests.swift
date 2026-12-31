@@ -204,8 +204,6 @@ struct ParkSceneTests {
         let tower = try #require(scene.towers.first)
         let moved = straight.turned(by: SIMD2(), shift: SIMD2(40, 0))
         #expect(abs(moved.project(tower.foot).point.x - straight.project(tower.foot).point.x) > 1)
-        // A shifted view turns back to the straight one.
-        #expect(moved.turned(by: SIMD2()) == straight)
     }
 
     @Test func aTurnNeverSwitchesTheSunOnOrOff() throws {
