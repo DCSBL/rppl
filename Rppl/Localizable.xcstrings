@@ -23106,90 +23106,6 @@
         }
       }
     },
-    "Tap the park picture of a session or a park: the text slides away and the park comes forward. A finger turns and leans it, a pinch goes further away." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tap the park picture of a session or a park: the text slides away and the park comes forward. A finger turns and leans it, a pinch goes further away."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tik op het parkbeeld van een sessie of park: de tekst schuift weg en het park komt naar voren. Met een vinger draai en kantel je het, met een pinch ga je verder weg."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tippe auf das Park-Bild einer Session oder eines Parks: Der Text schiebt weg und der Park rückt nach vorn. Mit dem Finger drehst und neigst du ihn, mit zwei Fingern gehst du weiter weg."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Touche l’image du park d’une session ou d’un park : le texte glisse et le park passe devant. Un doigt le tourne et l’incline, un pincement l’éloigne."
-          }
-        }
-      }
-    },
-    "Park map gestures" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Park map gestures"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Park-kaartgebaren"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Park-Kartengesten"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gestes de carte du park"
-          }
-        }
-      }
-    },
-    "Up front, one finger moves the park like Apple Maps. Two fingers side by side lean it, two fingers twisting turn it." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Up front, one finger moves the park like Apple Maps. Two fingers side by side lean it, two fingers twisting turn it."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vooraan verplaatst één vinger het park zoals Apple Maps. Twee vingers naast elkaar kantelen het, twee vingers draaien draait het."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vorne verschiebt ein Finger den Park wie Apple Karten. Zwei Finger nebeneinander neigen ihn, zwei Finger beim Drehen drehen ihn."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Au premier plan, un doigt déplace le park comme Apple Plans. Deux doigts côte à côte l’inclinent, deux doigts qui tournent le font pivoter."
-          }
-        }
-      }
-    },
     "Park parallax up front: %lld%%" : {
       "localizations" : {
         "en" : {
@@ -23242,6 +23158,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "De combien le park suit l’inclinaison du téléphone quand il est au premier plan."
+          }
+        }
+      }
+    },
+    "Tap the park picture of a session or a park: the text slides away and the park comes forward. One finger moves it like Apple Maps, two fingers side by side lean it, two fingers twisting turn it, a pinch zooms." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap the park picture of a session or a park: the text slides away and the park comes forward. One finger moves it like Apple Maps, two fingers side by side lean it, two fingers twisting turn it, a pinch zooms."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tik op het parkbeeld van een sessie of park: de tekst schuift weg en het park komt naar voren. Eén vinger verplaatst het zoals Apple Maps, twee vingers naast elkaar kantelen het, twee vingers draaien draait het, een pinch zoomt."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf das Park-Bild einer Session oder eines Parks: Der Text schiebt weg und der Park rückt nach vorn. Ein Finger verschiebt ihn wie Apple Karten, zwei Finger nebeneinander neigen ihn, zwei Finger beim Drehen drehen ihn, Zusammenziehen zoomt."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touche l’image du park d’une session ou d’un park : le texte glisse et le park passe devant. Un doigt le déplace comme Apple Plans, deux doigts côte à côte l’inclinent, deux doigts qui tournent le font pivoter, un pincement zoome."
           }
         }
       }

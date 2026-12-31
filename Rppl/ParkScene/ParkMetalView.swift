@@ -26,12 +26,10 @@ final class ParkMotion {
     @ObservationIgnored var opens: (() -> Void)?
     /// The text and tiles slid away and the park is in front. Observed: the screen moves its content for it.
     var isImmersed = false
-    /// Fingers move the park like Apple Maps does (one finger moves it, two tilt and turn) instead of turning and tilting it.
-    @ObservationIgnored var usesMapGestures = false
     /// How much of the phone's tilt the park follows in front, 0...1.
-    @ObservationIgnored var parallax = 0.15
-    /// What a pinch may zoom to. Closer than the open view would ask to walk around in it.
-    @ObservationIgnored var zoomRange = 0.5...1.0
+    @ObservationIgnored var parallax = 0.3
+    /// What a pinch may zoom to. A little beyond it gives way like the end of a list, then springs back.
+    static let zoomRange = 0.5...1.6
     /// What fingers did in front since the last frame: points moved by one finger, degrees tilted, degrees turned.
     @ObservationIgnored var slide = SIMD2<Double>()
     @ObservationIgnored var tiltBy = 0.0
@@ -227,10 +225,10 @@ final class ParkDisplay: UIView {
             )
         }
         // In front the park follows the phone far less.
-        if immersion > 0 { leaned *= 1 - immersion * (1 - (motion?.parallax ?? 0.15)) }
+        if immersion > 0 { leaned *= 1 - immersion * (1 - (motion?.parallax ?? 0.3)) }
         let immersed = motion?.isImmersed == true
         let target = immersed ? 1.0 : 0.0
-        immersion = abs(immersion - target) < 0.002 ? target : immersion + (target - immersion) * (1 - exp(-step * 7))
+        immersion = abs(immersion - target) < 0.002 ? target : immersion + (target - immersion) * (1 - exp(-step * 5))
         if immersed, motion?.touching == true { isResetting = false }
         if immersed {
             let touch = motion?.slide ?? SIMD2()
@@ -245,20 +243,10 @@ final class ParkDisplay: UIView {
                 leaning = abs(leaning) < 0.05 ? 0 : leaning * exp(-step * 6)
                 shifted = simd_length(shifted) < 0.5 ? SIMD2() : shifted * exp(-step * 6)
                 if turned == 0, leaning == 0, shifted == SIMD2(), abs(zoomed - 1) < 0.002 { isResetting = false }
-            } else if motion?.usesMapGestures == true {
+            } else {
                 turned = (turned - rotated).truncatingRemainder(dividingBy: 360)
                 leaning = min(8, max(-22, leaning - tilted))
                 if touch != SIMD2() { shifted = Self.moved(shifted, by: touch, camera: viewed(stage)) }
-            } else {
-                let moved = touch.x * Self.degreesPerPoint
-                turned = (turned - moved).truncatingRemainder(dividingBy: 360)
-                leaning = min(8, max(-22, leaning - touch.y * 0.25))
-                if motion?.touching == true {
-                    spin = -moved / max(step, 1.0 / 240)
-                } else {
-                    turned = (turned + spin * step).truncatingRemainder(dividingBy: 360)
-                    spin = abs(spin) < 1 ? 0 : spin * exp(-step * 2.5)
-                }
             }
         } else if immersion > 0.001 {
             // On its way back to the screen with text: the view of the session again.
@@ -287,7 +275,15 @@ final class ParkDisplay: UIView {
             motion?.zoom = 1
         }
         // Closer than the open view is for walking around in; the park in front is a little closer than on the screen.
-        let goalZoom = motion?.zoom ?? 1
+        var pinched = motion?.zoom ?? 1
+        let range = ParkMotion.zoomRange
+        if motion?.touching != true, !range.contains(pinched) {
+            // Let go beyond the end: back it goes.
+            let inside = min(range.upperBound, max(range.lowerBound, pinched))
+            pinched = abs(pinched - inside) < 0.002 ? inside : pinched + (inside - pinched) * (1 - exp(-step * 9))
+            motion?.zoom = pinched
+        }
+        let goalZoom = Self.rubber(pinched, range)
         zoomed = abs(zoomed - goalZoom) < 0.0005 ? goalZoom : zoomed + (goalZoom - zoomed) * (1 - exp(-step * 10))
         let isChanged = abs(turned) > 1 || abs(goalZoom - 1) > 0.02 || abs(leaning) > 1 || simd_length(shifted) > 2
         if let motion, motion.isChanged != isChanged { motion.isChanged = isChanged }
@@ -308,6 +304,13 @@ final class ParkDisplay: UIView {
             immersion: immersion, time: time,
             tilesTop: reduceMotion ? .infinity : shown.footerTop - scrolled * (1 - immersion), dim: 0.15 * progress * (1 - immersion)
         ))
+    }
+
+    /// The zoom that shows: a pinch beyond the ends gives way less and less.
+    private static func rubber(_ zoom: Double, _ range: ClosedRange<Double>) -> Double {
+        if zoom > range.upperBound { return range.upperBound + 0.12 * tanh((zoom - range.upperBound) / 0.12) }
+        if zoom < range.lowerBound { return range.lowerBound - 0.08 * tanh((range.lowerBound - zoom) / 0.08) }
+        return zoom
     }
 
     /// The view as it is drawn now.
@@ -470,8 +473,8 @@ private struct ParkTurnGesture: UIGestureRecognizerRepresentable {
     }
 }
 
-/// The fingers on the park in front. One finger turns it and leans it over, or with map gestures moves it like Apple Maps
-/// does; two fingers side by side lean it over, two fingers twisting turn it, a pinch goes further away.
+/// The fingers on the park in front, as in Apple Maps: one finger moves the park over the ground, two fingers side by side
+/// lean it over, two fingers twisting turn it, and a pinch zooms.
 struct ParkTouchArea: UIViewRepresentable {
     let motion: ParkMotion
 
@@ -500,7 +503,6 @@ final class ParkTouchView: UIView, UIGestureRecognizerDelegate {
             recognizer.delegate = self
             addGestureRecognizer(recognizer)
         }
-        motion.zoomRange = motion.usesMapGestures ? 0.5...1.6 : 0.5...1.0
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -523,55 +525,21 @@ final class ParkTouchView: UIView, UIGestureRecognizerDelegate {
     @objc private func moveTwo(_ pan: UIPanGestureRecognizer) {
         let moved = pan.translation(in: self)
         pan.setTranslation(.zero, in: self)
-        if motion.usesMapGestures { motion.tiltBy += Double(moved.y) * 0.25 }
+        motion.tiltBy += Double(moved.y) * 0.25
         touchesChanged()
     }
 
     @objc private func zoomed(_ pinch: UIPinchGestureRecognizer) {
-        motion.zoomRange = motion.usesMapGestures ? 0.5...1.6 : 0.5...1.0
-        motion.zoom = min(motion.zoomRange.upperBound, max(motion.zoomRange.lowerBound, motion.zoom * Double(pinch.scale)))
+        let range = ParkMotion.zoomRange
+        motion.zoom = min(range.upperBound + 0.6, max(range.lowerBound - 0.4, motion.zoom * Double(pinch.scale)))
         pinch.scale = 1
         touchesChanged()
     }
 
     @objc private func twisted(_ twist: UIRotationGestureRecognizer) {
-        if motion.usesMapGestures { motion.turnBy += Double(twist.rotation) * 180 / .pi }
+        motion.turnBy += Double(twist.rotation) * 180 / .pi
         twist.rotation = 0
         touchesChanged()
-    }
-}
-
-/// Back to the screen with text, and a way to the opening view when the park was turned, leaned over or moved.
-struct ParkImmersedButtons: View {
-    let motion: ParkMotion
-    let insets: EdgeInsets
-
-    var body: some View {
-        HStack(spacing: 12) {
-            button("chevron.left", label: String(localized: "Back")) {
-                withRpplAnimation(.easeInOut(duration: 0.45)) { motion.isImmersed = false }
-            }
-            if motion.isChanged {
-                button("arrow.counterclockwise", label: String(localized: "Reset view")) { motion.reset = true }
-                    .transition(.opacity)
-            }
-            Spacer()
-        }
-        .padding(.top, max(insets.top, 12) + 4)
-        .padding(.leading, insets.leading + 16)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .rpplAnimation(.easeOut(duration: 0.2), value: motion.isChanged)
-    }
-
-    private func button(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .background(.ultraThinMaterial, in: Circle())
-        }
-        .accessibilityLabel(label)
     }
 }
 
@@ -587,7 +555,7 @@ private struct ParkSlides: ViewModifier {
             .offset(y: away ? (way == .up ? -500 : 1_400) : 0)
             .opacity(away ? 0 : 1)
             .allowsHitTesting(!away)
-            .rpplAnimation(.easeInOut(duration: 0.45), value: away)
+            .rpplAnimation(.easeInOut(duration: 0.6), value: away)
     }
 }
 

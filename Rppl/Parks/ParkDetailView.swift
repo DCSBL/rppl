@@ -67,6 +67,9 @@ struct ParkDetailView: View {
         waterTemperatureEnabled && waterTemperatureChecked && waterTemperature == nil
     }
 
+    /// What moves the park behind the screen; the bar hides its own buttons while the park is in front.
+    @State private var parkMotion = ParkMotion()
+
     var body: some View {
         // Without opening times the Today card says so ("Opening hours unknown"); nothing to switch on.
         let daySchedule = park.schedule()
@@ -76,18 +79,21 @@ struct ParkDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // One group with titled buttons: the bar can lay them out, or move them into its overflow,
-                // as one stable item instead of rebuilding loose icon-only items.
-                ToolbarItemGroup(placement: .primaryAction) {
-                    if isFavorite {
-                        Button("Remove favorite", systemImage: "star.fill", action: onToggleFavorite)
-                    } else {
-                        Button("Add favorite", systemImage: "star", action: onToggleFavorite)
-                    }
-                    if editorEnabled {
-                        editMenu
+                // as one stable item instead of rebuilding loose icon-only items. None while the park is in front.
+                if !parkMotion.isImmersed {
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        if isFavorite {
+                            Button("Remove favorite", systemImage: "star.fill", action: onToggleFavorite)
+                        } else {
+                            Button("Add favorite", systemImage: "star", action: onToggleFavorite)
+                        }
+                        if editorEnabled {
+                            editMenu
+                        }
                     }
                 }
             }
+            .navigationBarBackButtonHidden(parkMotion.isImmersed)
             .alert("Share with Rppl?", isPresented: $showShareWithRppl) {
                 Button("Share with Rppl") { sendToRppl() }
                 Button("Other app or file") { ParkShare.share(park) }
@@ -181,7 +187,8 @@ struct ParkDetailView: View {
         ParkSceneScaffold(
             sessionId: "park-\(park.id)", sky: sky,
             park: ParkScene(place: park.location, cables: park.cables ?? [], photos: ParkPhotos.centers, fitsAllCables: true),
-            headerHeight: headerHeight, parkHeight: parkHeight, title: isTitleScrolledAway ? park.compactName : nil, flies: true
+            headerHeight: headerHeight, parkHeight: parkHeight, title: isTitleScrolledAway ? park.compactName : nil, flies: true,
+            motion: parkMotion
         ) {
             detailScroll(day)
                 .environment(\.isOnParkScene, true)

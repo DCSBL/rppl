@@ -269,12 +269,10 @@ extension SkyScene {
 /// gives the open part `parkTurnArea()`, so a finger turns the park.
 struct ParkSceneScaffold<Content: View>: View {
     @Environment(\.colorScheme) private var colorScheme
-    @State private var motion = ParkMotion()
     @State private var rest: Rest?
     @State private var isScrolled = false
     @AppStorage(AppSettingsKey.debugParkFullscreen) private var opensFullscreen = false
-    @AppStorage(AppSettingsKey.debugParkMapGestures) private var usesMapGestures = false
-    @AppStorage(AppSettingsKey.debugParkFullscreenParallax) private var parallax = 0.15
+    @AppStorage(AppSettingsKey.debugParkFullscreenParallax) private var parallax = 0.3
     let sessionId: String
     /// Nil while loading: the park of last time shows, if there is one.
     let sky: SkyScene?
@@ -285,6 +283,8 @@ struct ParkSceneScaffold<Content: View>: View {
     let title: String?
     /// The park slowly sweeps from side to side by itself, for a screen about the park rather than one of its sessions.
     var flies = false
+    /// Owned by the screen, which hides its own buttons while the park is in front.
+    let motion: ParkMotion
     @ViewBuilder let content: Content
 
     /// The screen before anything scrolled.
@@ -317,6 +317,23 @@ struct ParkSceneScaffold<Content: View>: View {
                     // White text and dark glass tiles, whatever the phone's own appearance.
                     .environment(\.colorScheme, isOnPark ? .dark : colorScheme)
                     .scrollDisabled(motion.isImmersed)
+                    .toolbar {
+                        // The system's own back button is the way back to the screen with text, with the reset next to it.
+                        if motion.isImmersed {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Button("Back", systemImage: "chevron.left") {
+                                    withRpplAnimation(.easeInOut(duration: 0.6)) { motion.isImmersed = false }
+                                }
+                                .labelStyle(.iconOnly)
+                            }
+                            if motion.isChanged {
+                                ToolbarItem(placement: .topBarLeading) {
+                                    Button("Reset view", systemImage: "arrow.counterclockwise") { motion.reset = true }
+                                        .labelStyle(.iconOnly)
+                                }
+                            }
+                        }
+                    }
                     .modifier(ParkSceneBar(isOnPark: isOnPark, isImmersed: motion.isImmersed))
                     .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, offset in
                         motion.scrolled = offset + rest.insets.top
@@ -327,15 +344,13 @@ struct ParkSceneScaffold<Content: View>: View {
                 }
                 if motion.isImmersed {
                     ParkTouchArea(motion: motion).ignoresSafeArea()
-                    ParkImmersedButtons(motion: motion, insets: rest.insets)
                 }
             }
             .onChange(of: flies, initial: true) { motion.flies = flies }
             .onChange(of: opensFullscreen && isOnPark && park != nil && sky != nil, initial: true) { _, opens in
-                motion.opens = opens ? { withRpplAnimation(.easeInOut(duration: 0.45)) { motion.isImmersed = true } } : nil
+                motion.opens = opens ? { withRpplAnimation(.easeInOut(duration: 0.6)) { motion.isImmersed = true } } : nil
                 if !opens { motion.isImmersed = false }
             }
-            .onChange(of: usesMapGestures, initial: true) { motion.usesMapGestures = usesMapGestures }
             .onChange(of: parallax, initial: true) { motion.parallax = parallax }
             .onChange(of: now, initial: true) {
                 // The bars that leave with the text would move the park.
@@ -396,6 +411,6 @@ private struct ParkSceneBar: ViewModifier {
             .toolbarColorScheme(isOnPark ? .dark : nil, for: .navigationBar)
             // `ParkSceneTop` does this without the jumps.
             .scrollEdgeEffectHidden(isOnPark, for: .top)
-            .toolbarVisibility(isImmersed ? .hidden : .automatic, for: .navigationBar, .tabBar)
+            .toolbarVisibility(isImmersed ? .hidden : .automatic, for: .tabBar)
     }
 }

@@ -35,6 +35,12 @@ nonisolated enum ParkShader {
             + noise(q * float2(0.12, 0.055) + float2(-time * 0.45, 7.0)) * 0.9
             + noise(q * float2(0.62, 0.33) - float2(time * 1.4, 3.0)) * 0.28;
     }
+    // How tall the trees and buildings stand at a place in metres. Past the edge of the photo they come down to the ground,
+    // so the last row of the picture is not pulled out into long streaks.
+    static float treeHeight(texture2d<float> ground, float2 metres, float side) {
+        float inside = 1.0 - smoothstep(-40.0, -4.0, max(abs(metres.x), abs(metres.y)) - side / 2.0);
+        return ground.sample(smooth, metres * float2(1.0, -1.0) / side + 0.5, level(0.0)).g * inside;
+    }
     static float luminance(float3 color) { return dot(color, float3(0.2126, 0.7152, 0.0722)); }
 
     fragment float4 parkFragment(float4 position [[position]],
@@ -76,7 +82,7 @@ nonisolated enum ParkShader {
         } else {
             for (int i = 0; i < 24; i++) {
                 p = g + d.xy / d.z * z;
-                if (ground.sample(smooth, p * flip / side + 0.5, level(0.0)).g * top >= z) break;
+                if (treeHeight(ground, p, side) * top >= z) break;
                 z -= stride;
             }
         }
@@ -84,7 +90,7 @@ nonisolated enum ParkShader {
         for (int i = 0; i < 4 && z > 0.0; i++) {
             stride *= 0.5;
             float2 q = g + d.xy / d.z * (z + stride);
-            if (ground.sample(smooth, q * flip / side + 0.5, level(0.0)).g * top >= z + stride) { z += stride; p = q; }
+            if (treeHeight(ground, q, side) * top >= z + stride) { z += stride; p = q; }
         }
         float2 uv = clamp(p * flip / side + 0.5, 0.001, 0.999);
         float3 albedo = pow(photo.sample(smooth, uv).rgb, float3(2.2));
@@ -99,7 +105,7 @@ nonisolated enum ParkShader {
         float e = 1.6 / side;
         float hx = ground.sample(smooth, uv + float2(e, 0.0)).g - ground.sample(smooth, uv - float2(e, 0.0)).g;
         float hy = ground.sample(smooth, uv - float2(0.0, e)).g - ground.sample(smooth, uv + float2(0.0, e)).g;
-        float3 n = normalize(float3(-hx * top / 3.2, -hy * top / 3.2, 1.0));
+        float3 n = normalize(float3(-hx * top / 3.2 * (1.0 - beyond), -hy * top / 3.2 * (1.0 - beyond), 1.0));
         float over = smoothstep(0.55, 1.0, cloud), grey = dot(albedo, float3(0.3, 0.59, 0.11));
         float shade = 1.0 - smoothstep(0.05, 0.3, cloud) * (1.0 - over) * 0.5 * smoothstep(0.50, 0.62, fbm(p / 150.0 + seed - wind * time * 0.012));
 
