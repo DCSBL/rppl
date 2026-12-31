@@ -65,11 +65,12 @@ public struct ParkCamera: Equatable, Sendable {
     }
 
     /// The session's view, seen from this many degrees further round the park and further over it.
-    public func turned(by turn: SIMD2<Double>) -> ParkCamera {
+    /// `zoom` above 1 comes closer, below 1 goes further away; the view stays on the same spot.
+    public func turned(by turn: SIMD2<Double>, zoom: Double = 1) -> ParkCamera {
         ParkCamera(
             size: size, middle: middle, target: target, heading: heading - self.turn.x + turn.x,
             // Lower would bring a horizon into view.
-            pitch: min(63, max(30, pitch - self.turn.y + turn.y)), distance: distance, turn: turn
+            pitch: min(63, max(30, pitch - self.turn.y + turn.y)), distance: distance / max(0.1, zoom), turn: turn
         )
     }
 
