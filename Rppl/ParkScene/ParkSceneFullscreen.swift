@@ -21,7 +21,7 @@ struct ParkSceneFullscreen: View {
                     headerBottom: (tall * 0.16).rounded(), parkHeight: (tall * 0.72).rounded(),
                     motion: motion, keepsStill: false
                 )
-                Color.clear.parkTurnAroundArea().simultaneousGesture(ParkZoomGesture(motion: motion))
+                Color.clear.parkTurnAroundArea().gesture(ParkZoomGesture(motion: motion))
             }
             .environment(motion)
         }
