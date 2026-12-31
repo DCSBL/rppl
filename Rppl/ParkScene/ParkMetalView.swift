@@ -25,6 +25,12 @@ final class ParkMotion {
     @ObservationIgnored var opens: (() -> Void)?
     /// The park stays where a finger leaves it. Without, it eases back to within `ParkMetalView.reach` degrees of its view.
     @ObservationIgnored var staysTurned = false
+    /// How close the park is seen: a pinch sets it, 1 is the view it opened with.
+    @ObservationIgnored var zoom = 1.0
+    /// A button asked for the opening view again: turned back by the shortest way, and zoomed back.
+    @ObservationIgnored var reset = false
+    /// The park is turned or zoomed away from the opening view. Observed, so a button can show.
+    var isChanged = false
 }
 
 /// The park of a whole screen, straight from the GPU to the display. Weather and water keep moving while the screen shows,
@@ -90,6 +96,9 @@ final class ParkDisplay: UIView {
     private var turned = 0.0
     /// Degrees a second the park still turns after a finger let go.
     private var spin = 0.0
+    /// The zoom that shows, which follows `ParkMotion.zoom`.
+    private var zoomed = 1.0
+    private var isResetting = false
     private var lastDrag: CGFloat?
     /// Seconds of flight; only counts while the park is in view and nobody holds it.
     private var flown = 0.0
@@ -98,6 +107,7 @@ final class ParkDisplay: UIView {
     private struct Drawn: Equatable {
         var turn: Double
         var lean = SIMD2<Double>()
+        var zoom = 1.0
         var time: Double
         var tilesTop: Double
         var dim: Double
@@ -213,9 +223,25 @@ final class ParkDisplay: UIView {
             let goal = min(Self.reach, max(-Self.reach, round))
             if abs(round - goal) < 0.02 { turned = round } else { turned = round + (goal - round) * (1 - exp(-step * 5)) }
         }
+        if motion?.reset == true {
+            motion?.reset = false
+            isResetting = true
+            motion?.zoom = 1
+        }
+        if motion?.drag != nil { isResetting = false }
+        if isResetting {
+            spin = 0
+            let round = (turned + 540).truncatingRemainder(dividingBy: 360) - 180
+            turned = abs(round) < 0.05 ? 0 : round * exp(-step * 6)
+            if turned == 0, abs(zoomed - 1) < 0.002 { isResetting = false }
+        }
+        let goalZoom = motion?.zoom ?? 1
+        zoomed = abs(zoomed - goalZoom) < 0.0005 ? goalZoom : zoomed + (goalZoom - zoomed) * (1 - exp(-step * 10))
+        let isChanged = abs(turned) > 1 || abs(goalZoom - 1) > 0.02
+        if let motion, motion.isChanged != isChanged { motion.isChanged = isChanged }
         let flight = motion?.flies == true ? Self.sweep * sin(2 * .pi * flown / Self.sweepSeconds) : 0
         // Weather, water and flight are slow: half the frames show them as well, a warm phone gets a third.
-        if motion?.drag != nil || spin != 0 || abs(turned) > Self.reach || scrolled != lastScrolled || leaned != lastLeaned { hurry = 0.5 } else { hurry -= step }
+        if motion?.drag != nil || spin != 0 || abs(turned) > Self.reach || isResetting || zoomed != goalZoom || scrolled != lastScrolled || leaned != lastLeaned { hurry = 0.5 } else { hurry -= step }
         lastScrolled = scrolled
         lastLeaned = leaned
         let wanted: Float = hurry > 0 ? 60 : process.thermalState == .nominal ? 30 : 20
@@ -224,7 +250,7 @@ final class ParkDisplay: UIView {
             link.preferredFrameRateRange = CAFrameRateRange(minimum: min(30, wanted), maximum: wanted, preferred: wanted)
         }
         draw(stage, Drawn(
-            turn: turned + flight, lean: leaned, time: time, tilesTop: reduceMotion ? .infinity : zones.footerTop - scrolled,
+            turn: turned + flight, lean: leaned, zoom: zoomed, time: time, tilesTop: reduceMotion ? .infinity : zones.footerTop - scrolled,
             dim: 0.15 * progress
         ))
     }
@@ -263,7 +289,7 @@ final class ParkDisplay: UIView {
 
     private func draw(_ stage: ParkStage, _ next: Drawn) {
         // What nobody sees is not drawn.
-        let isTurning = drawn.map { abs($0.turn - next.turn) + abs($0.lean.x - next.lean.x) + abs($0.lean.y - next.lean.y) > 0.02 } ?? true, isCovered = next.tilesTop <= 0
+        let isTurning = drawn.map { abs($0.turn - next.turn) + 50 * abs($0.zoom - next.zoom) + abs($0.lean.x - next.lean.x) + abs($0.lean.y - next.lean.y) > 0.02 } ?? true, isCovered = next.tilesTop <= 0
         let movesGround = isTurning || (!isCovered && next.time - groundTime > 0.025)
         let sky = stage.request.sky
         let falls = (sky.rain > 0 || sky.snow > 0) && drawn?.time != next.time
@@ -281,6 +307,7 @@ final class ParkDisplay: UIView {
         if !movesGround, !settles, let drawn {
             next.turn = drawn.turn
             next.lean = drawn.lean
+            next.zoom = drawn.zoom
         }
         let ground = movesGround ? movingScale : settles ? ParkRequest.groundScale : sharpScale
         let width = Int(request.size.x * ground), height = Int(request.size.y * ground)
@@ -293,7 +320,7 @@ final class ParkDisplay: UIView {
         }
         guard let sharp, let soft, let commands = renderer.makeCommands(), let drawable = layer.nextDrawable() else { return }
         let moment = request.moment(
-            camera: stage.camera.turned(by: SIMD2(next.turn, 0) + next.lean), time: next.time, scale: scale,
+            camera: stage.camera.turned(by: SIMD2(next.turn, 0) + next.lean, zoom: next.zoom), time: next.time, scale: scale,
             ground: ground, tilesTop: next.tilesTop, dim: next.dim
         )
         if movesGround || settles {
@@ -367,6 +394,29 @@ struct ParkTurnGesture: UIGestureRecognizerRepresentable {
         switch recognizer.state {
         case .began, .changed: motion?.drag = recognizer.translation(in: recognizer.view).x
         default: motion?.drag = nil
+        }
+    }
+}
+
+/// A pinch zooms the park of the screen it is on, between what the aerial photo and the wide picture around it can show.
+struct ParkZoomGesture: UIGestureRecognizerRepresentable {
+    let motion: ParkMotion?
+    private static let range = 0.5...2.0
+
+    final class Coordinator {
+        var start = 1.0
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPinchGestureRecognizer { UIPinchGestureRecognizer() }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPinchGestureRecognizer, context: Context) {
+        guard let motion else { return }
+        switch recognizer.state {
+        case .began: context.coordinator.start = motion.zoom
+        case .changed: motion.zoom = min(Self.range.upperBound, max(Self.range.lowerBound, context.coordinator.start * recognizer.scale))
+        default: break
         }
     }
 }

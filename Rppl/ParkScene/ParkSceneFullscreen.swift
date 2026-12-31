@@ -21,7 +21,7 @@ struct ParkSceneFullscreen: View {
                     headerBottom: (tall * 0.16).rounded(), parkHeight: (tall * 0.72).rounded(),
                     motion: motion, keepsStill: false
                 )
-                Color.clear.parkTurnAroundArea()
+                Color.clear.parkTurnAroundArea().simultaneousGesture(ParkZoomGesture(motion: motion))
             }
             .environment(motion)
         }
@@ -39,6 +39,23 @@ struct ParkSceneFullscreen: View {
             .padding(16)
             .accessibilityLabel(String(localized: "Close"))
         }
+        .overlay(alignment: .bottomTrailing) {
+            if motion.isChanged {
+                Button {
+                    motion.reset = true
+                } label: {
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(.ultraThinMaterial, in: Circle())
+                }
+                .padding(16)
+                .accessibilityLabel(String(localized: "Reset view"))
+                .transition(.opacity)
+            }
+        }
+        .rpplAnimation(.easeOut(duration: 0.2), value: motion.isChanged)
         .statusBarHidden()
         .onAppear { motion.staysTurned = true }
         .accessibilityElement(children: .contain)

@@ -42,7 +42,7 @@ struct DebugLogView: View {
                 Toggle("Park full screen", isOn: $parkFullscreenEnabled)
                     .tint(Color.rpplAccent)
             } footer: {
-                Text("Tap the park picture of a session or a park to see it full screen. A finger turns it all the way round.")
+                Text("Tap the park picture of a session or a park to see it full screen. A finger turns it all the way round, a pinch zooms.")
             }
 
             Section {
