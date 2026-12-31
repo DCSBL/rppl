@@ -245,8 +245,19 @@ final class ParkDisplay: UIView {
                 if turned == 0, leaning == 0, shifted == SIMD2(), abs(zoomed - 1) < 0.002 { isResetting = false }
             } else {
                 turned = (turned - rotated).truncatingRemainder(dividingBy: 360)
-                leaning = min(8, max(-22, leaning - tilted))
+                let lean = Self.leanRange(stage)
+                leaning = min(lean.upperBound + 25, max(lean.lowerBound - 25, leaning - tilted))
                 if touch != SIMD2() { shifted = Self.moved(shifted, by: touch, camera: viewed(stage)) }
+                // Let go past an end: back it goes.
+                if motion?.touching != true {
+                    let inside = min(lean.upperBound, max(lean.lowerBound, leaning))
+                    leaning = abs(leaning - inside) < 0.02 ? inside : leaning + (inside - leaning) * (1 - exp(-step * 8))
+                    let length = simd_length(shifted)
+                    if length > Self.panLimit {
+                        let back = shifted * (Self.panLimit / length)
+                        shifted = length - Self.panLimit < 0.5 ? back : shifted + (back - shifted) * (1 - exp(-step * 8))
+                    }
+                }
             }
         } else if immersion > 0.001 {
             // On its way back to the screen with text: the view of the session again.
@@ -283,9 +294,11 @@ final class ParkDisplay: UIView {
             pinched = abs(pinched - inside) < 0.002 ? inside : pinched + (inside - pinched) * (1 - exp(-step * 9))
             motion?.zoom = pinched
         }
-        let goalZoom = Self.rubber(pinched, range)
+        let goalZoom = Self.rubber(pinched, range, give: 0.35)
         zoomed = abs(zoomed - goalZoom) < 0.0005 ? goalZoom : zoomed + (goalZoom - zoomed) * (1 - exp(-step * 10))
-        let isChanged = abs(turned) > 1 || abs(goalZoom - 1) > 0.02 || abs(leaning) > 1 || simd_length(shifted) > 2
+        let shownLeaning = Self.rubber(leaning, Self.leanRange(stage), give: 10)
+        let shownShift = Self.rubbered(shifted)
+        let isChanged = abs(turned) > 1 || abs(goalZoom - 1) > 0.02 || abs(shownLeaning) > 1 || simd_length(shownShift) > 2
         if let motion, motion.isChanged != isChanged { motion.isChanged = isChanged }
         let flight = motion?.flies == true ? Self.sweep * sin(2 * .pi * flown / Self.sweepSeconds) : 0
         // Weather, water and flight are slow: half the frames show them as well, a warm phone gets a third.
@@ -300,34 +313,50 @@ final class ParkDisplay: UIView {
         }
         let shown = stage.request.zones(immersed: immersion)
         draw(stage, Drawn(
-            turn: turned + flight, lean: leaned, zoom: zoomed * (1 + 0.2 * immersion), leaning: leaning, shifted: shifted,
+            turn: turned + flight, lean: leaned, zoom: zoomed * (1 + 0.2 * immersion), leaning: shownLeaning, shifted: shownShift,
             immersion: immersion, time: time,
             tilesTop: reduceMotion ? .infinity : shown.footerTop - scrolled * (1 - immersion), dim: 0.15 * progress * (1 - immersion)
         ))
     }
 
     /// The zoom that shows: a pinch beyond the ends gives way less and less.
-    private static func rubber(_ zoom: Double, _ range: ClosedRange<Double>) -> Double {
-        if zoom > range.upperBound { return range.upperBound + 0.12 * tanh((zoom - range.upperBound) / 0.12) }
-        if zoom < range.lowerBound { return range.lowerBound - 0.08 * tanh((range.lowerBound - zoom) / 0.08) }
-        return zoom
+    private static func rubber(_ value: Double, _ range: ClosedRange<Double>, give: Double) -> Double {
+        if value > range.upperBound { return range.upperBound + give * tanh((value - range.upperBound) / give) }
+        if value < range.lowerBound { return range.lowerBound - give * tanh((range.lowerBound - value) / give) }
+        return value
     }
+
+    /// Where it moved over the ground gives way past `panLimit` metres.
+    private static func rubbered(_ shift: SIMD2<Double>) -> SIMD2<Double> {
+        let length = simd_length(shift)
+        guard length > panLimit else { return shift }
+        return shift / length * (panLimit + 90 * tanh((length - panLimit) / 90))
+    }
+
+    /// Degrees the view may lean from the session's own: from looking straight down to just below a horizon.
+    private static func leanRange(_ stage: ParkStage) -> ClosedRange<Double> {
+        -stage.camera.pitch...max(0, 63 - stage.camera.pitch)
+    }
+
+    /// Furthest the park moves over the ground from where it was first seen, in metres.
+    private static let panLimit = 350.0
 
     /// The view as it is drawn now.
     private func viewed(_ stage: ParkStage) -> ParkCamera {
         stage.camera.turned(
-            by: SIMD2(turned, leaning) + leaned, zoom: zoomed * (1 + 0.2 * immersion), shift: shifted, recenter: immersion
+            by: SIMD2(turned, Self.rubber(leaning, Self.leanRange(stage), give: 10)) + leaned,
+            zoom: zoomed * (1 + 0.2 * immersion), shift: Self.rubbered(shifted), recenter: immersion
         )
     }
 
-    /// The ground follows a finger that moves `points` over the screen, within 350 m of where the park was first seen.
+    /// The ground follows a finger that moves `points` over the screen, within `panLimit` metres of where the park was first seen.
     private static func moved(_ shift: SIMD2<Double>, by points: SIMD2<Double>, camera: ParkCamera) -> SIMD2<Double> {
         let metres = camera.metersPerPoint, turn = camera.heading * .pi / 180
         let right = SIMD2(cos(turn), -sin(turn)), ahead = SIMD2(sin(turn), cos(turn))
         let slant = max(0.35, cos(camera.pitch * .pi / 180))
         var next = shift - right * (points.x * metres) + ahead * (points.y * metres / slant)
         let length = simd_length(next)
-        if length > 350 { next *= 350 / length }
+        if length > panLimit + 400 { next *= (panLimit + 400) / length }
         return next
     }
 
@@ -531,7 +560,7 @@ final class ParkTouchView: UIView, UIGestureRecognizerDelegate {
 
     @objc private func zoomed(_ pinch: UIPinchGestureRecognizer) {
         let range = ParkMotion.zoomRange
-        motion.zoom = min(range.upperBound + 0.6, max(range.lowerBound - 0.4, motion.zoom * Double(pinch.scale)))
+        motion.zoom = min(range.upperBound + 1.2, max(range.lowerBound - 0.4, motion.zoom * Double(pinch.scale)))
         pinch.scale = 1
         touchesChanged()
     }
