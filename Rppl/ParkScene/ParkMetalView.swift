@@ -3,6 +3,7 @@ import Metal
 import RpplCore
 import SwiftUI
 import Synchronization
+import simd
 
 /// A park ready to be drawn.
 struct ParkStage {
@@ -23,8 +24,18 @@ final class ParkMotion {
     @ObservationIgnored var flies = false
     /// What a tap on the open part of the screen does, nil when it does nothing.
     @ObservationIgnored var opens: (() -> Void)?
-    /// The park stays where a finger leaves it. Without, it eases back to within `ParkMetalView.reach` degrees of its view.
-    @ObservationIgnored var staysTurned = false
+    /// The text and tiles slid away and the park is in front. Observed: the screen moves its content for it.
+    var isImmersed = false
+    /// How much of the phone's tilt the park follows in front, 0...1.
+    @ObservationIgnored var parallax = 0.3
+    /// What a pinch may zoom to. A little beyond it gives way like the end of a list, then springs back.
+    static let zoomRange = 0.5...1.6
+    /// What fingers did in front since the last frame: points moved by one finger, degrees tilted, degrees turned.
+    @ObservationIgnored var slide = SIMD2<Double>()
+    @ObservationIgnored var tiltBy = 0.0
+    @ObservationIgnored var turnBy = 0.0
+    /// A finger is on the park in front.
+    @ObservationIgnored var touching = false
     /// How close the park is seen: a pinch sets it, 1 is the view it opened with.
     @ObservationIgnored var zoom = 1.0
     /// A button asked for the opening view again: turned back by the shortest way, and zoomed back.
@@ -99,6 +110,13 @@ final class ParkDisplay: UIView {
     /// The zoom that shows, which follows `ParkMotion.zoom`.
     private var zoomed = 1.0
     private var isResetting = false
+    /// How much closer the park in front comes: a little, but never so close that it leaves the picture.
+    private var lift = 1.2
+    /// 0 on the screen with text, 1 with the park in front; follows `ParkMotion.isImmersed`.
+    private var immersion = 0.0
+    /// Degrees the finger leaned the view over, and metres it moved over the ground.
+    private var leaning = 0.0
+    private var shifted = SIMD2<Double>()
     private var lastDrag: CGFloat?
     /// Seconds of flight; only counts while the park is in view and nobody holds it.
     private var flown = 0.0
@@ -108,6 +126,9 @@ final class ParkDisplay: UIView {
         var turn: Double
         var lean = SIMD2<Double>()
         var zoom = 1.0
+        var leaning = 0.0
+        var shifted = SIMD2<Double>()
+        var immersion = 0.0
         var time: Double
         var tilesTop: Double
         var dim: Double
@@ -143,6 +164,9 @@ final class ParkDisplay: UIView {
             if self.stage == nil { time = stage.request.stillTime }
             drawn = nil
             groundTime = -.infinity
+        }
+        if self.stage?.request != stage.request {
+            lift = min(1.2, max(0.5, stage.camera.zoomToFit(stage.request.park.landmarks)))
         }
         self.stage = stage
         self.motion = motion
@@ -189,8 +213,10 @@ final class ParkDisplay: UIView {
             || process.thermalState == .serious || process.thermalState == .critical
         if !isStill {
             time += step
-            // Held still by a finger, the flight waits.
-            if motion?.flies == true, motion?.drag == nil, progress < 0.5 { flown += step }
+            // Held still by a finger, the flight waits, and so it does once the view up front was changed by hand: the reset
+            // button brings the slow flight back.
+            let isHandMade = motion?.isImmersed == true && motion?.isChanged == true
+            if motion?.flies == true, motion?.drag == nil, motion?.touching != true, !isHandMade, progress < 0.5 { flown += step }
         }
         // The phone's tilt turns the park a little, where the GPU has room for 60 frames and the ground is in view.
         if isStill || progress >= 0.5 || !Self.canTilt {
@@ -205,16 +231,54 @@ final class ParkDisplay: UIView {
                 windowSize: window?.bounds.size ?? .zero
             )
         }
-        // The park gives way less and less, and swings back when it is let go.
-        if let drag = motion?.drag {
+        // In front the park follows the phone far less.
+        if immersion > 0 { leaned *= 1 - immersion * (1 - (motion?.parallax ?? 0.3)) }
+        let immersed = motion?.isImmersed == true
+        let target = immersed ? 1.0 : 0.0
+        immersion = abs(immersion - target) < 0.002 ? target : immersion + (target - immersion) * (1 - exp(-step * 5))
+        if immersed, motion?.touching == true { isResetting = false }
+        if immersed {
+            let touch = motion?.slide ?? SIMD2()
+            let tilted = motion?.tiltBy ?? 0, rotated = motion?.turnBy ?? 0
+            motion?.slide = SIMD2()
+            motion?.tiltBy = 0
+            motion?.turnBy = 0
+            if isResetting {
+                spin = 0
+                let round = (turned + 540).truncatingRemainder(dividingBy: 360) - 180
+                turned = abs(round) < 0.05 ? 0 : round * exp(-step * 6)
+                leaning = abs(leaning) < 0.05 ? 0 : leaning * exp(-step * 6)
+                shifted = simd_length(shifted) < 0.5 ? SIMD2() : shifted * exp(-step * 6)
+                if turned == 0, leaning == 0, shifted == SIMD2(), abs(zoomed - 1) < 0.002 { isResetting = false }
+            } else {
+                turned = (turned - rotated).truncatingRemainder(dividingBy: 360)
+                let lean = Self.leanRange(stage)
+                leaning = min(lean.upperBound + 25, max(lean.lowerBound - 25, leaning - tilted))
+                if touch != SIMD2() { shifted = Self.moved(shifted, by: touch, camera: viewed(stage)) }
+                // Let go past an end of the tilt or of moving over the ground: back it goes.
+                if motion?.touching != true {
+                    let inside = min(lean.upperBound, max(lean.lowerBound, leaning))
+                    leaning = abs(leaning - inside) < 0.02 ? inside : leaning + (inside - leaning) * (1 - exp(-step * 8))
+                    let length = simd_length(shifted)
+                    if length > Self.panLimit {
+                        let back = shifted * (Self.panLimit / length)
+                        shifted = length - Self.panLimit < 0.5 ? back : shifted + (back - shifted) * (1 - exp(-step * 8))
+                    }
+                }
+            }
+        } else if immersion > 0.001 {
+            // On its way back to the screen with text: the view of the session again.
+            spin = 0
+            let round = (turned + 540).truncatingRemainder(dividingBy: 360) - 180
+            turned = abs(round) < 0.05 ? 0 : round * exp(-step * 6)
+            leaning = abs(leaning) < 0.05 ? 0 : leaning * exp(-step * 6)
+            shifted = simd_length(shifted) < 0.5 ? SIMD2() : shifted * exp(-step * 6)
+            motion?.zoom = 1
+        } else if let drag = motion?.drag {
             let moved = Double(drag - (lastDrag ?? drag)) * Self.degreesPerPoint
             lastDrag = drag
             turned = (turned - moved).truncatingRemainder(dividingBy: 360)
             spin = -moved / max(step, 1.0 / 240)
-        } else if motion?.staysTurned == true {
-            lastDrag = nil
-            turned = (turned + spin * step).truncatingRemainder(dividingBy: 360)
-            spin = abs(spin) < 1 ? 0 : spin * exp(-step * 2.5)
         } else {
             lastDrag = nil
             spin = 0
@@ -228,20 +292,25 @@ final class ParkDisplay: UIView {
             isResetting = true
             motion?.zoom = 1
         }
-        if motion?.drag != nil { isResetting = false }
-        if isResetting {
-            spin = 0
-            let round = (turned + 540).truncatingRemainder(dividingBy: 360) - 180
-            turned = abs(round) < 0.05 ? 0 : round * exp(-step * 6)
-            if turned == 0, abs(zoomed - 1) < 0.002 { isResetting = false }
+        // Closer than the open view is for walking around in; the park in front is a little closer than on the screen.
+        var pinched = motion?.zoom ?? 1
+        let range = ParkMotion.zoomRange
+        if motion?.touching != true, !range.contains(pinched) {
+            // Let go beyond the end: back it goes.
+            let inside = min(range.upperBound, max(range.lowerBound, pinched))
+            pinched = abs(pinched - inside) < 0.002 ? inside : pinched + (inside - pinched) * (1 - exp(-step * 9))
+            motion?.zoom = pinched
         }
-        let goalZoom = motion?.zoom ?? 1
+        let goalZoom = Self.rubber(pinched, range, give: 0.35)
         zoomed = abs(zoomed - goalZoom) < 0.0005 ? goalZoom : zoomed + (goalZoom - zoomed) * (1 - exp(-step * 10))
-        let isChanged = abs(turned) > 1 || abs(goalZoom - 1) > 0.02
+        let shownLeaning = Self.rubber(leaning, Self.leanRange(stage), give: 10)
+        let shownShift = Self.rubbered(shifted)
+        let isChanged = abs(turned) > 1 || abs(goalZoom - 1) > 0.02 || abs(shownLeaning) > 1 || simd_length(shownShift) > 2
         if let motion, motion.isChanged != isChanged { motion.isChanged = isChanged }
         let flight = motion?.flies == true ? Self.sweep * sin(2 * .pi * flown / Self.sweepSeconds) : 0
         // Weather, water and flight are slow: half the frames show them as well, a warm phone gets a third.
-        if motion?.drag != nil || spin != 0 || abs(turned) > Self.reach || isResetting || zoomed != goalZoom || scrolled != lastScrolled || leaned != lastLeaned { hurry = 0.5 } else { hurry -= step }
+        if motion?.drag != nil || motion?.touching == true || spin != 0 || abs(turned) > Self.reach || isResetting || zoomed != goalZoom
+            || immersion != target || (immersion > 0 && leaned != lastLeaned) || scrolled != lastScrolled || leaned != lastLeaned { hurry = 0.5 } else { hurry -= step }
         lastScrolled = scrolled
         lastLeaned = leaned
         let wanted: Float = hurry > 0 ? 60 : process.thermalState == .nominal ? 30 : 20
@@ -249,10 +318,53 @@ final class ParkDisplay: UIView {
             rate = wanted
             link.preferredFrameRateRange = CAFrameRateRange(minimum: min(30, wanted), maximum: wanted, preferred: wanted)
         }
+        let shown = stage.request.zones(immersed: immersion)
         draw(stage, Drawn(
-            turn: turned + flight, lean: leaned, zoom: zoomed, time: time, tilesTop: reduceMotion ? .infinity : zones.footerTop - scrolled,
-            dim: 0.15 * progress
+            turn: turned + flight, lean: leaned, zoom: zoomed * (1 + (lift - 1) * immersion), leaning: shownLeaning, shifted: shownShift,
+            immersion: immersion, time: time,
+            tilesTop: reduceMotion ? .infinity : shown.footerTop - scrolled * (1 - immersion), dim: 0.15 * progress * (1 - immersion)
         ))
+    }
+
+    /// The zoom that shows: a pinch beyond the ends gives way less and less.
+    private static func rubber(_ value: Double, _ range: ClosedRange<Double>, give: Double) -> Double {
+        if value > range.upperBound { return range.upperBound + give * tanh((value - range.upperBound) / give) }
+        if value < range.lowerBound { return range.lowerBound - give * tanh((range.lowerBound - value) / give) }
+        return value
+    }
+
+    /// Where it moved over the ground gives way past `panLimit` metres.
+    private static func rubbered(_ shift: SIMD2<Double>) -> SIMD2<Double> {
+        let length = simd_length(shift)
+        guard length > panLimit else { return shift }
+        return shift / length * (panLimit + 90 * tanh((length - panLimit) / 90))
+    }
+
+    /// Degrees the view may lean from the session's own: from looking straight down to just below a horizon.
+    private static func leanRange(_ stage: ParkStage) -> ClosedRange<Double> {
+        -stage.camera.pitch...max(0, 63 - stage.camera.pitch)
+    }
+
+    /// Furthest the park moves over the ground from where it was first seen, in metres.
+    private static let panLimit = 350.0
+
+    /// The view as it is drawn now.
+    private func viewed(_ stage: ParkStage) -> ParkCamera {
+        stage.camera.turned(
+            by: SIMD2(turned, Self.rubber(leaning, Self.leanRange(stage), give: 10)) + leaned,
+            zoom: zoomed * (1 + (lift - 1) * immersion), shift: Self.rubbered(shifted), recenter: immersion
+        )
+    }
+
+    /// The ground follows a finger that moves `points` over the screen, within `panLimit` metres of where the park was first seen.
+    private static func moved(_ shift: SIMD2<Double>, by points: SIMD2<Double>, camera: ParkCamera) -> SIMD2<Double> {
+        let metres = camera.metersPerPoint, turn = camera.heading * .pi / 180
+        let right = SIMD2(cos(turn), -sin(turn)), ahead = SIMD2(sin(turn), cos(turn))
+        let slant = max(0.35, cos(camera.pitch * .pi / 180))
+        var next = shift - right * (points.x * metres) + ahead * (points.y * metres / slant)
+        let length = simd_length(next)
+        if length > panLimit + 400 { next *= (panLimit + 400) / length }
+        return next
     }
 
     /// Fewer pixels for the ground when a frame takes the GPU too long: on a moving park a stutter shows, those do not.
@@ -289,7 +401,7 @@ final class ParkDisplay: UIView {
 
     private func draw(_ stage: ParkStage, _ next: Drawn) {
         // What nobody sees is not drawn.
-        let isTurning = drawn.map { abs($0.turn - next.turn) + 50 * abs($0.zoom - next.zoom) + abs($0.lean.x - next.lean.x) + abs($0.lean.y - next.lean.y) > 0.02 } ?? true, isCovered = next.tilesTop <= 0
+        let isTurning = drawn.map { abs($0.turn - next.turn) + 50 * abs($0.zoom - next.zoom) + 50 * abs($0.immersion - next.immersion) + abs($0.leaning - next.leaning) + simd_length($0.shifted - next.shifted) + abs($0.lean.x - next.lean.x) + abs($0.lean.y - next.lean.y) > 0.02 } ?? true, isCovered = next.tilesTop <= 0
         let movesGround = isTurning || (!isCovered && next.time - groundTime > 0.025)
         let sky = stage.request.sky
         let falls = (sky.rain > 0 || sky.snow > 0) && drawn?.time != next.time
@@ -308,6 +420,9 @@ final class ParkDisplay: UIView {
             next.turn = drawn.turn
             next.lean = drawn.lean
             next.zoom = drawn.zoom
+            next.leaning = drawn.leaning
+            next.shifted = drawn.shifted
+            next.immersion = drawn.immersion
         }
         let ground = movesGround ? movingScale : settles ? ParkRequest.groundScale : sharpScale
         let width = Int(request.size.x * ground), height = Int(request.size.y * ground)
@@ -320,8 +435,11 @@ final class ParkDisplay: UIView {
         }
         guard let sharp, let soft, let commands = renderer.makeCommands(), let drawable = layer.nextDrawable() else { return }
         let moment = request.moment(
-            camera: stage.camera.turned(by: SIMD2(next.turn, 0) + next.lean, zoom: next.zoom), time: next.time, scale: scale,
-            ground: ground, tilesTop: next.tilesTop, dim: next.dim
+            camera: stage.camera.turned(
+                by: SIMD2(next.turn, next.leaning) + next.lean, zoom: next.zoom, shift: next.shifted, recenter: next.immersion
+            ),
+            time: next.time, scale: scale, ground: ground, tilesTop: next.tilesTop, dim: next.dim,
+            zones: request.zones(immersed: next.immersion)
         )
         if movesGround || settles {
             renderer.drawGround(stage.ground, uniforms: moment.uniforms, to: sharp, in: commands)
@@ -346,19 +464,16 @@ final class ParkDisplay: UIView {
 extension View {
     /// Lets a finger that moves to the side turn the park of the surrounding `ParkSceneScaffold`. Up and down still scrolls.
     func parkTurnArea() -> some View { modifier(ParkTurnArea()) }
-    /// The same, for the screen that shows the park alone: a finger turns it in any direction.
-    func parkTurnAroundArea() -> some View { modifier(ParkTurnArea(anyDirection: true)) }
 }
 
 private struct ParkTurnArea: ViewModifier {
     @Environment(ParkMotion.self) private var motion: ParkMotion?
-    var anyDirection = false
 
     func body(content: Content) -> some View {
         content
             .contentShape(.rect)
             .onTapGesture { motion?.opens?() }
-            .gesture(ParkTurnGesture(motion: motion, anyDirection: anyDirection))
+            .gesture(ParkTurnGesture(motion: motion))
             .accessibilityHidden(motion?.opens == nil)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(String(localized: "Show park full screen"))
@@ -366,22 +481,18 @@ private struct ParkTurnArea: ViewModifier {
     }
 }
 
-struct ParkTurnGesture: UIGestureRecognizerRepresentable {
+private struct ParkTurnGesture: UIGestureRecognizerRepresentable {
     let motion: ParkMotion?
-    let anyDirection: Bool
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        let anyDirection: Bool
-        init(anyDirection: Bool) { self.anyDirection = anyDirection }
-
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-            guard !anyDirection, let pan = recognizer as? UIPanGestureRecognizer else { return true }
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
             let speed = pan.velocity(in: pan.view)
             return abs(speed.x) > abs(speed.y)
         }
     }
 
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator(anyDirection: anyDirection) }
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
 
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
         let pan = UIPanGestureRecognizer()
@@ -398,27 +509,96 @@ struct ParkTurnGesture: UIGestureRecognizerRepresentable {
     }
 }
 
-/// A pinch zooms the park of the screen it is on, between what the aerial photo and the wide picture around it can show.
-struct ParkZoomGesture: UIGestureRecognizerRepresentable {
-    let motion: ParkMotion?
-    private static let range = 0.5...2.0
+/// The fingers on the park in front, as in Apple Maps: one finger moves the park over the ground, two fingers side by side
+/// lean it over, two fingers twisting turn it, and a pinch zooms.
+struct ParkTouchArea: UIViewRepresentable {
+    let motion: ParkMotion
 
-    final class Coordinator {
-        var start = 1.0
-    }
+    func makeUIView(context: Context) -> ParkTouchView { ParkTouchView(motion: motion) }
+    func updateUIView(_ view: ParkTouchView, context: Context) { view.motion = motion }
+}
 
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+final class ParkTouchView: UIView, UIGestureRecognizerDelegate {
+    var motion: ParkMotion
+    private let one = UIPanGestureRecognizer()
+    private let two = UIPanGestureRecognizer()
+    private let pinch = UIPinchGestureRecognizer()
+    private let twist = UIRotationGestureRecognizer()
 
-    func makeUIGestureRecognizer(context: Context) -> UIPinchGestureRecognizer { UIPinchGestureRecognizer() }
-
-    func handleUIGestureRecognizerAction(_ recognizer: UIPinchGestureRecognizer, context: Context) {
-        guard let motion else { return }
-        switch recognizer.state {
-        case .began: context.coordinator.start = motion.zoom
-        case .changed: motion.zoom = min(Self.range.upperBound, max(Self.range.lowerBound, context.coordinator.start * recognizer.scale))
-        default: break
+    init(motion: ParkMotion) {
+        self.motion = motion
+        super.init(frame: .zero)
+        one.maximumNumberOfTouches = 1
+        two.minimumNumberOfTouches = 2
+        two.maximumNumberOfTouches = 2
+        one.addTarget(self, action: #selector(moveOne))
+        two.addTarget(self, action: #selector(moveTwo))
+        pinch.addTarget(self, action: #selector(zoomed))
+        twist.addTarget(self, action: #selector(twisted))
+        for recognizer in [one, two, pinch, twist] as [UIGestureRecognizer] {
+            recognizer.delegate = self
+            addGestureRecognizer(recognizer)
         }
     }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    func gestureRecognizer(_ first: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith second: UIGestureRecognizer) -> Bool {
+        first !== one && second !== one
+    }
+
+    private func touchesChanged() {
+        motion.touching = [one, two, pinch, twist].contains { $0.state == .began || $0.state == .changed }
+    }
+
+    @objc private func moveOne(_ pan: UIPanGestureRecognizer) {
+        let moved = pan.translation(in: self)
+        pan.setTranslation(.zero, in: self)
+        motion.slide += SIMD2(Double(moved.x), Double(moved.y))
+        touchesChanged()
+    }
+
+    @objc private func moveTwo(_ pan: UIPanGestureRecognizer) {
+        let moved = pan.translation(in: self)
+        pan.setTranslation(.zero, in: self)
+        motion.tiltBy += Double(moved.y) * 0.25
+        touchesChanged()
+    }
+
+    @objc private func zoomed(_ pinch: UIPinchGestureRecognizer) {
+        let range = ParkMotion.zoomRange
+        motion.zoom = min(range.upperBound + 1.2, max(range.lowerBound - 0.4, motion.zoom * Double(pinch.scale)))
+        pinch.scale = 1
+        touchesChanged()
+    }
+
+    @objc private func twisted(_ twist: UIRotationGestureRecognizer) {
+        motion.turnBy += Double(twist.rotation) * 180 / .pi
+        twist.rotation = 0
+        touchesChanged()
+    }
+}
+
+/// What slides off the screen when the park comes forward: the text above it up, the tiles under it down.
+private struct ParkSlides: ViewModifier {
+    enum Way { case up, down }
+    @Environment(ParkMotion.self) private var motion: ParkMotion?
+    let way: Way
+
+    func body(content: Content) -> some View {
+        let away = motion?.isImmersed == true
+        content
+            .offset(y: away ? (way == .up ? -500 : 1_400) : 0)
+            .opacity(away ? 0 : 1)
+            .allowsHitTesting(!away)
+            .rpplAnimation(.easeInOut(duration: 0.6), value: away)
+    }
+}
+
+extension View {
+    /// Slides away, up or down, while the park of the surrounding `ParkSceneScaffold` is in front.
+    func parkSlidesUp() -> some View { modifier(ParkSlides(way: .up)) }
+    func parkSlidesDown() -> some View { modifier(ParkSlides(way: .down)) }
 }
 
 /// How far the phone is tilted from the way it was held a moment ago, as degrees to turn the view. Asks for no permission.

@@ -21,6 +21,8 @@ public struct ParkCamera: Equatable, Sendable {
 
     private let target: SIMD2<Double>
     private let distance: Double
+    /// Metres east and north the view moved from the session's own, by a finger.
+    private let shift: SIMD2<Double>
 
     private static let fieldOfView = 28.0
     /// About the open part of a card and of the detail (minX, minY, maxX, maxY). The angle is picked for this frame and
@@ -29,7 +31,7 @@ public struct ParkCamera: Equatable, Sendable {
 
     init(
         size: SIMD2<Double>, middle: SIMD2<Double>, target: SIMD2<Double>, heading: Double, pitch: Double, distance: Double,
-        turn: SIMD2<Double> = SIMD2()
+        turn: SIMD2<Double> = SIMD2(), shift: SIMD2<Double> = SIMD2()
     ) {
         self.size = size
         self.middle = middle
@@ -38,6 +40,7 @@ public struct ParkCamera: Equatable, Sendable {
         self.pitch = pitch
         self.distance = distance
         self.turn = turn
+        self.shift = shift
         let turn = heading * .pi / 180, lean = pitch * .pi / 180
         forward = SIMD3(sin(turn) * sin(lean), cos(turn) * sin(lean), -cos(lean))
         right = SIMD3(cos(turn), -sin(turn), 0)
@@ -66,13 +69,30 @@ public struct ParkCamera: Equatable, Sendable {
 
     /// The session's view, seen from this many degrees further round the park and further over it.
     /// `zoom` above 1 comes closer, below 1 goes further away; the view stays on the same spot.
-    public func turned(by turn: SIMD2<Double>, zoom: Double = 1) -> ParkCamera {
+    /// `shift` moves the view over the ground, in metres east and north; `recenter` (0...1) brings the park from the open
+    /// part of the screen to the middle of all of it.
+    public func turned(by turn: SIMD2<Double>, zoom: Double = 1, shift: SIMD2<Double> = SIMD2(), recenter: Double = 0) -> ParkCamera {
         ParkCamera(
-            size: size, middle: middle, target: target, heading: heading - self.turn.x + turn.x,
-            // Lower would bring a horizon into view.
-            pitch: min(63, max(30, pitch - self.turn.y + turn.y)), distance: distance / max(0.1, zoom), turn: turn
+            size: size, middle: middle + (size / 2 - middle) * recenter, target: target - self.shift + shift,
+            heading: heading - self.turn.x + turn.x,
+            // 63 is the furthest ahead the view looks without a horizon, 0 looks straight down; a little beyond both is for
+            // a finger that pulls past the end, which gives way and springs back.
+            pitch: min(75, max(-12, pitch - self.turn.y + turn.y)), distance: distance / max(0.1, zoom), turn: turn, shift: shift
         )
     }
+
+    /// How far this view can come closer, with the park in the middle of the whole picture, before `marks` leave it:
+    /// `margin` points at the sides, and no more than `height` (0...1) of the picture's height.
+    public func zoomToFit(_ marks: [SIMD3<Double>], margin: Double = 28, height: Double = 0.7) -> Double {
+        let points = marks.map { project($0).point }
+        guard let left = points.map(\.x).min(), let right = points.map(\.x).max(),
+              let top = points.map(\.y).min(), let bottom = points.map(\.y).max() else { return 1 }
+        let wide = max(1, right - left), tall = max(1, bottom - top)
+        return min((size.x - 2 * margin) / wide, size.y * height / tall)
+    }
+
+    /// Metres one point of the picture is, where the view is centred.
+    public var metersPerPoint: Double { distance / focal }
 
     /// Where a point of the scene lands in the picture, and how many points a metre is there.
     public func project(_ point: SIMD3<Double>) -> (point: SIMD2<Double>, scale: Double) {
@@ -87,7 +107,10 @@ public struct ParkCamera: Equatable, Sendable {
     /// else that far away; whether there is a sun depends on the session's own view, so it never pops up or goes out.
     public func sunX(_ sky: SkyScene) -> Double? {
         guard sky.cloud < 0.95 else { return nil }
-        let turned = tan(turn.x * .pi / 180) * focal / size.x
+        // All the way round the sun slides out of the picture on one side and comes back on the other: smoothly, never in a jump.
+        let wrapped = (turn.x + 540).truncatingRemainder(dividingBy: 360) - 180
+        let near = min(80, max(-80, wrapped))
+        let turned = tan(near * .pi / 180) * focal / size.x + (wrapped - near) / 10
         // The moon always hangs on that side.
         if sky.hasMoon { return 0.8 - turned }
         let side = (sky.sunAzimuth - heading + turn.x + 540).truncatingRemainder(dividingBy: 360) - 180

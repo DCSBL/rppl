@@ -67,6 +67,9 @@ struct ParkDetailView: View {
         waterTemperatureEnabled && waterTemperatureChecked && waterTemperature == nil
     }
 
+    /// What moves the park behind the screen; the bar hides its own buttons while the park is in front.
+    @State private var parkMotion = ParkMotion()
+
     var body: some View {
         // Without opening times the Today card says so ("Opening hours unknown"); nothing to switch on.
         let daySchedule = park.schedule()
@@ -76,18 +79,21 @@ struct ParkDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // One group with titled buttons: the bar can lay them out, or move them into its overflow,
-                // as one stable item instead of rebuilding loose icon-only items.
-                ToolbarItemGroup(placement: .primaryAction) {
-                    if isFavorite {
-                        Button("Remove favorite", systemImage: "star.fill", action: onToggleFavorite)
-                    } else {
-                        Button("Add favorite", systemImage: "star", action: onToggleFavorite)
-                    }
-                    if editorEnabled {
-                        editMenu
+                // as one stable item instead of rebuilding loose icon-only items. None while the park is in front.
+                if !parkMotion.isImmersed {
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        if isFavorite {
+                            Button("Remove favorite", systemImage: "star.fill", action: onToggleFavorite)
+                        } else {
+                            Button("Add favorite", systemImage: "star", action: onToggleFavorite)
+                        }
+                        if editorEnabled {
+                            editMenu
+                        }
                     }
                 }
             }
+            .navigationBarBackButtonHidden(parkMotion.isImmersed)
             .alert("Share with Rppl?", isPresented: $showShareWithRppl) {
                 Button("Share with Rppl") { sendToRppl() }
                 Button("Other app or file") { ParkShare.share(park) }
@@ -181,7 +187,8 @@ struct ParkDetailView: View {
         ParkSceneScaffold(
             sessionId: "park-\(park.id)", sky: sky,
             park: ParkScene(place: park.location, cables: park.cables ?? [], photos: ParkPhotos.centers, fitsAllCables: true),
-            headerHeight: headerHeight, parkHeight: parkHeight, title: isTitleScrolledAway ? park.compactName : nil, flies: true
+            headerHeight: headerHeight, parkHeight: parkHeight, title: isTitleScrolledAway ? park.compactName : nil, flies: true,
+            motion: parkMotion
         ) {
             detailScroll(day)
                 .environment(\.isOnParkScene, true)
@@ -192,32 +199,36 @@ struct ParkDetailView: View {
         ScrollView {
             VStack(spacing: 12) {
                 parkHeader(day)
-                actionRow
-                updateCard
-                if let plannedDay {
-                    plannedDayCard(plannedDay)
-                }
-                todayCard(day)
-                upcomingChangesCard
-                openingTimesCard
-                blocksCard(day)
-                ForEach(Array((park.cables ?? []).enumerated()), id: \.offset) { _, cable in
-                    cableCard(cable)
-                }
-                // Cable and prices first, then where it is, then who to call.
-                pricesCard
-                mapCard
-                contactCard
-                aboutCard
-                linksCard
-                footer
-                if let credit = ParkPhotos.credit(for: park) {
-                    Link(destination: credit.license) {
-                        Text("Aerial photo, edited: \(credit.owner)").multilineTextAlignment(.leading)
+                // The tiles slide down when the park comes forward.
+                Group {
+                    actionRow
+                    updateCard
+                    if let plannedDay {
+                        plannedDayCard(plannedDay)
                     }
-                    .font(.caption2)
-                    .foregroundStyle(.white)
+                    todayCard(day)
+                    upcomingChangesCard
+                    openingTimesCard
+                    blocksCard(day)
+                    ForEach(Array((park.cables ?? []).enumerated()), id: \.offset) { _, cable in
+                        cableCard(cable)
+                    }
+                    // Cable and prices first, then where it is, then who to call.
+                    pricesCard
+                    mapCard
+                    contactCard
+                    aboutCard
+                    linksCard
+                    footer
+                    if let credit = ParkPhotos.credit(for: park) {
+                        Link(destination: credit.license) {
+                            Text("Aerial photo, edited: \(credit.owner)").multilineTextAlignment(.leading)
+                        }
+                        .font(.caption2)
+                        .foregroundStyle(.white)
+                    }
                 }
+                .parkSlidesDown()
             }
             .padding(.vertical, 8)
             .readableWidth()
@@ -262,6 +273,7 @@ struct ParkDetailView: View {
                 // The name has left the top of the screen, whatever the text size.
                 proxy.frame(in: .scrollView).minY < -proxy.size.height * 0.4
             } action: { isTitleScrolledAway = $0 }
+            .parkSlidesUp()
             // The stack's own spacing follows the gap.
             Color.clear.frame(height: parkHeight - 20).parkTurnArea()
         }

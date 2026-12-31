@@ -28,6 +28,8 @@ enum AppSettingsKey {
     static let debugParkNoCableGeoFilter = "rppl.debugParkNoCableGeoFilter"
     /// Debug: tapping the park of a session or park page opens it full screen, turning all the way round (default off).
     static let debugParkFullscreen = "rppl.debugParkFullscreen"
+    /// Debug: how much of the phone's tilt the park up front follows, 0...1 (default 0.3).
+    static let debugParkFullscreenParallax = "rppl.debugParkFullscreenParallax"
     /// Debug: "Fill in from a source" (website or screenshot, on-device model) in the park editor (default off).
     static let debugParkImport = "rppl.debugParkImport"
     /// Debug: park totals on the Statistics tab, plus per-cable badges and a distance icon on the Parks list (default off).
