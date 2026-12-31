@@ -378,9 +378,26 @@ struct ParkWeather: Equatable, Sendable {
     var windDirectionDegrees: Double
     var isHighUV: Bool
     var rainForecast: RainForecast
+    /// What the sky of the park scene shows. Nil where WeatherKit did not say.
+    var humidityPercent: Double?
+    var precipitationMmPerHour: Double?
+    var cloudCoverPercent: Double?
+    /// WeatherKit's condition (`rain`, `thunderstorms`, …).
+    var conditionCode: String?
+    var visibilityMeters: Double?
     var markLightURL: URL?
     var markDarkURL: URL?
     var legalURL: URL?
+
+    /// The reading as the park scene's sky wants it: the same fields a session keeps.
+    var sessionWeather: SessionWeather {
+        SessionWeather(
+            temperatureCelsius: temperatureCelsius, humidityPercent: humidityPercent ?? 60,
+            windSpeedKmh: windKmh, windDirectionDegrees: windDirectionDegrees,
+            precipitationMmPerHour: precipitationMmPerHour, cloudCoverPercent: cloudCoverPercent,
+            conditionCode: conditionCode, visibilityMeters: visibilityMeters
+        )
+    }
 
     /// Mark and legal page for this reading. When the attribution fetch failed, the weather still
     /// shows, so this falls back to the "Apple Weather" text and Apple's legal page.
@@ -499,6 +516,13 @@ final class ParksWeatherProvider {
                     windDirectionDegrees: current.wind.direction.converted(to: .degrees).value,
                     isHighUV: current.uvIndex.category >= .high,
                     rainForecast: RainForecastPlanner.forecast(from: rainChances),
+                    humidityPercent: current.humidity * 100,
+                    // m/s to mm/h.
+                    precipitationMmPerHour: current.precipitationIntensity.converted(to: .metersPerSecond).value * 3_600_000,
+                    cloudCoverPercent: current.cloudCover * 100,
+                    conditionCode: current.condition.rawValue,
+                    // A zero is a reading nobody has, not the thickest fog there is.
+                    visibilityMeters: current.visibility.converted(to: .meters).value > 0 ? current.visibility.converted(to: .meters).value : nil,
                     markLightURL: attribution?.combinedMarkLightURL,
                     markDarkURL: attribution?.combinedMarkDarkURL,
                     legalURL: attribution?.legalPageURL
