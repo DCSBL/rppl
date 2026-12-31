@@ -206,6 +206,17 @@ struct ParkSceneTests {
         #expect(abs(moved.project(tower.foot).point.x - straight.project(tower.foot).point.x) > 1)
     }
 
+    @Test func aWholeTurnTakesTheSunOutOfTheViewAndBringsItBack() {
+        let scene = ParkScene(place: Self.place, cables: [rectangle])
+        let sky = sky(), straight = camera(scene, sky)
+        let start = straight.sunX(sky) ?? 0
+        for degrees in stride(from: 100.0, through: 260, by: 10) {
+            let x = straight.turned(by: SIMD2(degrees, 0)).sunX(sky) ?? 0
+            #expect(x < -0.3 || x > 1.3, "\(degrees) degrees")
+        }
+        #expect(abs((straight.turned(by: SIMD2(360, 0)).sunX(sky) ?? 0) - start) < 0.001)
+    }
+
     @Test func aTurnNeverSwitchesTheSunOnOrOff() throws {
         let scene = ParkScene(place: Self.place, cables: [rectangle])
         for azimuth in stride(from: 0.0, to: 360, by: 20) {

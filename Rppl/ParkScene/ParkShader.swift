@@ -9,7 +9,7 @@ nonisolated enum ParkShader {
     #include <metal_stdlib>
     using namespace metal;
 
-    struct Uniforms { float4 v[13]; };
+    struct Uniforms { float4 v[14]; };
 
     vertex float4 parkVertex(uint id [[vertex_id]]) {
         return float4(id == 1 ? 3.0 : -1.0, id == 2 ? 3.0 : -1.0, 0.0, 1.0);
@@ -156,7 +156,9 @@ nonisolated enum ParkShader {
             water += sunColor * (lobe * lobe * 0.22 + sparkle * lobe * 0.62) * (1.0 - over) * shade * (1.0 - rain) * (1.0 - snow * 0.6);
             if (sunX > -9e4) {
                 // Its reflection, broken up by the waves.
-                float mirrored = near * exp(-pow((screen.x - sunX) / (width * (0.03 + 0.05 * down)), 2.0) - pow((down - 0.42) / 0.30, 2.0));
+                // Leaning the view moves it over the water: up when the view looks further ahead.
+                float middle = 0.42 - u.v[13].x * 0.035 * width / max(footerTop - headerBottom, 1.0);
+                float mirrored = near * exp(-pow((screen.x - sunX) / (width * (0.03 + 0.05 * down)), 2.0) - pow((down - middle) / 0.30, 2.0));
                 water += sunColor * mirrored * (0.18 + 1.5 * smoothstep(0.42, 0.72, noise(q * float2(1.1, 0.4) - float2(time * 0.9, 0.0)))) * clear * shade;
             }
             water *= 1.0 - gust * 0.16 * min(1.0, force / 6.0);

@@ -96,7 +96,10 @@ public struct ParkCamera: Equatable, Sendable {
     /// else that far away; whether there is a sun depends on the session's own view, so it never pops up or goes out.
     public func sunX(_ sky: SkyScene) -> Double? {
         guard sky.cloud < 0.95 else { return nil }
-        let turned = tan(turn.x * .pi / 180) * focal / size.x
+        // All the way round the sun slides out of the picture on one side and comes back on the other: smoothly, never in a jump.
+        let wrapped = (turn.x + 540).truncatingRemainder(dividingBy: 360) - 180
+        let near = min(80, max(-80, wrapped))
+        let turned = tan(near * .pi / 180) * focal / size.x + (wrapped - near) / 10
         // The moon always hangs on that side.
         if sky.hasMoon { return 0.8 - turned }
         let side = (sky.sunAzimuth - heading + turn.x + 540).truncatingRemainder(dividingBy: 360) - 180
