@@ -213,8 +213,10 @@ final class ParkDisplay: UIView {
             || process.thermalState == .serious || process.thermalState == .critical
         if !isStill {
             time += step
-            // Held still by a finger, the flight waits.
-            if motion?.flies == true, motion?.drag == nil, progress < 0.5 { flown += step }
+            // Held still by a finger, the flight waits, and so it does once the view up front was changed by hand: the reset
+            // button brings the slow flight back.
+            let isHandMade = motion?.isImmersed == true && motion?.isChanged == true
+            if motion?.flies == true, motion?.drag == nil, motion?.touching != true, !isHandMade, progress < 0.5 { flown += step }
         }
         // The phone's tilt turns the park a little, where the GPU has room for 60 frames and the ground is in view.
         if isStill || progress >= 0.5 || !Self.canTilt {
