@@ -75,8 +75,9 @@ public struct ParkCamera: Equatable, Sendable {
         ParkCamera(
             size: size, middle: middle + (size / 2 - middle) * recenter, target: target - self.shift + shift,
             heading: heading - self.turn.x + turn.x,
-            // Higher would bring a horizon into view; 0 looks straight down.
-            pitch: min(63, max(0, pitch - self.turn.y + turn.y)), distance: distance / max(0.1, zoom), turn: turn, shift: shift
+            // 63 is the furthest ahead the view looks without a horizon, 0 looks straight down; a little beyond both is for
+            // a finger that pulls past the end, which gives way and springs back.
+            pitch: min(75, max(-12, pitch - self.turn.y + turn.y)), distance: distance / max(0.1, zoom), turn: turn, shift: shift
         )
     }
 

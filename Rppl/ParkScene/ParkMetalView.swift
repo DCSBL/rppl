@@ -253,15 +253,10 @@ final class ParkDisplay: UIView {
                 let lean = Self.leanRange(stage)
                 leaning = min(lean.upperBound + 25, max(lean.lowerBound - 25, leaning - tilted))
                 if touch != SIMD2() { shifted = Self.moved(shifted, by: touch, camera: viewed(stage)) }
-                // Let go past an end: back it goes.
+                // Let go past an end of the tilt: back it goes. Moving over the ground has no end.
                 if motion?.touching != true {
                     let inside = min(lean.upperBound, max(lean.lowerBound, leaning))
                     leaning = abs(leaning - inside) < 0.02 ? inside : leaning + (inside - leaning) * (1 - exp(-step * 8))
-                    let length = simd_length(shifted)
-                    if length > Self.panLimit {
-                        let back = shifted * (Self.panLimit / length)
-                        shifted = length - Self.panLimit < 0.5 ? back : shifted + (back - shifted) * (1 - exp(-step * 8))
-                    }
                 }
             }
         } else if immersion > 0.001 {
@@ -302,7 +297,7 @@ final class ParkDisplay: UIView {
         let goalZoom = Self.rubber(pinched, range, give: 0.35)
         zoomed = abs(zoomed - goalZoom) < 0.0005 ? goalZoom : zoomed + (goalZoom - zoomed) * (1 - exp(-step * 10))
         let shownLeaning = Self.rubber(leaning, Self.leanRange(stage), give: 10)
-        let shownShift = Self.rubbered(shifted)
+        let shownShift = shifted
         let isChanged = abs(turned) > 1 || abs(goalZoom - 1) > 0.02 || abs(shownLeaning) > 1 || simd_length(shownShift) > 2
         if let motion, motion.isChanged != isChanged { motion.isChanged = isChanged }
         let flight = motion?.flies == true ? Self.sweep * sin(2 * .pi * flown / Self.sweepSeconds) : 0
@@ -331,37 +326,30 @@ final class ParkDisplay: UIView {
         return value
     }
 
-    /// Where it moved over the ground gives way past `panLimit` metres.
-    private static func rubbered(_ shift: SIMD2<Double>) -> SIMD2<Double> {
-        let length = simd_length(shift)
-        guard length > panLimit else { return shift }
-        return shift / length * (panLimit + 90 * tanh((length - panLimit) / 90))
-    }
-
     /// Degrees the view may lean from the session's own: from looking straight down to just below a horizon.
     private static func leanRange(_ stage: ParkStage) -> ClosedRange<Double> {
         -stage.camera.pitch...max(0, 63 - stage.camera.pitch)
     }
 
-    /// Furthest the park moves over the ground from where it was first seen, in metres.
-    private static let panLimit = 350.0
+    /// Furthest the park moves over the ground from where it was first seen, in metres: far past what any photo shows.
+    private static let panLimit = 3_000.0
 
     /// The view as it is drawn now.
     private func viewed(_ stage: ParkStage) -> ParkCamera {
         stage.camera.turned(
             by: SIMD2(turned, Self.rubber(leaning, Self.leanRange(stage), give: 10)) + leaned,
-            zoom: zoomed * (1 + (lift - 1) * immersion), shift: Self.rubbered(shifted), recenter: immersion
+            zoom: zoomed * (1 + (lift - 1) * immersion), shift: shifted, recenter: immersion
         )
     }
 
-    /// The ground follows a finger that moves `points` over the screen, within `panLimit` metres of where the park was first seen.
+    /// The ground follows a finger that moves `points` over the screen, without an end.
     private static func moved(_ shift: SIMD2<Double>, by points: SIMD2<Double>, camera: ParkCamera) -> SIMD2<Double> {
         let metres = camera.metersPerPoint, turn = camera.heading * .pi / 180
         let right = SIMD2(cos(turn), -sin(turn)), ahead = SIMD2(sin(turn), cos(turn))
         let slant = max(0.35, cos(camera.pitch * .pi / 180))
         var next = shift - right * (points.x * metres) + ahead * (points.y * metres / slant)
         let length = simd_length(next)
-        if length > panLimit + 400 { next *= (panLimit + 400) / length }
+        if length > panLimit { next *= panLimit / length }
         return next
     }
 
