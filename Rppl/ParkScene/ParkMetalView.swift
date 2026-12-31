@@ -426,7 +426,6 @@ extension View {
     /// Lets a finger that moves to the side turn the park of the surrounding `ParkSceneScaffold`. Up and down still scrolls.
     func parkTurnArea() -> some View { modifier(ParkTurnArea()) }
 }
-}
 
 private struct ParkTurnArea: ViewModifier {
     @Environment(ParkMotion.self) private var motion: ParkMotion?
