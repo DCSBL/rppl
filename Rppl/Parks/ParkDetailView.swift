@@ -170,10 +170,8 @@ struct ParkDetailView: View {
     private var sky: SkyScene {
         SkyScene(
             startedAt: openedAt, endedAt: openedAt, latitude: park.location.lat, longitude: park.location.lon,
-            weather: SessionWeather(
-                temperatureCelsius: weather?.temperatureCelsius ?? 12, humidityPercent: 60,
-                windSpeedKmh: weather?.windKmh, windDirectionDegrees: weather?.windDirectionDegrees
-            )
+            // The weather of now, from the same cached and throttled fetch as the conditions card.
+            weather: weather?.sessionWeather ?? SessionWeather(temperatureCelsius: 12, humidityPercent: 60)
         )
     }
 
