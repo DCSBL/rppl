@@ -170,7 +170,7 @@ struct ParkDetailView: View {
     private var sky: SkyScene {
         SkyScene(
             startedAt: openedAt, endedAt: openedAt, latitude: park.location.lat, longitude: park.location.lon,
-            weather: SessionWeather(
+            weather: weather?.conditions ?? SessionWeather(
                 temperatureCelsius: weather?.temperatureCelsius ?? 12, humidityPercent: 60,
                 windSpeedKmh: weather?.windKmh, windDirectionDegrees: weather?.windDirectionDegrees
             )

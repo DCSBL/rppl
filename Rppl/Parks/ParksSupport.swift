@@ -378,6 +378,8 @@ struct ParkWeather: Equatable, Sendable {
     var windDirectionDegrees: Double
     var isHighUV: Bool
     var rainForecast: RainForecast
+    /// What the sky of the park scene shows now: cloud, rain, thunder, fog.
+    var conditions: SessionWeather?
     var markLightURL: URL?
     var markDarkURL: URL?
     var legalURL: URL?
@@ -493,12 +495,36 @@ final class ParksWeatherProvider {
                 let (current, hourly) = try await service.weather(for: location, including: .current, .hourly)
                 let attribution = try? await service.attribution
                 let rainChances = hourly.map { HourlyRainChance(date: $0.date, chance: $0.precipitationChance) }
+                let temperature = current.temperature.converted(to: .celsius).value
+                let humidity = current.humidity * 100
+                let wind = current.wind.speed.converted(to: .kilometersPerHour).value
+                // The hour that is under way tells how much rain falls now.
+                let hour = hourly.forecast.min { abs($0.date.timeIntervalSinceNow) < abs($1.date.timeIntervalSinceNow) }
+                let reported = current.visibility.converted(to: .meters).value
+                let conditions = SessionWeather(
+                    temperatureCelsius: temperature,
+                    humidityPercent: humidity,
+                    windSpeedKmh: wind,
+                    windDirectionDegrees: current.wind.direction.converted(to: .degrees).value,
+                    precipitationMmPerHour: hour?.precipitationAmount.converted(to: .millimeters).value,
+                    cloudCoverPercent: current.cloudCover * 100,
+                    conditionCode: current.condition.rawValue,
+                    visibilityMeters: FogEstimate.visibilityMeters(
+                        reported: reported > 0 ? reported : nil,
+                        temperatureCelsius: temperature,
+                        dewPointCelsius: current.dewPoint.converted(to: .celsius).value,
+                        humidityPercent: humidity,
+                        lowCloudPercent: (hour?.cloudCoverByAltitude.low ?? current.cloudCover) * 100,
+                        windSpeedKmh: wind
+                    )
+                )
                 return ParkWeather(
                     temperatureCelsius: current.temperature.converted(to: .celsius).value,
                     windKmh: current.wind.speed.converted(to: .kilometersPerHour).value,
                     windDirectionDegrees: current.wind.direction.converted(to: .degrees).value,
                     isHighUV: current.uvIndex.category >= .high,
                     rainForecast: RainForecastPlanner.forecast(from: rainChances),
+                    conditions: conditions,
                     markLightURL: attribution?.combinedMarkLightURL,
                     markDarkURL: attribution?.combinedMarkDarkURL,
                     legalURL: attribution?.legalPageURL
