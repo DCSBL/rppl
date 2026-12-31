@@ -23106,30 +23106,142 @@
         }
       }
     },
-    "Tap the park picture of a session or a park to see it full screen. A finger turns it all the way round, a pinch zooms." : {
+    "Tap the park picture of a session or a park: the text slides away and the park comes forward. A finger turns and leans it, a pinch goes further away." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap the park picture of a session or a park to see it full screen. A finger turns it all the way round, a pinch zooms."
+            "value" : "Tap the park picture of a session or a park: the text slides away and the park comes forward. A finger turns and leans it, a pinch goes further away."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tik op het parkbeeld van een sessie of park om het beeldvullend te zien. Met een vinger draai je het helemaal rond, met twee vingers zoom je."
+            "value" : "Tik op het parkbeeld van een sessie of park: de tekst schuift weg en het park komt naar voren. Met een vinger draai en kantel je het, met een pinch ga je verder weg."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tippe auf das Park-Bild einer Session oder eines Parks, um es im Vollbild zu sehen. Mit dem Finger drehst du es ganz herum, mit zwei Fingern zoomst du."
+            "value" : "Tippe auf das Park-Bild einer Session oder eines Parks: Der Text schiebt weg und der Park rückt nach vorn. Mit dem Finger drehst und neigst du ihn, mit zwei Fingern gehst du weiter weg."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Touche l’image du park d’une session ou d’un park pour la voir en plein écran. Un doigt la fait tourner sur 360°, deux doigts zooment."
+            "value" : "Touche l’image du park d’une session ou d’un park : le texte glisse et le park passe devant. Un doigt le tourne et l’incline, un pincement l’éloigne."
+          }
+        }
+      }
+    },
+    "Park map gestures" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Park map gestures"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Park-kaartgebaren"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Park-Kartengesten"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gestes de carte du park"
+          }
+        }
+      }
+    },
+    "Up front, one finger moves the park like Apple Maps. Two fingers side by side lean it, two fingers twisting turn it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up front, one finger moves the park like Apple Maps. Two fingers side by side lean it, two fingers twisting turn it."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vooraan verplaatst één vinger het park zoals Apple Maps. Twee vingers naast elkaar kantelen het, twee vingers draaien draait het."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorne verschiebt ein Finger den Park wie Apple Karten. Zwei Finger nebeneinander neigen ihn, zwei Finger beim Drehen drehen ihn."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Au premier plan, un doigt déplace le park comme Apple Plans. Deux doigts côte à côte l’inclinent, deux doigts qui tournent le font pivoter."
+          }
+        }
+      }
+    },
+    "Park parallax up front: %lld%%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Park parallax up front: %lld%%"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Park-parallax vooraan: %lld%%"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Park-Parallaxe vorn: %lld%%"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parallaxe du park au premier plan : %lld%%"
+          }
+        }
+      }
+    },
+    "How much of the phone's tilt the park follows while it is up front." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How much of the phone's tilt the park follows while it is up front."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoeveel van het kantelen van de telefoon het park volgt als het vooraan staat."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie stark der Park der Neigung des Telefons folgt, wenn er vorn steht."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De combien le park suit l’inclinaison du téléphone quand il est au premier plan."
           }
         }
       }

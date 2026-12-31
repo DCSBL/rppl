@@ -297,14 +297,18 @@ struct LogbookSessionDetailView: View {
                     } else {
                         sessionMap
                     }
-                    parkLink
-                        .disabled(isEditingFlags)
-                    sessionStatsCard
-                    if isOnPark {
-                        // The park is already up there.
-                        if isManual { parkFallbackMap } else { sessionMap }
+                    // The tiles slide down when the park comes forward.
+                    Group {
+                        parkLink
+                            .disabled(isEditingFlags)
+                        sessionStatsCard
+                        if isOnPark {
+                            // The park is already up there.
+                            if isManual { parkFallbackMap } else { sessionMap }
+                        }
+                        if isManual { manualSetsSection } else { setsSection }
                     }
-                    if isManual { manualSetsSection } else { setsSection }
+                    .parkSlidesDown()
                 }
             }
             .padding(.bottom, 24)
@@ -523,6 +527,7 @@ struct LogbookSessionDetailView: View {
                 // The place has left the top of the screen, whatever the text size.
                 proxy.frame(in: .scrollView).minY < -proxy.size.height * 0.4
             } action: { isTitleScrolledAway = $0 }
+            .parkSlidesUp()
             // The stack's own spacing follows the gap.
             Color.clear.frame(height: parkHeight - 20).parkTurnArea()
         }

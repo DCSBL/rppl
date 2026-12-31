@@ -192,32 +192,36 @@ struct ParkDetailView: View {
         ScrollView {
             VStack(spacing: 12) {
                 parkHeader(day)
-                actionRow
-                updateCard
-                if let plannedDay {
-                    plannedDayCard(plannedDay)
-                }
-                todayCard(day)
-                upcomingChangesCard
-                openingTimesCard
-                blocksCard(day)
-                ForEach(Array((park.cables ?? []).enumerated()), id: \.offset) { _, cable in
-                    cableCard(cable)
-                }
-                // Cable and prices first, then where it is, then who to call.
-                pricesCard
-                mapCard
-                contactCard
-                aboutCard
-                linksCard
-                footer
-                if let credit = ParkPhotos.credit(for: park) {
-                    Link(destination: credit.license) {
-                        Text("Aerial photo, edited: \(credit.owner)").multilineTextAlignment(.leading)
+                // The tiles slide down when the park comes forward.
+                Group {
+                    actionRow
+                    updateCard
+                    if let plannedDay {
+                        plannedDayCard(plannedDay)
                     }
-                    .font(.caption2)
-                    .foregroundStyle(.white)
+                    todayCard(day)
+                    upcomingChangesCard
+                    openingTimesCard
+                    blocksCard(day)
+                    ForEach(Array((park.cables ?? []).enumerated()), id: \.offset) { _, cable in
+                        cableCard(cable)
+                    }
+                    // Cable and prices first, then where it is, then who to call.
+                    pricesCard
+                    mapCard
+                    contactCard
+                    aboutCard
+                    linksCard
+                    footer
+                    if let credit = ParkPhotos.credit(for: park) {
+                        Link(destination: credit.license) {
+                            Text("Aerial photo, edited: \(credit.owner)").multilineTextAlignment(.leading)
+                        }
+                        .font(.caption2)
+                        .foregroundStyle(.white)
+                    }
                 }
+                .parkSlidesDown()
             }
             .padding(.vertical, 8)
             .readableWidth()
@@ -262,6 +266,7 @@ struct ParkDetailView: View {
                 // The name has left the top of the screen, whatever the text size.
                 proxy.frame(in: .scrollView).minY < -proxy.size.height * 0.4
             } action: { isTitleScrolledAway = $0 }
+            .parkSlidesUp()
             // The stack's own spacing follows the gap.
             Color.clear.frame(height: parkHeight - 20).parkTurnArea()
         }

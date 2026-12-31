@@ -14,6 +14,8 @@ struct DebugLogView: View {
     @AppStorage(AppSettingsKey.debugParkNoCableGeoFilter) private var noCableGeoFilterEnabled = false
     @AppStorage(AppSettingsKey.debugParkImport) private var parkImportEnabled = false
     @AppStorage(AppSettingsKey.debugParkFullscreen) private var parkFullscreenEnabled = false
+    @AppStorage(AppSettingsKey.debugParkMapGestures) private var parkMapGesturesEnabled = false
+    @AppStorage(AppSettingsKey.debugParkFullscreenParallax) private var parkFullscreenParallax = 0.15
 
     var body: some View {
         List {
@@ -42,7 +44,26 @@ struct DebugLogView: View {
                 Toggle("Park full screen", isOn: $parkFullscreenEnabled)
                     .tint(Color.rpplAccent)
             } footer: {
-                Text("Tap the park picture of a session or a park to see it full screen. A finger turns it all the way round, a pinch zooms.")
+                Text("Tap the park picture of a session or a park: the text slides away and the park comes forward. A finger turns and leans it, a pinch goes further away.")
+            }
+
+            Section {
+                Toggle("Park map gestures", isOn: $parkMapGesturesEnabled)
+                    .tint(Color.rpplAccent)
+                    .disabled(!parkFullscreenEnabled)
+            } footer: {
+                Text("Up front, one finger moves the park like Apple Maps. Two fingers side by side lean it, two fingers twisting turn it.")
+            }
+
+            Section {
+                VStack(alignment: .leading) {
+                    Text("Park parallax up front: \(Int(parkFullscreenParallax * 100))%")
+                    Slider(value: $parkFullscreenParallax, in: 0...1)
+                        .tint(Color.rpplAccent)
+                }
+                .disabled(!parkFullscreenEnabled)
+            } footer: {
+                Text("How much of the phone's tilt the park follows while it is up front.")
             }
 
             Section {

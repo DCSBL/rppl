@@ -195,6 +195,19 @@ struct ParkSceneTests {
         #expect(straight.turned(by: SIMD2(), zoom: 1) == straight)
     }
 
+    @Test func aShiftAndARecenterMoveTheView() throws {
+        let scene = ParkScene(place: Self.place, cables: [rectangle])
+        let straight = camera(scene, sky())
+        let centred = straight.turned(by: SIMD2(), recenter: 1)
+        #expect(centred.middle == straight.size / 2)
+        #expect(straight.turned(by: SIMD2(), shift: SIMD2(), recenter: 0) == straight)
+        let tower = try #require(scene.towers.first)
+        let moved = straight.turned(by: SIMD2(), shift: SIMD2(40, 0))
+        #expect(abs(moved.project(tower.foot).point.x - straight.project(tower.foot).point.x) > 1)
+        // A shifted view turns back to the straight one.
+        #expect(moved.turned(by: SIMD2()) == straight)
+    }
+
     @Test func aTurnNeverSwitchesTheSunOnOrOff() throws {
         let scene = ParkScene(place: Self.place, cables: [rectangle])
         for azimuth in stride(from: 0.0, to: 360, by: 20) {
