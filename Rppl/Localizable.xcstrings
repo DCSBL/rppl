@@ -23021,6 +23021,118 @@
           }
         }
       }
+    },
+    "Park full screen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Park full screen"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Park beeldvullend"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Park im Vollbild"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Park en plein écran"
+          }
+        }
+      }
+    },
+    "Show park full screen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show park full screen"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toon park beeldvullend"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Park im Vollbild zeigen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher le park en plein écran"
+          }
+        }
+      }
+    },
+    "Reset view" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset view"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zet het beeld terug"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ansicht zurücksetzen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réinitialiser la vue"
+          }
+        }
+      }
+    },
+    "Tap the park picture of a session or a park to see it full screen. A finger turns it all the way round, a pinch zooms." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap the park picture of a session or a park to see it full screen. A finger turns it all the way round, a pinch zooms."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tik op het parkbeeld van een sessie of park om het beeldvullend te zien. Met een vinger draai je het helemaal rond, met twee vingers zoom je."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf das Park-Bild einer Session oder eines Parks, um es im Vollbild zu sehen. Mit dem Finger drehst du es ganz herum, mit zwei Fingern zoomst du."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touche l’image du park d’une session ou d’un park pour la voir en plein écran. Un doigt la fait tourner sur 360°, deux doigts zooment."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

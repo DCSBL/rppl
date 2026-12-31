@@ -187,6 +187,14 @@ struct ParkSceneTests {
         #expect(abs(turned.turned(by: SIMD2()).heading - straight.heading) < 0.001)
     }
 
+    @Test func zoomingComesCloser() throws {
+        let scene = ParkScene(place: Self.place, cables: [rectangle])
+        let straight = camera(scene, sky()), closer = straight.turned(by: SIMD2(), zoom: 2)
+        let tower = try #require(scene.towers.first)
+        #expect(closer.project(tower.foot).scale > 1.5 * straight.project(tower.foot).scale)
+        #expect(straight.turned(by: SIMD2(), zoom: 1) == straight)
+    }
+
     @Test func aTurnNeverSwitchesTheSunOnOrOff() throws {
         let scene = ParkScene(place: Self.place, cables: [rectangle])
         for azimuth in stride(from: 0.0, to: 360, by: 20) {

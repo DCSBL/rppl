@@ -26,6 +26,8 @@ enum AppSettingsKey {
     /// Debug: paint the weather of a session behind its logbook card and its detail (default off).
     /// Debug: add a "No cable geo" filter pill to the Parks list and map (default off).
     static let debugParkNoCableGeoFilter = "rppl.debugParkNoCableGeoFilter"
+    /// Debug: tapping the park of a session or park page opens it full screen, turning all the way round (default off).
+    static let debugParkFullscreen = "rppl.debugParkFullscreen"
     /// Debug: "Fill in from a source" (website or screenshot, on-device model) in the park editor (default off).
     static let debugParkImport = "rppl.debugParkImport"
     /// Debug: park totals on the Statistics tab, plus per-cable badges and a distance icon on the Parks list (default off).

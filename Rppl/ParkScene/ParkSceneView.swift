@@ -31,6 +31,8 @@ struct ParkSceneView: View {
     /// Describes all the park of a card is made from. With it the card can leave `park` nil, which takes long to work
     /// out, until `needsPark` says its stored picture is missing or no longer right.
     var stamp: (() -> String)?
+    /// False for a view that only shows for a while, which would fill the disk with pictures nobody opens again.
+    var keepsStill = true
     var needsPark: (() -> Void)?
 
     /// The picture of a card, or of a screen until its park moves.
@@ -119,6 +121,7 @@ struct ParkSceneView: View {
             stage = ParkStage(request: request, camera: camera, ground: ground)
         }
         // For the next time this screen opens, once it has come to rest.
+        guard keepsStill else { return }
         try? await Task.sleep(for: .seconds(1.5))
         guard !Task.isCancelled else { return }
         _ = await ParkStills.shared.still(request, key: key)
@@ -258,6 +261,8 @@ struct ParkSceneScaffold<Content: View>: View {
     @State private var motion = ParkMotion()
     @State private var rest: Rest?
     @State private var isScrolled = false
+    @State private var isFullscreen = false
+    @AppStorage(AppSettingsKey.debugParkFullscreen) private var opensFullscreen = false
     let sessionId: String
     /// Nil while loading: the park of last time shows, if there is one.
     let sky: SkyScene?
@@ -309,6 +314,12 @@ struct ParkSceneScaffold<Content: View>: View {
                 }
             }
             .onChange(of: flies, initial: true) { motion.flies = flies }
+            .onChange(of: opensFullscreen && isOnPark && park != nil && sky != nil, initial: true) { _, opens in
+                motion.opens = opens ? { isFullscreen = true } : nil
+            }
+            .fullScreenCover(isPresented: $isFullscreen) {
+                if let sky, let park { ParkSceneFullscreen(sessionId: sessionId, sky: sky, park: park) }
+            }
             .onChange(of: now, initial: true) {
                 if !isScrolled || self.rest?.size != now.size { self.rest = now }
             }
