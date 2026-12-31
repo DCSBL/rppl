@@ -80,6 +80,16 @@ public struct ParkCamera: Equatable, Sendable {
         )
     }
 
+    /// How far this view can come closer, with the park in the middle of the whole picture, before `marks` leave it:
+    /// `margin` points at the sides, and no more than `height` (0...1) of the picture's height.
+    public func zoomToFit(_ marks: [SIMD3<Double>], margin: Double = 28, height: Double = 0.7) -> Double {
+        let points = marks.map { project($0).point }
+        guard let left = points.map(\.x).min(), let right = points.map(\.x).max(),
+              let top = points.map(\.y).min(), let bottom = points.map(\.y).max() else { return 1 }
+        let wide = max(1, right - left), tall = max(1, bottom - top)
+        return min((size.x - 2 * margin) / wide, size.y * height / tall)
+    }
+
     /// Metres one point of the picture is, where the view is centred.
     public var metersPerPoint: Double { distance / focal }
 

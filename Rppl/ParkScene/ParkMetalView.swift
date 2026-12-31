@@ -110,6 +110,8 @@ final class ParkDisplay: UIView {
     /// The zoom that shows, which follows `ParkMotion.zoom`.
     private var zoomed = 1.0
     private var isResetting = false
+    /// How much closer the park in front comes: a little, but never so close that it leaves the picture.
+    private var lift = 1.2
     /// 0 on the screen with text, 1 with the park in front; follows `ParkMotion.isImmersed`.
     private var immersion = 0.0
     /// Degrees the finger leaned the view over, and metres it moved over the ground.
@@ -162,6 +164,9 @@ final class ParkDisplay: UIView {
             if self.stage == nil { time = stage.request.stillTime }
             drawn = nil
             groundTime = -.infinity
+        }
+        if self.stage?.request != stage.request {
+            lift = min(1.2, max(0.5, stage.camera.zoomToFit(stage.request.park.landmarks)))
         }
         self.stage = stage
         self.motion = motion
@@ -313,7 +318,7 @@ final class ParkDisplay: UIView {
         }
         let shown = stage.request.zones(immersed: immersion)
         draw(stage, Drawn(
-            turn: turned + flight, lean: leaned, zoom: zoomed * (1 + 0.2 * immersion), leaning: shownLeaning, shifted: shownShift,
+            turn: turned + flight, lean: leaned, zoom: zoomed * (1 + (lift - 1) * immersion), leaning: shownLeaning, shifted: shownShift,
             immersion: immersion, time: time,
             tilesTop: reduceMotion ? .infinity : shown.footerTop - scrolled * (1 - immersion), dim: 0.15 * progress * (1 - immersion)
         ))
@@ -345,7 +350,7 @@ final class ParkDisplay: UIView {
     private func viewed(_ stage: ParkStage) -> ParkCamera {
         stage.camera.turned(
             by: SIMD2(turned, Self.rubber(leaning, Self.leanRange(stage), give: 10)) + leaned,
-            zoom: zoomed * (1 + 0.2 * immersion), shift: Self.rubbered(shifted), recenter: immersion
+            zoom: zoomed * (1 + (lift - 1) * immersion), shift: Self.rubbered(shifted), recenter: immersion
         )
     }
 

@@ -206,6 +206,16 @@ struct ParkSceneTests {
         #expect(abs(moved.project(tower.foot).point.x - straight.project(tower.foot).point.x) > 1)
     }
 
+    @Test func zoomToFitKeepsTheParkInThePicture() throws {
+        let scene = ParkScene(place: Self.place, cables: [rectangle])
+        let straight = camera(scene, sky())
+        let zoom = straight.zoomToFit(scene.landmarks)
+        let closer = straight.turned(by: SIMD2(), zoom: zoom, recenter: 1)
+        let xs = scene.landmarks.map { closer.project($0).point.x }
+        let left = try #require(xs.min()), right = try #require(xs.max())
+        #expect(left > -2 && right < closer.size.x + 2)
+    }
+
     @Test func aWholeTurnTakesTheSunOutOfTheViewAndBringsItBack() {
         let scene = ParkScene(place: Self.place, cables: [rectangle])
         let sky = sky(), straight = camera(scene, sky)
