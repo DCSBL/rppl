@@ -314,7 +314,7 @@ struct ParkSceneTests {
             ParkUniforms.values(camera: camera(scene, sky), sky: sky, zones: Self.zones, pixelsPerPoint: 2, time: time, photoMeters: 900, wideMeters: 4_500, screenScale: 3)
         }
         let day = values(sky())
-        #expect(day.count == 13 && day[10].w == 4_500)
+        #expect(day.count == 14 && day[10].w == 4_500 && day[13].x == 0)
         #expect(day[7].w > 0.7 * 370 && day[12].z == 1)
         #expect(values(sky(cloud: 1))[7].w < 0)
         var storm = sky(cloud: 1)
