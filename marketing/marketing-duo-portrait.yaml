@@ -16,8 +16,8 @@ slides:
     text_at: { x: 150, y: 540, size: 150, stack: true }
     logo_at: { x: 150, y: 190, size: 260 }
     devices:
-      - { kind: inner, file: duo-shots/inner-session.jpg, x: 60, y: 1650, w: 1750 }
-      - { kind: outer, file: duo-shots/outer-sessions.jpg, x: 980, y: 900, w: 960 }
+      - { kind: inner, file: duo-shots/inner-session.jpg, x: 60, y: 1480, w: 1750 }
+      - { kind: outer, file: duo-shots/outer-stats.jpg, x: 980, y: 900, w: 960 }
 
   - id: duo-track
     layout: duo
@@ -33,9 +33,7 @@ slides:
     text: "FIND **YOUR** SPOTS"
     text_at: { x: 150, y: 190, size: 150 }
     devices:
-      - { kind: inner, file: duo-shots/inner-parks.jpg, x: 80, y: 620, w: 1850 }
-      - { kind: outer, file: duo-shots/outer-sessions.jpg, x: 150, y: 1750, w: 900 }
-      - { kind: outer, file: duo-shots/outer-session.jpg, x: 950, y: 1950, w: 900 }
+      - { kind: inner, file: duo-shots/inner-parks.jpg, x: 80, y: 1000, w: 1850 }
 
   - id: duo-usp
     layout: usp
