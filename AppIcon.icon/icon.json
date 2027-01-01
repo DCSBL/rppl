@@ -67,6 +67,26 @@
               0
             ]
           }
+        },
+        {
+          "image-name": "background.svg",
+          "name": "background",
+          "hidden-specializations": [
+            {
+              "value": false
+            },
+            {
+              "appearance": "dark",
+              "value": true
+            }
+          ],
+          "position": {
+            "scale": 1.25,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
         }
       ],
       "lighting": "individual",
