@@ -7,6 +7,18 @@
       "blur-material": null,
       "layers": [
         {
+          "blend-mode-specializations": [
+            {
+              "appearance": "dark",
+              "value": "normal"
+            }
+          ],
+          "fill-specializations": [
+            {
+              "appearance": "dark",
+              "value": "none"
+            }
+          ],
           "image-name": "swoosh-1.svg",
           "name": "swoosh-1",
           "position": {
@@ -15,18 +27,15 @@
               0,
               0
             ]
-          },
-          "image-name-specializations": [
-            {
-              "value": "swoosh-1.svg"
-            },
-            {
-              "appearance": "dark",
-              "value": "swoosh-1-dark.svg"
-            }
-          ]
+          }
         },
         {
+          "fill-specializations": [
+            {
+              "appearance": "dark",
+              "value": "none"
+            }
+          ],
           "image-name": "swoosh-2.svg",
           "name": "swoosh-2",
           "position": {
@@ -35,18 +44,15 @@
               0,
               0
             ]
-          },
-          "image-name-specializations": [
-            {
-              "value": "swoosh-2.svg"
-            },
-            {
-              "appearance": "dark",
-              "value": "swoosh-2-dark.svg"
-            }
-          ]
+          }
         },
         {
+          "fill-specializations": [
+            {
+              "appearance": "dark",
+              "value": "none"
+            }
+          ],
           "image-name": "swoosh-3.svg",
           "name": "swoosh-3",
           "position": {
@@ -58,6 +64,18 @@
           }
         },
         {
+          "blend-mode-specializations": [
+            {
+              "appearance": "dark",
+              "value": "normal"
+            }
+          ],
+          "fill-specializations": [
+            {
+              "appearance": "dark",
+              "value": "none"
+            }
+          ],
           "image-name": "swoosh-4.svg",
           "name": "swoosh-4",
           "position": {
@@ -69,8 +87,6 @@
           }
         },
         {
-          "image-name": "background.svg",
-          "name": "background",
           "hidden-specializations": [
             {
               "value": false
@@ -80,6 +96,8 @@
               "value": true
             }
           ],
+          "image-name": "background.svg",
+          "name": "background",
           "position": {
             "scale": 1.25,
             "translation-in-points": [
@@ -106,18 +124,5 @@
       "watchOS"
     ],
     "squares": "shared"
-  },
-  "fill-specializations": [
-    {
-      "value": {
-        "automatic-gradient": "extended-srgb:1.00000,0.50000,0.00000,1.00000"
-      }
-    },
-    {
-      "appearance": "dark",
-      "value": {
-        "solid": "extended-srgb:0.01961,0.03529,0.04706,1.00000"
-      }
-    }
-  ]
+  }
 }
