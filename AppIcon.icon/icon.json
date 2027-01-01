@@ -1,6 +1,6 @@
 {
   "fill": {
-    "automatic-gradient": "extended-srgb:0.00000,0.47843,1.00000,1.00000"
+    "solid": "extended-srgb:0.01176,0.23137,0.30980,1.00000"
   },
   "groups": [
     {
@@ -67,26 +67,6 @@
               0
             ]
           }
-        },
-        {
-          "image-name": "background.svg",
-          "name": "background",
-          "position": {
-            "scale": 1.25,
-            "translation-in-points": [
-              0,
-              0
-            ]
-          },
-          "image-name-specializations": [
-            {
-              "value": "background.svg"
-            },
-            {
-              "appearance": "dark",
-              "value": "background-dark.svg"
-            }
-          ]
         }
       ],
       "lighting": "individual",
@@ -110,7 +90,7 @@
   "fill-specializations": [
     {
       "value": {
-        "automatic-gradient": "extended-srgb:0.00000,0.47843,1.00000,1.00000"
+        "solid": "extended-srgb:0.01176,0.23137,0.30980,1.00000"
       }
     },
     {
