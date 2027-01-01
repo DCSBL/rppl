@@ -1,0 +1,46 @@
+# Preview: the four iPhone Duo slides on a portrait canvas (2007x2853), so the App Store lists two of them side by side.
+# Render: node render.mjs --shots DIR --config marketing-duo-portrait.yaml --out OUT   (see Docs/Marketing.md)
+formats:
+  duo-portrait: { w: 2007, h: 2853, folder: screenshots/iphone-duo }
+
+defaults:
+  align: left
+  formats: [duo-portrait]
+  background: { top: "#e4e6f0", bottom: "#5f8299" }
+  colors: { text: "#000000", accent: "#5aaec9", usp: "#245a78" }
+
+slides:
+  - id: duo-buddy
+    layout: duo
+    text: "**YOUR** WAKEBOARD BUDDY"
+    text_at: { x: 150, y: 540, size: 150, stack: true }
+    logo_at: { x: 150, y: 190, size: 260 }
+    devices:
+      - { kind: inner, file: duo-shots/inner-session.jpg, x: 60, y: 1480, w: 1750 }
+      - { kind: outer, file: duo-shots/outer-session.jpg, x: 980, y: 900, w: 960 }
+
+  - id: duo-track
+    layout: duo
+    text: "TRACK **YOUR** SESSIONS"
+    text_at: { x: 150, y: 190, size: 150 }
+    devices:
+      - { kind: inner, file: duo-shots/inner-session.jpg, x: 120, y: 620, w: 1880 }
+      - { kind: outer, file: duo-shots/outer-stats.jpg, x: 80, y: 1480, w: 960 }
+      - { kind: watch, screenshot: 06-live-riding, x: 1200, y: 1900, w: 540 }
+
+  - id: duo-spots
+    layout: duo
+    text: "FIND **YOUR** SPOTS"
+    text_at: { x: 150, y: 190, size: 150 }
+    devices:
+      - { kind: inner, file: duo-shots/inner-parks.jpg, x: 80, y: 1000, w: 1850 }
+
+  - id: duo-usp
+    layout: usp
+    image: photos/last-slide.jpg
+    object_position: "50% 100%"
+    title: Rppl
+    items:
+      - { icon: code, text: "Free and Open Source." }
+      - { icon: lock-phone, text: "Your data stays yours, there is no Rppl cloud." }
+      - { icon: no-euro, text: "No subscriptions, ever." }
