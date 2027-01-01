@@ -1,6 +1,6 @@
 {
   "fill": {
-    "solid": "extended-srgb:0.01176,0.23137,0.30980,1.00000"
+    "automatic-gradient": "extended-srgb:0.00000,0.47843,1.00000,1.00000"
   },
   "groups": [
     {
@@ -110,7 +110,7 @@
   "fill-specializations": [
     {
       "value": {
-        "solid": "extended-srgb:0.01176,0.23137,0.30980,1.00000"
+        "automatic-gradient": "extended-srgb:0.00000,0.47843,1.00000,1.00000"
       }
     },
     {
