@@ -17,7 +17,7 @@ slides:
     logo_at: { x: 150, y: 190, size: 260 }
     devices:
       - { kind: inner, file: duo-shots/inner-session.jpg, x: 60, y: 1480, w: 1750 }
-      - { kind: outer, file: duo-shots/outer-stats.jpg, x: 980, y: 900, w: 960 }
+      - { kind: outer, file: duo-shots/outer-session.jpg, x: 980, y: 900, w: 960 }
 
   - id: duo-track
     layout: duo
@@ -25,7 +25,7 @@ slides:
     text_at: { x: 150, y: 190, size: 150 }
     devices:
       - { kind: inner, file: duo-shots/inner-session.jpg, x: 120, y: 620, w: 1880 }
-      - { kind: outer, file: duo-shots/outer-session.jpg, x: 80, y: 1480, w: 960 }
+      - { kind: outer, file: duo-shots/outer-stats.jpg, x: 80, y: 1480, w: 960 }
       - { kind: watch, screenshot: 06-live-riding, x: 1200, y: 1900, w: 540 }
 
   - id: duo-spots
